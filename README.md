@@ -24,6 +24,10 @@ tools in 14 categories:
 - 📈 Live দাম (1) — gold/silver/remittance live; fuel, electricity,
   LPG, DSE, essentials, cement/rod honest manual last-known prices
 
+Formula page (Menu → 📐 Formula): all 63 tool formulas grouped by
+the 14 categories, serial numbers, examples, search, tap to open
+the tool. Result cards show result and breakdown only, no formula.
+
 Search (Bangla + English, searches all categories), Favourite,
 Recent, History, Dark/Mid/Light/System themes. Back returns to the
 previous page; exits only from Home.

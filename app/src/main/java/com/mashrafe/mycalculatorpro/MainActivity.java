@@ -137,6 +137,7 @@ public class MainActivity extends Activity {
     boolean focusToolSearch = false;
     int historyShown = 30;
     String historySearch = ""; boolean focusHistorySearch = false;
+    String formulaSearch = ""; boolean focusFormulaSearch = false;
     ScrollView pageScroll;
     int savedScrollY = 0;
     long lastResumeCheck = 0;
@@ -962,6 +963,7 @@ public class MainActivity extends Activity {
         else if (page.equals("tools")) renderTools();
         else if (page.equals("history")) renderHistory();
         else if (page.equals("settings")) renderSettings();
+        else if (page.equals("formulas")) renderFormulas();
         else if (page.startsWith("cat:")) renderCategoryPage(page.substring(4));
         else if (page.startsWith("tool:")) {
             String tid = page.substring(5); boolean known = false;
@@ -1577,7 +1579,7 @@ public class MainActivity extends Activity {
             "বিদ্যুৎ চমক আর শব্দের মাঝের সেকেন্ড গুনুন। শব্দের গতি প্রায় 343 m/s ধরে দূরত্ব — আনুমানিক।"));
         l.add(new Tool("quake","ভূমিকম্পের শক্তি (Earthquake)","🔄 Converter","🌋",
             new String[]{"Magnitude 1","Magnitude 2"},
-            "দুই magnitude-এর শক্তির তুলনা: প্রতি 1 magnitude বাড়লে শক্তি প্রায় 31.6 গুণ। Formula: 10^(1.5 × পার্থক্য)।"));
+            "দুই magnitude-এর শক্তির তুলনা: প্রতি 1 magnitude বাড়লে শক্তি প্রায় 31.6 গুণ।"));
         l.add(new Tool("petage","কুকুর/বিড়ালের বয়স","❤️ শরীর","🐶",
             new String[]{"Pet age (years)"},
             "কুকুর/বিড়ালের বয়স মানুষের বছরে — standard আনুমানিক হিসাব (প্রথম বছর 15, দ্বিতীয় 9, তারপর কুকুর 5/বছর, বিড়াল 4/বছর)।"));
@@ -2550,9 +2552,10 @@ public class MainActivity extends Activity {
         // breakdown rows
         for (int i = 1; i < lines.length; i++) {
             String ln = lines[i].trim(); if (ln.isEmpty()) continue;
+            if (ln.startsWith("Formula") || ln.startsWith("সূত্র")) continue;
             View div = new View(this); div.setBackgroundColor(0x33D9A62E);
             card.addView(div, lp(-1, dp(1)));
-            boolean note = ln.startsWith("Formula") || ln.startsWith("Note") || ln.startsWith("সূত্র")
+            boolean note = ln.startsWith("Note")
                     || ln.length() > 70;
             if (note) {
                 TextView nv = tv(ln, 11, th.dispMuted, false, Gravity.START);
@@ -3101,7 +3104,7 @@ public class MainActivity extends Activity {
                     +CalcEngine.format(r.setScale(2,java.math.RoundingMode.HALF_UP))+" kg"
                     +"\nGravity: "+ExtraTools.PLANET_NAMES[fi]+" "+ExtraTools.PLANET_G[fi]
                     +" m/s², "+ExtraTools.PLANET_NAMES[ti]+" "+ExtraTools.PLANET_G[ti]+" m/s²"
-                    +"\nFormula: ওজন × (g_to ÷ g_from)। ভর একই থাকে, শুধু ওজন বদলায়।";}
+                    +"\nভর একই থাকে, শুধু ওজন বদলায়।";}
             case "shoe":{double v=reqPos(num(in[0]),"Value");
                 boolean women=sel(t.id,0)==1;
                 double cm=sel(t.id,1)==1?ExtraTools.shoeCmFromUk(v,women):v;
@@ -5126,6 +5129,11 @@ public class MainActivity extends Activity {
         rowsCard.addView(settingRow("⬆️", catColors("💰 টাকা ও বাজার"), "Check for update now",
                 "Version " + VERSION + " installed" + (UpdateChecker.lastChecked(this) > 0 ? " • " + L("সর্বশেষ হালনাগাদ: ", "Last updated: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", UpdateChecker.lastChecked(this)) : ""), "›", () -> checkUpdate(true)));
         rowsCard.addView(divider());
+        rowsCard.addView(settingRow("📐", catColors("🧮 গণিত"), "Formula / সূত্রের তালিকা",
+                L("সব tool-এর সূত্র, উদাহরণসহ", "Every tool formula with examples"), "›",
+                () -> { sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
+                        showPage("formulas"); }));
+        rowsCard.addView(divider());
         rowsCard.addView(settingRow("🌟", catColors("🧮 গণিত"), "সব Feature",
                 "Basic calculator + " + tools().size() + " tools", "›", this::showFeatures));
         rowsCard.addView(divider());
@@ -5313,6 +5321,162 @@ public class MainActivity extends Activity {
         d.show(); styleDialog(d);
     }
 
+    // id, formula, explanation BN, explanation EN, example — every tool
+    static final String[][] FORMULAS = {
+        {"emi", "EMI = P × r(1+r)ⁿ ÷ ((1+r)ⁿ − 1)", "P = ঋণ, r = মাসিক সুদের হার, n = মাস", "P loan, r monthly rate, n months", "1,00,000 টাকা, 12%, 12 মাস → EMI 8,884.88"},
+        {"sinterest", "সুদ = P × R × T ÷ 100", "সরল সুদ: মূল টাকা × হার × বছর", "Simple interest: principal × rate × years", "10,000 × 10% × 2 বছর = 2,000"},
+        {"cinterest", "A = P × (1 + R/100)ᵀ", "চক্রবৃদ্ধি: সুদের ওপর সুদ", "Compound: interest on interest", "10,000, 10%, 2 বছর = 12,100"},
+        {"discount", "দিতে হবে = দাম × (100 − ছাড়%) ÷ 100", "ছাড় বাদে আসল দেওয়ার টাকা", "Price after discount", "1,000 টাকায় 20% ছাড় = 800"},
+        {"profit", "লাভ% = (বিক্রি − কেনা) ÷ কেনা × 100", "কেনা দামের ওপর লাভের শতাংশ", "Profit percent on cost price", "কেনা 800, বিক্রি 1,000 → লাভ 25%"},
+        {"zakat", "যাকাত = মোট সম্পদ × 2.5%", "নিসাব পূর্ণ হলে সম্পদের 2.5%", "2.5% of wealth above nisab", "4,00,000 টাকায় যাকাত 10,000"},
+        {"tax", "VAT = দাম × হার% ÷ 100", "দামের ওপর করের পরিমাণ", "Tax amount on price", "1,000 টাকায় 15% VAT = 150"},
+        {"split", "প্রতি জন = (বিল + টিপ) ÷ জনসংখ্যা", "বিল ভাগ করে প্রতি জনের অংশ", "Bill plus tip divided by people", "1,000 টাকা 4 জনে = 250 করে"},
+        {"electricity", "বিল = Σ(ধাপের unit × ধাপের দর) + চার্জ", "সরকারি ধাপ অনুযায়ী unit-এর দাম", "Slab-wise unit price plus charges", "100 unit ≈ 543.50 টাকা (চার্জ ছাড়া)"},
+        {"fuel", "খরচ = দূরত্ব ÷ mileage × তেলের দাম", "কত লিটার লাগবে, তার দাম", "Litres needed times fuel price", "100 km, 20 km/L, 120 টাকা/L = 600"},
+        {"salary", "দৈনিক = মাসিক ÷ কর্মদিবস", "মাসের বেতন থেকে দিন/ঘণ্টার হিসাব", "Daily and hourly pay from monthly", "30,000 ÷ 26 দিন = 1,153.85/দিন"},
+        {"unitprice", "একক দাম = মোট দাম ÷ পরিমাণ", "কোনটা সস্তা, একক দামে তুলনা", "Compare price per unit", "500g 100 টাকা বনাম 1kg 180 → 1kg সস্তা"},
+        {"land", "1 বিঘা = 20 কাঠা = 33 শতাংশ", "জমির একক বদল: কাঠা, বিঘা, একর", "Land units: katha, bigha, acre", "2 বিঘা = 40 কাঠা = 66 শতাংশ"},
+        {"construction", "ইট ≈ দেয়ালের আয়তন ÷ ইটের আয়তন", "দেয়াল অনুযায়ী ইট, সিমেন্ট, বালি (আনুমানিক)", "Bricks, cement, sand estimate", "10×10 ft দেয়ালে আনুমানিক হিসাব"},
+        {"percent", "শতাংশ = মান × % ÷ 100", "কোনো মানের শতকরা অংশ", "Percent of a value", "200-এর 15% = 30"},
+        {"average", "গড় = সব সংখ্যার যোগ ÷ কয়টা সংখ্যা", "সব যোগ করে সংখ্যা দিয়ে ভাগ", "Sum divided by count", "10, 20, 30 → গড় 20"},
+        {"ratio", "অনুপাত = a÷g : b÷g (g = GCD)", "দুই সংখ্যাকে ছোট অনুপাতে আনা", "Simplify ratio by GCD", "12:18 = 2:3"},
+        {"gpa", "CGPA = Σ(point × credit) ÷ Σcredit", "credit অনুযায়ী ওজন দিয়ে গড়", "Credit-weighted grade average", "3.75 (3cr) + 4.00 (3cr) = 3.88"},
+        {"marks", "শতাংশ = পাওয়া নম্বর ÷ মোট নম্বর × 100", "নম্বর থেকে শতাংশ ও grade", "Marks percent and grade", "450/500 = 90% → A+"},
+        {"bmi", "BMI = ওজন(kg) ÷ উচ্চতা(m)²", "উচ্চতা অনুযায়ী ওজন ঠিক আছে কি না", "Weight for height check", "70kg, 170cm → BMI 24.22"},
+        {"bmr", "BMR = 10×ওজন + 6.25×উচ্চতা − 5×বয়স + ধ্রুবক", "বিশ্রামে শরীরের calorie খরচ (Mifflin–St Jeor)", "Resting calorie burn", "70kg, 170cm, 25 বছর (পুরুষ) ≈ 1,668"},
+        {"age", "বয়স = আজকের তারিখ − জন্মতারিখ", "বছর, মাস, দিনে সঠিক বয়স", "Exact age in years, months, days", "জন্ম 1 Jan 2000 → আজ পর্যন্ত হিসাব"},
+        {"water", "পানি = ওজন × 35 ml + ব্যায়ামে বাড়তি", "দিনে কত পানি পান করা উচিত", "Daily water need", "70kg → প্রায় 2.45 লিটার"},
+        {"birthday", "বাকি দিন = পরের জন্মদিন − আজ", "পরের জন্মদিন আসতে কত দিন", "Days to next birthday", "জন্মদিন 15 Aug → বাকি দিন গোনা"},
+        {"sleep", "ঘুমের cycle = 90 মিনিট করে", "90 মিনিটের cycle শেষে উঠলে সতেজ লাগে", "Wake at end of 90-min cycles", "11:00 pm ঘুম → 6:30 am ওঠা ভালো"},
+        {"petage", "কুকুর: 15 + 9 + (বছর−2)×5", "পোষা প্রাণীর বয়স মানুষের বছরে", "Pet age in human years", "5 বছরের কুকুর ≈ 39 মানুষ-বছর"},
+        {"steps", "দূরত্ব = step × ধাপের দৈর্ঘ্য", "step থেকে km ও calorie", "Steps to distance and calories", "10,000 step ≈ 7.6 km"},
+        {"conv1", "1 kg = 1,000 g = 2.20462 lb", "ওজনের একক বদল", "Weight units", "50 kg = 110.23 lb"},
+        {"planet", "ওজন₂ = ওজন₁ × g₂ ÷ g₁", "গ্রহের মাধ্যাকর্ষণ অনুযায়ী ওজন", "Weight by planet gravity", "পৃথিবীতে 50kg → Mars-এ 18.92kg"},
+        {"cooking", "1 cup = 236.59 ml, 1 tbsp = 14.79 ml", "রান্নার মাপ: cup, চামচ, ml", "Cooking measures", "2 cup = 473 ml"},
+        {"gold", "1 ভরি = 16 আনা = 11.664 g", "সোনার ওজন: ভরি, আনা, রতি, gram", "Gold weight units", "2 ভরি = 23.328 g"},
+        {"conv0", "1 km = 1,000 m, 1 mile = 1.609 km", "দৈর্ঘ্যের একক বদল", "Length units", "5 km = 3.11 mile"},
+        {"conv3", "1 acre = 4,046.86 m²", "ক্ষেত্রফলের একক বদল", "Area units", "1 acre = 100 শতাংশ"},
+        {"conv4", "1 litre = 1,000 ml, 1 gallon = 3.785 L", "আয়তনের একক বদল", "Volume units", "2 L = 0.53 gallon"},
+        {"conv2", "°F = °C × 9/5 + 32", "তাপমাত্রার একক বদল", "Temperature units", "37°C = 98.6°F"},
+        {"energy", "1 kWh = 3.6 MJ, 1 hp = 745.7 W", "শক্তি ও ক্ষমতার একক বদল", "Energy and power units", "1 kWh = 3,600 kJ"},
+        {"pressure", "1 atm = 101.325 kPa = 14.696 psi", "চাপের একক বদল", "Pressure units", "1 atm = 760 mmHg"},
+        {"shoe", "UK size ≈ পায়ের দৈর্ঘ্য(cm) থেকে table", "পায়ের মাপ থেকে জুতার size", "Shoe size from foot length", "26 cm পা → UK 8 প্রায়"},
+        {"clothing", "বুকের মাপ inch → S/M/L/XL table", "শরীরের মাপ থেকে জামার size", "Clothing size chart", "বুক 40 inch → L প্রায়"},
+        {"ring", "US size = (পরিধি mm − 36.54) ÷ 2.55", "আঙুলের পরিধি থেকে আংটির size", "Ring size from circumference", "54 mm পরিধি → US 7 প্রায়"},
+        {"screen", "PPI = √(w² + h²) ÷ diagonal inch", "screen কতটা sharp, তার মাপ", "Screen sharpness", "1080×2400, 6.5 inch → 405 PPI"},
+        {"gcdlcm", "GCD × LCM = a × b", "সবচেয়ে বড় সাধারণ গুণনীয়ক ও ছোট গুণিতক", "Greatest common divisor, least multiple", "12 ও 18 → GCD 6, LCM 36"},
+        {"prime", "√n পর্যন্ত ভাগ যায় কি না দেখা", "সংখ্যাটা মৌলিক কি না যাচাই", "Prime number check", "97 মৌলিক, 91 = 7×13"},
+        {"fraction", "a/b + c/d = (ad + bc) ÷ bd", "ভগ্নাংশ যোগ, বিয়োগ, গুণ, ভাগ", "Fraction arithmetic", "1/2 + 1/3 = 5/6"},
+        {"power", "xⁿ, √x, x^(1/n)", "ঘাত ও বর্গমূল/ঘনমূল", "Power and root", "2¹⁰ = 1,024, √144 = 12"},
+        {"factorial", "n! = 1 × 2 × 3 × … × n", "1 থেকে n পর্যন্ত সব গুণ", "Product 1 to n", "5! = 120"},
+        {"words", "সংখ্যা → স্থানমান অনুযায়ী কথায়", "চেকের জন্য সংখ্যা কথায় লেখা", "Number in words", "12,500 = বারো হাজার পাঁচ শত"},
+        {"roman", "I=1, V=5, X=10, L=50, C=100, D=500, M=1000", "রোমান সংখ্যায় বদল", "Roman numerals", "2026 = MMXXVI"},
+        {"datecalc", "পার্থক্য = শেষ তারিখ − শুরুর তারিখ", "দুই তারিখের মাঝে কত দিন", "Days between dates", "1 Jan থেকে 31 Dec = 364 দিন"},
+        {"timecalc", "1 ঘণ্টা = 60 মিনিট = 3,600 সেকেন্ড", "সময় যোগ-বিয়োগ", "Add and subtract time", "1:30 + 0:45 = 2:15"},
+        {"stopwatch", "elapsed = এখন − শুরুর সময়", "lapসহ সময় মাপা, timer countdown", "Measure elapsed time", "lap 1: 00:32.5"},
+        {"conv6", "1 দিন = 24 ঘণ্টা = 1,440 মিনিট", "সময়ের একক বদল", "Time units", "2.5 ঘণ্টা = 150 মিনিট"},
+        {"conv5", "km/h ÷ 3.6 = m/s", "গতির একক বদল", "Speed units", "72 km/h = 20 m/s"},
+        {"speedtime", "সময় = দূরত্ব ÷ গতি", "কতক্ষণে পৌঁছাবেন তার হিসাব", "Travel time", "120 km, 40 km/h → 3 ঘণ্টা"},
+        {"tape", "মোট = সব হিসাবের result যোগ", "কাগজের tape-এর মতো পরপর হিসাব", "Running total of calculations", "100 + 250 + 75 = 425"},
+        {"voice", "কথা → সংখ্যা ও চিহ্ন → হিসাব", "মুখে বললেই হিসাব হয়ে যায়", "Speak a calculation", "“পাঁচশো পঞ্চাশ যোগ দশ” = 560"},
+        {"bazar", "মোট = Σ(জিনিসের দাম), বাকি = দেওয়া − মোট", "বাজারের list-এর মোট ও ফেরত", "Market list total and change", "মোট 850, দেওয়া 1,000 → ফেরত 150"},
+        {"thunder", "দূরত্ব(km) = সেকেন্ড × 343 ÷ 1,000", "বজ্রের শব্দ আসতে দেরি থেকে দূরত্ব", "Lightning distance from delay", "3 সেকেন্ড → প্রায় 1.03 km"},
+        {"quake", "শক্তির অনুপাত = 10^(1.5 × magnitude পার্থক্য)", "দুই ভূমিকম্পের শক্তির তুলনা", "Earthquake energy comparison", "M7 বনাম M6 → 31.6 গুণ শক্তি"},
+        {"planetage", "বয়স₂ = বয়স₁ × পৃথিবীর বছর ÷ গ্রহের বছর", "অন্য গ্রহে আপনার বয়স কত", "Age on other planets", "পৃথিবীতে 20 → Mars-এ 10.6 বছর"},
+        {"currency", "পাবেন = পরিমাণ × হার(to) ÷ হার(from)", "যেকোনো মুদ্রা/crypto থেকে যেকোনোটায়", "Any currency to any currency", "100 USD → BDT live rate-এ"},
+        {"data", "1 GB = 1,024 MB, download সময় = size ÷ speed", "data-র একক ও download সময়", "Data units and download time", "1 GB, 10 Mbps → প্রায় 13.7 মিনিট"},
+        {"liveprices", "ভরি দাম = gram দাম × 11.664", "সোনা-রুপার live দাম থেকে ভরির দাম", "Live gold/silver price per vori", "gram 12,000 → ভরি 1,39,968"},
+    };
+
+    void renderFormulas() {
+        LinearLayout l = col(); l.setPadding(dp(0), dp(4), dp(0), dp(20));
+        l.addView(tv(L("📐 সূত্রের তালিকা", "📐 Formula List"), 20, th.text, true, Gravity.START));
+        long at = sp.getLong("formula_page_at", 0);
+        l.addView(tv(L("সব tool-এর সূত্র এক জায়গায় — চাপলেই সেই tool খুলবে।",
+                "Every tool formula in one place — tap to open that tool.")
+                + (at > 0 ? "\n" + L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
+                    + Lang.fmtTime(isBn() ? "bn" : "en", at, false) : ""),
+                12, th.muted, false, Gravity.START));
+        EditText search = new EditText(this);
+        search.setHint(L("সূত্র খুঁজুন…", "Search formulas…"));
+        search.setText(formulaSearch);
+        search.setSelection(formulaSearch.length());
+        search.setTextColor(th.text); search.setHintTextColor(th.muted);
+        search.setBackground(grad(th.card2, th.card, 999, th.line));
+        search.setPadding(dp(16), dp(6), dp(16), dp(6)); search.setSingleLine(true);
+        LinearLayout.LayoutParams sp2 = lp(-1, dp(48)); sp2.topMargin = dp(10);
+        l.addView(search, sp2);
+        preserveOnType(search, () -> {
+            formulaSearch = search.getText().toString();
+            focusFormulaSearch = true; renderKeepScroll();
+        });
+        if (focusFormulaSearch) {
+            focusFormulaSearch = false;
+            search.post(() -> { search.requestFocus();
+                android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager)
+                    getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(search,
+                    android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT); });
+        }
+        String q = formulaSearch.trim();
+        int serial = 0, shown = 0;
+        for (int ci = 0; ci < CATS.length; ci++) {
+            String c = CATS[ci];
+            java.util.List<Tool> inCat = new ArrayList<>();
+            for (Tool t : tools()) if (t.cat.equals(c)) inCat.add(t);
+            boolean headShown = false;
+            for (Tool t : inCat) {
+                serial++;
+                String[] f = null;
+                for (String[] e : FORMULAS) if (e[0].equals(t.id)) f = e;
+                if (f == null) continue;
+                String hay = t.name + " " + f[1] + " " + f[2] + " " + f[3];
+                if (!q.isEmpty() && !SearchEngine.matches(q, hay)
+                        && !SearchEngine.matches(q, toolKeywords(t))) continue;
+                if (!headShown) {
+                    headShown = true;
+                    LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+                    head.setPadding(dp(2), dp(16), dp(2), dp(6));
+                    View civ = Icons.make(this, Icons.keyForCategory14(ci), 26, th.dark);
+                    LinearLayout.LayoutParams cip = lp(dp(26), dp(26)); cip.rightMargin = dp(8);
+                    head.addView(civ, cip);
+                    head.addView(tv(tr(c) + "  (" + inCat.size() + ")", 14, th.accent, true, Gravity.START));
+                    l.addView(head);
+                }
+                shown++;
+                LinearLayout card = row(); card.setGravity(Gravity.CENTER_VERTICAL);
+                card.setBackground(ripple(grad(th.card, th.card2, 18, th.line), 18));
+                card.setElevation(dp(3)); card.setPadding(dp(12), dp(10), dp(12), dp(10));
+                TextView badge = tv(Lang.num(serial), 12, 0xFF1A1206, true, Gravity.CENTER);
+                badge.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+                LinearLayout.LayoutParams bp = lp(dp(30), dp(30)); bp.rightMargin = dp(10);
+                card.addView(badge, bp);
+                View iv = Icons.make(this, Icons.keyForTool(t.id), 36, th.dark);
+                iv.setContentDescription(t.name + " icon");
+                LinearLayout.LayoutParams ivp = lp(dp(36), dp(36)); ivp.rightMargin = dp(10);
+                card.addView(iv, ivp);
+                LinearLayout tx = col();
+                tx.addView(tv(tr(t.name), 14, th.text, true, Gravity.START));
+                TextView fv = tv(f[1], 13, th.accent, true, Gravity.START);
+                fv.setTypeface(Typeface.MONOSPACE); fv.setPadding(0, dp(3), 0, dp(2));
+                tx.addView(fv);
+                tx.addView(tv(L(f[2], f[3]), 12, th.muted, false, Gravity.START));
+                tx.addView(tv(L("উদাহরণ: ", "Example: ") + f[4], 12, th.muted, false, Gravity.START));
+                card.addView(tx, lpw(1));
+                card.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
+                final Tool ft = t;
+                card.setOnClickListener(v -> openTool(ft));
+                pressFx(card);
+                LinearLayout.LayoutParams cp = lp(-1, -2); cp.setMargins(0, dp(3), 0, dp(3));
+                l.addView(card, cp);
+            }
+        }
+        if (shown == 0)
+            l.addView(tv(L("কিছু পাওয়া যায়নি", "Nothing found"), 14, th.muted, false, Gravity.CENTER));
+        content.addView(l);
+    }
+
     void showMenu() {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = col(); l.setPadding(dp(16), dp(14), dp(16), dp(8));
@@ -5337,6 +5501,7 @@ public class MainActivity extends Activity {
             if (text.contains("History")) menuKey = "history";
             else if (text.contains("Settings")) menuKey = "settings";
             else if (text.contains("Developer")) menuKey = "developer";
+            else if (text.contains("Formula") || text.contains("সূত্র")) menuKey = "power";
             else if (text.contains("Feature")) menuKey = "features";
             View iv = Icons.make(this, menuKey, 34, th.dark);
             iv.setContentDescription(text + " icon");
@@ -5362,6 +5527,9 @@ public class MainActivity extends Activity {
                 if (t.cat.equals(c))
                     addRow.accept(t.icon + "  " + t.name, () -> openTool(t));
         }
+        addRow.accept("📐  Formula / সূত্রের তালিকা", () -> {
+            sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
+            showPage("formulas"); });
         addRow.accept("🕘  History", () -> showPage("history"));
         addRow.accept("🌟  সব Feature", this::showFeatures);
         addRow.accept("⚙️  Settings", () -> showPage("settings"));
