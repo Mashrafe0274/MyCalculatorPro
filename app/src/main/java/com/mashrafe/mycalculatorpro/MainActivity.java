@@ -296,17 +296,32 @@ public class MainActivity extends Activity {
             sv.postDelayed(() -> sv.scrollTo(0, y), 120); }
         sv.setOnScrollChangeListener((v, x, yy, ox, oy) -> dialogScrollMap.put(key, yy));
     }
+    /** Professional wording everywhere: "সর্বশেষ হালনাগাদ: আজ, বিকেল ৫:১২"
+     *  / "Last updated: Today, 5:12 pm" (yesterday/date when older). */
+    String updatedLine(long t) {
+        return Lang.lastUpdated(isBn() ? "bn" : "en", t);
+    }
     String lastUsedLine(String toolId) {
         long t = sp.getLong("last_used_" + toolId, 0);
-        if (t <= 0) return L("সর্বশেষ হিসাব: এখনো ব্যবহার হয়নি", "Last calculation: not used yet");
-        return L("সর্বশেষ হিসাব: ", "Last calculation: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", t);
+        if (t <= 0) return L("সর্বশেষ হালনাগাদ: এখনো ব্যবহার হয়নি", "Last updated: not used yet");
+        return updatedLine(t);
     }
     void markUsed(String toolId) {
         sp.edit().putLong("last_used_" + toolId, System.currentTimeMillis()).apply();
     }
+    /** Last-updated / last-calculation time: kept on every feature but
+     *  much smaller and muted, tucked at the bottom corner — never
+     *  prominent. Bangla numerals + am/pm via Lang.fmtDateTime. */
     TextView lastLine(String text) {
-        TextView t = tv(text, 10, th.muted, false, Gravity.START);
-        t.setPadding(dp(4), dp(2), dp(4), dp(2));
+        TextView t = tv(text, 8, th.muted, false, Gravity.END);
+        t.setAlpha(0.65f);
+        t.setPadding(dp(4), dp(1), dp(4), dp(1));
+        return t;
+    }
+    TextView tinyLastUsed(String toolId) {
+        TextView t = tv(lastUsedLine(toolId), 8, th.dispMuted, false, Gravity.END);
+        t.setAlpha(0.65f);
+        t.setPadding(0, dp(4), 0, 0);
         return t;
     }
     void refreshAll() {
@@ -1775,7 +1790,7 @@ public class MainActivity extends Activity {
         searchBox.setPadding(dp(16), 0, dp(8), 0);
         searchBox.addView(tv("🔍", 15, th.muted, false, Gravity.CENTER));
         EditText search = new EditText(this);
-        search.setHint("Search feature…"); search.setText(toolSearch);
+        search.setHint(L("খুঁজুন — উদাহরণ: ওজন", "Search — example: weight")); search.setText(toolSearch);
         search.setTextColor(th.text); search.setHintTextColor(th.muted);
         search.setBackground(null); search.setSingleLine(true); search.setTextSize(14);
         searchBox.addView(search, lpw(1));
@@ -2021,7 +2036,7 @@ public class MainActivity extends Activity {
         searchBox.setElevation(dp(4)); searchBox.setPadding(dp(16), 0, dp(8), 0);
         searchBox.addView(tv("🔍", 15, th.muted, false, Gravity.CENTER));
         EditText search = new EditText(this);
-        search.setHint(L("এই category-তে খুঁজুন…", "Search in this category…"));
+        search.setHint(L("এই category-তে খুঁজুন — উদাহরণ: সোনা", "Search in this category — example: gold"));
         search.setText(catSearch); search.setTextColor(th.text);
         search.setHintTextColor(th.muted); search.setBackground(null);
         search.setSingleLine(true); search.setTextSize(14);
@@ -2152,6 +2167,78 @@ public class MainActivity extends Activity {
                         | InputType.TYPE_NUMBER_FLAG_SIGNED);
         return e;
     }
+
+    /** Placeholder example prefix, by language. Label stays above the
+     *  field; the box itself shows what to type, e.g. "উদাহরণ: 85".
+     *  Examples are generic samples only — never personal data. */
+    String ex(String v) { return L("উদাহরণ: ", "Example: ") + v; }
+    /** Realistic example for every generic tool field (all 63 tools).
+     *  Audit: every field of every tool has an entry here or falls back
+     *  to a numeric example — no box repeats its label only. */
+    String exampleHint(Tool t, int idx) {
+        String[] e;
+        switch (t.id) {
+            case "emi": e = new String[]{"500000", "12", "60"}; break;
+            case "sinterest": e = new String[]{"100000", "10", "2"}; break;
+            case "cinterest": e = new String[]{"100000", "10", "5", "12"}; break;
+            case "discount": e = new String[]{"2000", "25", "1500"}; break;
+            case "profit": e = new String[]{"800", "1000"}; break;
+            case "zakat": e = new String[]{"500000", "50", "12000", "500",
+                    "150", "200000", "20000", "650000"}; break;
+            case "tax": e = new String[]{"10000", "15"}; break;
+            case "split": e = new String[]{"3000", "10", "4"}; break;
+            case "bmi": e = new String[]{"65", "170"}; break;
+            case "bmr": e = new String[]{"65", "170", "30"}; break;
+            case "age": e = new String[]{"1995", "6", "15"}; break;
+            case "conv0": e = new String[]{"100"}; break;
+            case "conv1": e = new String[]{"50"}; break;
+            case "conv2": e = new String[]{"37"}; break;
+            case "conv3": e = new String[]{"100"}; break;
+            case "conv4": e = new String[]{"5"}; break;
+            case "conv5": e = new String[]{"60"}; break;
+            case "conv6": e = new String[]{"90"}; break;
+            case "percent": e = new String[]{"15", "2000", "2300"}; break;
+            case "average": e = new String[]{"10, 20, 30"}; break;
+            case "ratio": e = new String[]{"12", "18"}; break;
+            case "gcdlcm": e = new String[]{"24", "36"}; break;
+            case "prime": e = new String[]{"97"}; break;
+            case "fraction": e = new String[]{"6", "8"}; break;
+            case "power": e = new String[]{"2", "10"}; break;
+            case "factorial": e = new String[]{"5"}; break;
+            case "land": e = new String[]{"5"}; break;
+            case "gold": e = new String[]{"2", "150000"}; break;
+            case "electricity": e = new String[]{"250", "8", "50"}; break;
+            case "fuel": e = new String[]{"120", "40", "125"}; break;
+            case "salary": e = new String[]{"50000", "26", "8", "10", "300"}; break;
+            case "marks": e = new String[]{"85", "100"}; break;
+            case "datecalc": e = new String[]{"2026-01-01", "2026-12-31"}; break;
+            case "timecalc": e = new String[]{"2", "30", "0", "1", "45", "0"}; break;
+            case "words": e = new String[]{"12500"}; break;
+            case "roman": e = new String[]{"2026"}; break;
+            case "construction": e = new String[]{"20", "10", "5", "15", "550"}; break;
+            case "unitprice": e = new String[]{"650", "5", "350", "2"}; break;
+            case "data": e = new String[]{"1024", "10"}; break;
+            case "cooking": e = new String[]{"2"}; break;
+            case "water": e = new String[]{"65", "30"}; break;
+            case "birthday": e = new String[]{"1995-06-15"}; break;
+            case "sleep": e = new String[]{L("রাত 10:30", "10:30 pm"), "6:00 am"}; break;
+            case "planet": e = new String[]{"50"}; break;
+            case "shoe": e = new String[]{"25"}; break;
+            case "clothing": e = new String[]{"38"}; break;
+            case "ring": e = new String[]{"54"}; break;
+            case "screen": e = new String[]{"55"}; break;
+            case "energy": e = new String[]{"1000"}; break;
+            case "pressure": e = new String[]{"1"}; break;
+            case "thunder": e = new String[]{"6"}; break;
+            case "quake": e = new String[]{"6", "7"}; break;
+            case "petage": e = new String[]{"5"}; break;
+            case "planetage": e = new String[]{"30"}; break;
+            case "steps": e = new String[]{"10000", "75", "65"}; break;
+            case "speedtime": e = new String[]{"60", "120"}; break;
+            default: e = new String[]{"100"}; break;
+        }
+        return ex(idx < e.length ? e[idx] : "100");
+    }
     void preserveOnType(EditText e, Runnable save) {
         e.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
@@ -2233,9 +2320,8 @@ public class MainActivity extends Activity {
         ct.setPadding(dp(14), dp(2), 0, 0); mid.addView(ct);
         head.addView(mid, lpw(1));
         content.addView(head);
-        content.addView(lastLine(t.id.equals("gold") && sp.getLong("gold_time", 0) > 0
-                ? L("সর্বশেষ হালনাগাদ: ", "Last updated: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", sp.getLong("gold_time", 0))
-                : lastUsedLine(t.id)));
+        if (t.id.equals("gold") && sp.getLong("gold_time", 0) > 0)
+            content.addView(lastLine(updatedLine(sp.getLong("gold_time", 0))));
         if (t.id.equals("gold")) content.addView(goldLiveCard());
         if (t.note != null && !t.note.isEmpty()) {
             LinearLayout note = row(); note.setGravity(Gravity.CENTER_VERTICAL);
@@ -2261,7 +2347,7 @@ public class MainActivity extends Activity {
             label.setLetterSpacing(0.04f);
             label.setPadding(dp(4), i == 0 ? 0 : dp(compact() ? 6 : 10), dp(4), dp(4));
             form.addView(label);
-            EditText e = toolInput(t.fields[i], t.id.equals("average") || isTextTool(t.id));
+            EditText e = toolInput(exampleHint(t, i), t.id.equals("average") || isTextTool(t.id));
             // Restore what the user typed: selector taps, Male/Female,
             // theme changes and Back must never wipe tool inputs.
             if (saved != null && idx < saved.length && saved[idx] != null)
@@ -2331,7 +2417,7 @@ public class MainActivity extends Activity {
                 rateCard.addView(rl);
                 EditText re = rateEdits[i];
                 re.setText(trimNum(currencyRates[ri]));
-                re.setHint(rateLabels[i]);
+                re.setHint(ex("120"));
                 re.setTextColor(th.text); re.setHintTextColor(th.muted); re.setTextSize(16);
                 re.setBackground(grad(th.dark ? 0xFF06231A : 0xFFF7FAF0,
                         th.dark ? 0xFF0A2E20 : 0xFFEFF6E4, 16, th.line));
@@ -2572,8 +2658,7 @@ public class MainActivity extends Activity {
                 card.addView(r);
             }
         }
-        TextView lu = tv(lastUsedLine(t.id), 10, th.dispMuted, false, Gravity.END);
-        lu.setPadding(0, dp(6), 0, 0); card.addView(lu);
+        card.addView(tinyLastUsed(t.id));
     }
     View selectorRow(String label, String[] options, int selected,
                      java.util.function.IntConsumer onPick) {
@@ -2610,7 +2695,7 @@ public class MainActivity extends Activity {
         EditText search = null;
         if (options.length > 8) {
             search = new EditText(this);
-            search.setHint(L("খুঁজুন…", "Search…"));
+            search.setHint(L("খুঁজুন — উদাহরণ: Mars", "Search — example: Mars"));
             search.setTextColor(th.text); search.setHintTextColor(th.muted);
             search.setBackground(grad(th.card2, th.card, 999, th.line));
             search.setPadding(dp(16), dp(6), dp(16), dp(6)); search.setSingleLine(true);
@@ -3217,7 +3302,8 @@ public class MainActivity extends Activity {
         ct.setPadding(dp(14), dp(2), 0, 0); mid.addView(ct);
         head.addView(mid, lpw(1));
         content.addView(head);
-        content.addView(lastLine(lastUsedLine(t.id)));
+        if (t.id.equals("voice") || t.id.equals("stopwatch") || t.id.equals("liveprices"))
+            content.addView(lastLine(lastUsedLine(t.id)));
         if (t.note != null && !t.note.isEmpty()) {
             LinearLayout note = row(); note.setGravity(Gravity.CENTER_VERTICAL);
             note.setBackground(grad(th.card, th.card2, 18, th.line));
@@ -3292,11 +3378,11 @@ public class MainActivity extends Activity {
         for (int i = 0; i < rows.size(); i++) {
             final int idx = i;
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-            EditText subj = toolInput(L("Subject (optional)", "Subject (optional)"), true);
+            EditText subj = toolInput(ex(L("বাংলা", "Bangla")), true);
             subj.setSingleLine(true); subj.setText(rows.get(i)[0]);
-            EditText point = toolInput("e.g. 4.00", false);
+            EditText point = toolInput(ex("4.00"), false);
             point.setText(rows.get(i)[1]);
-            EditText credit = toolInput("e.g. 3", false);
+            EditText credit = toolInput(ex("3"), false);
             credit.setText(rows.get(i)[2]);
             edits[i][0] = subj; edits[i][1] = point; edits[i][2] = credit;
             preserveOnType(subj, saveRows);
@@ -3341,6 +3427,7 @@ public class MainActivity extends Activity {
                 16, th.dispText, false, Gravity.START);
         result.setPadding(0, 0, 0, 0);
         rc.addView(result);
+        rc.addView(tinyLastUsed("gpa"));
         content.addView(rc);
         final boolean[] gpaOk = {false};
         gpaAutoRef[0] = () -> {
@@ -3432,6 +3519,7 @@ public class MainActivity extends Activity {
                 17, th.dispText, true, Gravity.START);
         total.setPadding(0, 0, 0, 0);
         rc.addView(total);
+        rc.addView(tinyLastUsed("tape"));
         content.addView(rc);
         LinearLayout actions = row();
         Button addCur = pillBtn("➕  বর্তমান হিসাব যোগ", th.eq1, th.eq2, th.eqText, 13, 999);
@@ -3547,7 +3635,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
         form.setLayoutParams(fp);
         form.addView(tv("অথবা লিখে দিন (voice না চললে)", 12, th.muted, true, Gravity.START));
-        EditText manual = toolInput("পাঁচ যোগ তিন", true);
+        EditText manual = toolInput(ex(L("পাঁচ যোগ তিন", "five plus three")), true);
         form.addView(manual, lp(-1, dp(56)));
         Button go = pillBtn("✦  হিসাব বসাও", th.eq1, th.eq2, th.eqText, 15, 999);
         go.setOnClickListener(v -> applyVoiceText(manual.getText().toString()));
@@ -3801,9 +3889,9 @@ public class MainActivity extends Activity {
         tCard.addView(presets);
         // custom h/m/s
         LinearLayout custom = row(); custom.setGravity(Gravity.CENTER_VERTICAL);
-        EditText thIn = toolInput("Hour", false);
-        EditText tmIn = toolInput("Minute", false);
-        EditText tsIn = toolInput("Second", false);
+        EditText thIn = toolInput(ex("1"), false);
+        EditText tmIn = toolInput(ex("30"), false);
+        EditText tsIn = toolInput(ex("0"), false);
         thIn.setText(sp.getString("timer_h", ""));
         tmIn.setText(sp.getString("timer_m", ""));
         tsIn.setText(sp.getString("timer_s", ""));
@@ -3950,9 +4038,9 @@ public class MainActivity extends Activity {
         for (int i = 0; i < rows.size(); i++) {
             final int idx = i;
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-            EditText name = toolInput("যেমন: চাল", true);
+            EditText name = toolInput(ex(L("চাল", "Rice")), true);
             name.setText(rows.get(i)[0]);
-            EditText price = toolInput("দাম", false);
+            EditText price = toolInput(ex("650"), false);
             price.setText(rows.get(i)[1]);
             edits[i][0] = name; edits[i][1] = price;
             preserveOnType(name, saveRows); preserveOnType(price, saveRows);
@@ -3989,7 +4077,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams pcp = lp(-1, -2); pcp.topMargin = dp(12);
         paidCard.setLayoutParams(pcp);
         paidCard.addView(tv("দোকানদারকে দেওয়া টাকা (টাকা)", 12, th.muted, true, Gravity.START));
-        EditText paid = toolInput("যেমন: 1000", false);
+        EditText paid = toolInput(ex("1000"), false);
         paid.setText(sp.getString("bazar_paid", ""));
         preserveOnType(paid, () -> {
             sp.edit().putString("bazar_paid", paid.getText().toString().trim()).apply();
@@ -4009,6 +4097,7 @@ public class MainActivity extends Activity {
                 16, th.dispText, false, Gravity.START);
         result.setPadding(0, 0, 0, 0);
         rc.addView(result);
+        rc.addView(tinyLastUsed("bazar"));
         content.addView(rc);
         LinearLayout actions = row();
         Button copyB = pillBtn("📋  Copy list", th.card, th.card2, th.text, 13, 999);
@@ -4198,7 +4287,7 @@ public class MainActivity extends Activity {
                 sp.edit().putString("fiat_rates", keep.toString())
                         .putLong("fiat_at", System.currentTimeMillis())
                         .putLong("fiat_updated", updated).apply();
-                fiatStatus = "✓ Live rate — " + L("সর্বশেষ হালনাগাদ: ", "Last updated: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", updated > 0 ? updated : System.currentTimeMillis());
+                fiatStatus = "✓ Live rate — " + updatedLine(updated > 0 ? updated : System.currentTimeMillis());
             } catch (Exception e) {
                 fiatStatus = sp.getLong("fiat_at", 0) > 0
                         ? "Internet পাওয়া যায়নি — আগের save করা rate দেখানো হচ্ছে"
@@ -4477,7 +4566,7 @@ public class MainActivity extends Activity {
         form.setLayoutParams(fp);
         form.addView(tv("Amount — " + from + " (" + unitName(from) + ")",
                 12, th.muted, true, Gravity.START));
-        EditText amount = toolInput("Amount", false);
+        EditText amount = toolInput(ex("1000"), false);
         amount.setText(sp.getString("any_amount", ""));
         preserveOnType(amount, () -> {
             sp.edit().putString("any_amount", amount.getText().toString().trim()).apply();
@@ -4489,7 +4578,7 @@ public class MainActivity extends Activity {
         form.addView(amount, lp(-1, dp(56)));
         form.addView(tv("খুঁজুন — ডলার, dollar, বিটকয়েন, bitcoin, BDT, ETH…",
                 12, th.muted, true, Gravity.START));
-        EditText search = toolInput("Search currency / crypto", true);
+        EditText search = toolInput(ex(L("ডলার / BTC", "dollar / BTC")), true);
         search.setText(sp.getString("picker_search", ""));
         form.addView(search, lp(-1, dp(50)));
         content.addView(form);
@@ -4620,7 +4709,7 @@ public class MainActivity extends Activity {
         manualCard.addView(tv("Manual rate (optional) — 1 " + from + " = কত " + to
                 + " ? বসালে live rate-এর বদলে এটাই চলবে",
                 12, th.muted, true, Gravity.START));
-        EditText manual = toolInput("Manual rate", false);
+        EditText manual = toolInput(ex("0.85"), false);
         final String manualKey = "any_manual_" + from + "_" + to;
         manual.setText(sp.getString(manualKey, ""));
         preserveOnType(manual, () -> {
@@ -4639,7 +4728,7 @@ public class MainActivity extends Activity {
         lookupCard.addView(tv("অন্য coin খুঁজুন — list-এ না থাকলে symbol লিখুন (যেমন PEPE)",
                 12, th.muted, true, Gravity.START));
         LinearLayout lookupRow = row();
-        EditText symbolIn = toolInput("Coin symbol", true);
+        EditText symbolIn = toolInput(ex("PEPE"), true);
         symbolIn.setSingleLine(true);
         Button lookupBtn = pillBtn("🔍 খুঁজুন", th.op1, th.op2, th.opText, 14, 999);
         lookupBtn.setOnClickListener(v -> lookupCoin(symbolIn.getText().toString()));
@@ -4683,6 +4772,7 @@ public class MainActivity extends Activity {
                 16, th.dispText, false, Gravity.START);
         result.setPadding(0, 0, 0, 0);
         rc.addView(result);
+        rc.addView(tinyLastUsed("currency"));
         content.addView(rc);
         // compact secondary rate list
         java.math.BigDecimal bdtRate = fiatRate("BDT");
@@ -4760,10 +4850,9 @@ public class MainActivity extends Activity {
                         ? CalcEngine.format(out) : fmt2(out.doubleValue());
                 String text = CalcEngine.format(amt) + " " + f + " = "
                         + outS + " " + t + "\n" + rateNote
-                        + "\n" + L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
-                        + (Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)) > 0
-                            ? Lang.fmtDateTime(isBn() ? "bn" : "en", Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)))
-                            : L("offline approximate rate", "offline approximate rate"));
+                        + "\n" + (Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)) > 0
+                            ? updatedLine(Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)))
+                            : L("সর্বশেষ হালনাগাদ: offline approximate rate", "Last updated: offline approximate rate"));
                 result.setText(text);
                 String pair = f + ">" + t;
                 java.util.List<String> ph = new ArrayList<>();
@@ -4857,7 +4946,7 @@ public class MainActivity extends Activity {
         hSearchBox.setPadding(dp(16), 0, dp(8), 0);
         hSearchBox.addView(tv("🔍", 15, th.muted, false, Gravity.CENTER));
         EditText hSearch = new EditText(this);
-        hSearch.setHint("Search history…"); hSearch.setText(historySearch);
+        hSearch.setHint(L("খুঁজুন — উদাহরণ: 50", "Search history — example: 50")); hSearch.setText(historySearch);
         hSearch.setTextColor(th.text); hSearch.setHintTextColor(th.muted);
         hSearch.setBackground(null); hSearch.setSingleLine(true); hSearch.setTextSize(14);
         hSearch.addTextChangedListener(new TextWatcher() {
@@ -4939,7 +5028,7 @@ public class MainActivity extends Activity {
             mid.addView(main);
             long hts = 0; int htab = stored.indexOf('\t');
             if (htab > 0) try { hts = Long.parseLong(stored.substring(0, htab)); } catch (Exception ignored) {}
-            if (hts > 0) { TextView ht = tv(L("সর্বশেষ হালনাগাদ: ", "Last updated: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", hts),
+            if (hts > 0) { TextView ht = tv(updatedLine(hts),
                     10, th.muted, false, Gravity.START);
                 ht.setPadding(dp(10), dp(1), dp(6), 0); mid.addView(ht); }
             TextView hint = tv(isCalc ? "Tap to reuse result" : "Tap to copy",
@@ -5109,10 +5198,9 @@ public class MainActivity extends Activity {
             langs.addView(b, lp2);
         }
         langCard.addView(langs);
-        langCard.addView(lastLine(L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
-                + (sp.getLong("last_refresh_all", 0) > 0
-                    ? Lang.fmtDateTime(isBn() ? "bn" : "en", sp.getLong("last_refresh_all", 0))
-                    : L("এখনো refresh হয়নি", "not refreshed yet"))));
+        langCard.addView(lastLine(sp.getLong("last_refresh_all", 0) > 0
+                    ? updatedLine(sp.getLong("last_refresh_all", 0))
+                    : L("সর্বশেষ হালনাগাদ: এখনো refresh হয়নি", "Last updated: not refreshed yet")));
         content.addView(langCard);
         content.addView(sectionTitle("🔄  Updates & more"));
         LinearLayout rowsCard = card();
@@ -5127,7 +5215,7 @@ public class MainActivity extends Activity {
                 () -> { refreshRates(); checkUpdate(true); }));
         rowsCard.addView(divider());
         rowsCard.addView(settingRow("⬆️", catColors("💰 টাকা ও বাজার"), "Check for update now",
-                "Version " + VERSION + " installed" + (UpdateChecker.lastChecked(this) > 0 ? " • " + L("সর্বশেষ হালনাগাদ: ", "Last updated: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", UpdateChecker.lastChecked(this)) : ""), "›", () -> checkUpdate(true)));
+                "Version " + VERSION + " installed" + (UpdateChecker.lastChecked(this) > 0 ? " • " + updatedLine(UpdateChecker.lastChecked(this)) : ""), "›", () -> checkUpdate(true)));
         rowsCard.addView(divider());
         rowsCard.addView(settingRow("📐", catColors("🧮 গণিত"), "Formula / সূত্রের তালিকা",
                 L("সব tool-এর সূত্র, উদাহরণসহ", "Every tool formula with examples"), "›",
@@ -5224,7 +5312,7 @@ public class MainActivity extends Activity {
         rowsCard.addView(divider());
         rowsCard.addView(settingRow("↩️", catColors("🏠 জমি ও নির্মাণ"), L("Restore backup", "Restore backup"),
                 L("Backup লেখা paste করে ফিরিয়ে আনুন", "Paste a backup to restore it"), "›", () -> {
-                    EditText in = toolInput("MCP-BACKUP:…", true);
+                    EditText in = toolInput(ex("MCP-BACKUP:…"), true);
                     in.setMinLines(4);
                     AlertDialog d = new AlertDialog.Builder(this)
                         .setTitle(L("Restore backup", "Restore backup"))
@@ -5394,11 +5482,10 @@ public class MainActivity extends Activity {
         long at = sp.getLong("formula_page_at", 0);
         l.addView(tv(L("সব tool-এর সূত্র এক জায়গায় — চাপলেই সেই tool খুলবে।",
                 "Every tool formula in one place — tap to open that tool.")
-                + (at > 0 ? "\n" + L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
-                    + Lang.fmtTime(isBn() ? "bn" : "en", at, false) : ""),
+                + (at > 0 ? "\n" + updatedLine(at) : ""),
                 12, th.muted, false, Gravity.START));
         EditText search = new EditText(this);
-        search.setHint(L("সূত্র খুঁজুন…", "Search formulas…"));
+        search.setHint(L("সূত্র খুঁজুন — উদাহরণ: BMI", "Search formulas — example: BMI"));
         search.setText(formulaSearch);
         search.setSelection(formulaSearch.length());
         search.setTextColor(th.text); search.setHintTextColor(th.muted);
@@ -5482,7 +5569,7 @@ public class MainActivity extends Activity {
         LinearLayout l = col(); l.setPadding(dp(16), dp(14), dp(16), dp(8));
         l.addView(tv("☰  Menu — সব Feature", 18, th.text, true, Gravity.START));
         EditText menuSearch = new EditText(this);
-        menuSearch.setHint(L("Menu-তে খুঁজুন…", "Search menu…"));
+        menuSearch.setHint(L("Menu-তে খুঁজুন — উদাহরণ: Formula", "Search menu — example: Formula"));
         menuSearch.setTextColor(th.text); menuSearch.setHintTextColor(th.muted);
         menuSearch.setBackground(grad(th.card2, th.card, 999, th.line));
         menuSearch.setPadding(dp(16), dp(6), dp(16), dp(6)); menuSearch.setSingleLine(true);
@@ -5691,9 +5778,8 @@ public class MainActivity extends Activity {
         c.addView(tv(title, 15, th.text, true, Gravity.START));
         if (body != null && !body.isEmpty())
             c.addView(tv(body, 13, th.text, false, Gravity.START));
-        c.addView(lastLine(L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
-                + (updated > 0 ? Lang.fmtDateTime(isBn() ? "bn" : "en", updated)
-                        : L("এখনো বসানো হয়নি", "not set yet"))
+        c.addView(lastLine((updated > 0 ? updatedLine(updated)
+                        : L("সর্বশেষ হালনাগাদ: এখনো বসানো হয়নি", "Last updated: not set yet"))
                 + (source == null ? "" : " • " + source)));
         content.addView(c);
     }
@@ -5707,11 +5793,25 @@ public class MainActivity extends Activity {
         c.addView(tv(val.isEmpty()
                 ? L("দাম বসানো হয়নি — নিচে আজকের দাম বসান।", "No price set — enter today's price below.")
                 : "৳" + val + " " + unit, 15, th.accent, true, Gravity.START));
-        c.addView(lastLine(L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
-                + (at > 0 ? Lang.fmtDateTime(isBn() ? "bn" : "en", at) : L("এখনো বসানো হয়নি", "not set yet"))
+        c.addView(lastLine((at > 0 ? updatedLine(at) : L("সর্বশেষ হালনাগাদ: এখনো বসানো হয়নি", "Last updated: not set yet"))
                 + " • " + L("নিজে বসানো (last-known), live নয়", "manual last-known, not live")));
         LinearLayout r = row();
-        EditText in = toolInput(label, false);
+        String priceEx;
+        switch (key) {
+            case "petrol": case "octane": priceEx = "125"; break;
+            case "diesel": case "kerosene": priceEx = "105"; break;
+            case "elec_unit": priceEx = "8"; break;
+            case "lpg12": priceEx = "1450"; break;
+            case "dse": priceEx = "5200"; break;
+            case "rice": priceEx = "65"; break;
+            case "dal": priceEx = "120"; break;
+            case "oil": priceEx = "180"; break;
+            case "sugar": priceEx = "140"; break;
+            case "cement": priceEx = "550"; break;
+            case "rod": priceEx = "95000"; break;
+            default: priceEx = "100"; break;
+        }
+        EditText in = toolInput(ex(priceEx), false);
         in.setText(val);
         Button save = pillBtn(L("Save", "Save"), th.eq1, th.eq2, th.eqText, 13, 999);
         save.setOnClickListener(v -> {
@@ -5733,7 +5833,6 @@ public class MainActivity extends Activity {
     }
     void renderLivePrices() {
         fetchGold(false); fetchSilver(false); fetchFiat(false);
-        content.addView(lastLine(lastUsedLine("liveprices")));
         Button refresh = pillBtn("🔄  Refresh", th.op1, th.op2, th.opText, 15, 999);
         refresh.setOnClickListener(v -> refreshAll());
         LinearLayout.LayoutParams rp = lp(-1, dp(48)); rp.topMargin = dp(8);
@@ -5819,7 +5918,7 @@ public class MainActivity extends Activity {
                 if (i < 3) sb.append("\n");
             }
             c.addView(tv(sb.toString(), 13, th.text, false, Gravity.START));
-            c.addView(lastLine(L("সর্বশেষ হালনাগাদ: ", "Last updated: ") + Lang.fmtDateTime(isBn() ? "bn" : "en", gt)
+            c.addView(lastLine(updatedLine(gt)
                     + " • Source: Gold-API.com"));
         } else {
             c.addView(tv(L("Live দাম এখনো আনা হয়নি — Refresh চাপুন।", "Live price not fetched yet — tap Refresh."),

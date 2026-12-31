@@ -252,12 +252,12 @@ public final class Lang {
         return isBn() ? DAY_BN[i] : DAY_EN[i];
     }
 
-    /** Bangla part-of-day word for an hour (0-23), e.g. বিকাল. */
+    /** Bangla part-of-day word for an hour (0-23), e.g. বিকেল. */
     public static String dayPartBn(int hour24) {
         if (hour24 < 5) return "রাত";
         if (hour24 < 12) return "সকাল";
         if (hour24 < 15) return "দুপুর";
-        if (hour24 < 18) return "বিকাল";
+        if (hour24 < 18) return "বিকেল";
         if (hour24 < 20) return "সন্ধ্যা";
         return "রাত";
     }
@@ -272,7 +272,7 @@ public final class Lang {
         return d + " " + MONTH_EN[m] + " " + y;
     }
 
-    /** 12-hour time: "বিকাল ৪:৪৮" / "4:48 pm" (Asia/Dhaka). */
+    /** 12-hour time: "বিকেল ৪:৪৮" / "4:48 pm" (Asia/Dhaka). */
     public static String fmtTime(long millis) { return fmtTime(mode, millis, false); }
     public static String fmtTime(long millis, boolean withSeconds) {
         return fmtTime(mode, millis, withSeconds);
@@ -289,7 +289,7 @@ public final class Lang {
         return h + ":" + min + sec + (h24 < 12 ? " am" : " pm");
     }
 
-    /** "৩১ ডিসেম্বর ২০২৬, বিকাল ৪:৪৮" / "31 Dec 2026, 4:48 pm". */
+    /** "৩১ ডিসেম্বর ২০২৬, বিকেল ৪:৪৮" / "31 Dec 2026, 4:48 pm". */
     public static String fmtDateTime(long millis) { return fmtDateTime(mode, millis); }
 
     public static String fmtDateTime(String modeOrLang, long millis) {
@@ -299,13 +299,32 @@ public final class Lang {
     public static String today() { return fmtDate(System.currentTimeMillis()); }
     public static String nowTime() { return fmtTime(System.currentTimeMillis()); }
 
-    /** "সর্বশেষ আপডেট: ৩১ ডিসেম্বর ২০২৬, বিকাল ৪:৪৮" / "Last updated: …". */
+    /** Professional relative date+time: "আজ, বিকেল ৫:১২" /
+     *  "গতকাল, বিকেল ৫:১২" / "৩১ ডিসেম্বর ২০২৬, বিকেল ৫:১২";
+     *  English "Today, 5:12 pm" / "Yesterday, 5:12 pm" /
+     *  "31 Dec 2026, 5:12 pm". Asia/Dhaka, 12-hour, Bangla numerals. */
+    public static String fmtRelativeDateTime(long millis) {
+        return fmtRelativeDateTime(mode, millis);
+    }
+    public static String fmtRelativeDateTime(String modeOrLang, long millis) {
+        Calendar c = dhaka(millis), now = dhaka(System.currentTimeMillis());
+        long dayMs = 86400000L;
+        long cDay = (millis + DHAKA.getOffset(millis)) / dayMs;
+        long nDay = (now.getTimeInMillis() + DHAKA.getOffset(now.getTimeInMillis())) / dayMs;
+        String day;
+        if (cDay == nDay) day = t(modeOrLang, "আজ", "Today");
+        else if (cDay == nDay - 1) day = t(modeOrLang, "গতকাল", "Yesterday");
+        else day = fmtDate(modeOrLang, millis);
+        return day + ", " + fmtTime(modeOrLang, millis, false);
+    }
+
+    /** "সর্বশেষ হালনাগাদ: আজ, বিকেল ৫:১২" / "Last updated: Today, 5:12 pm". */
     public static String lastUpdated(long millis) { return lastUpdated(mode, millis); }
 
     public static String lastUpdated(String modeOrLang, long millis) {
-        if (millis <= 0) return t(modeOrLang, "সর্বশেষ আপডেট: জানা নেই", "Last updated: unknown");
-        return t(modeOrLang, "সর্বশেষ আপডেট: ", "Last updated: ")
-             + fmtDateTime(modeOrLang, millis);
+        if (millis <= 0) return t(modeOrLang, "সর্বশেষ হালনাগাদ: এখনো হয়নি", "Last updated: not yet");
+        return t(modeOrLang, "সর্বশেষ হালনাগাদ: ", "Last updated: ")
+             + fmtRelativeDateTime(modeOrLang, millis);
     }
 
     /** Relative: "এইমাত্র" / "৫ মিনিট আগে" / "just now" / "5 min ago". */

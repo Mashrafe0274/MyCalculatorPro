@@ -49,3 +49,7 @@ Developer: Md. Mashrafe Fardoush
 ## Tests
 `tests/CalcEngineTest.java` — 520 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.
+
+Every input box shows a small generic example placeholder
+(e.g. Obtained marks → "Example: 85") in Bangla/English by language;
+the label stays above the box and the example disappears on typing.
