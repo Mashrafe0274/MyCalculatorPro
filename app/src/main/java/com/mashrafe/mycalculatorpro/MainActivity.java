@@ -692,6 +692,9 @@ public class MainActivity extends Activity {
 
     // ---------- shell: gradient page + banner header + floating nav ----------
     void buildMain() {
+        // A pending auto-recalculate belongs to the old page's views;
+        // the new page recomputes with its own inputs/selection.
+        handler.removeCallbacksAndMessages("autocalc");
         if (mainBuilt) captureScroll();
         root.removeAllViews();
         getWindow().setStatusBarColor(th.bg1);
@@ -2130,6 +2133,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
         form.setLayoutParams(fp);
         final EditText[] inputs = new EditText[t.fields.length];
+        // Auto-recalculate: typing or changing any selector updates the
+        // result in place (wired up once the result card exists below).
+        final Runnable[] autoCalcRef = new Runnable[1];
         String[] saved = toolInputs.get(t.id);
         for (int i = 0; i < t.fields.length; i++) {
             final int idx = i;
@@ -2150,6 +2156,7 @@ public class MainActivity extends Activity {
                     toolInputs.put(t.id, arr);
                 }
                 arr[idx] = e.getText().toString();
+                if (autoCalcRef[0] != null) { handler.removeCallbacksAndMessages("autocalc"); handler.postDelayed(autoCalcRef[0], "autocalc", 200); }
             });
             inputs[i] = e; form.addView(e, lp(-1, dp(compact() ? 46 : 54)));
         }
@@ -2219,6 +2226,7 @@ public class MainActivity extends Activity {
                         double v = Double.parseDouble(re.getText().toString().trim());
                         if (v > 0 && !Double.isInfinite(v)) currencyRates[ri] = v;
                     } catch (Exception ignored) {}
+                    if (autoCalcRef[0] != null) { handler.removeCallbacksAndMessages("autocalc"); handler.postDelayed(autoCalcRef[0], "autocalc", 200); }
                 });
                 rateCard.addView(re, lp(-1, dp(compact() ? 46 : 54)));
             }
@@ -2269,8 +2277,37 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams rpp = lp(-1, -2); rpp.topMargin = dp(14);
         resultCard.setLayoutParams(rpp);
         String savedResult = toolResults.get(t.id);
-        boolean stale = staleResults.contains(t.id) && savedResult != null;
-        renderResultInto(resultCard, t, stale ? null : savedResult, stale);
+        renderResultInto(resultCard, t, savedResult, false);
+        // Auto-recalculate in place: never resets the page, scroll or
+        // focus, and never needs Calculate pressed again. Invalid or
+        // incomplete input keeps the last result with a gentle hint.
+        autoCalcRef[0] = () -> {
+            boolean anyInput = false;
+            for (EditText e : inputs)
+                if (!e.getText().toString().trim().isEmpty()) anyInput = true;
+            if (!anyInput && !isRealResult(toolResults.get(t.id))) return;
+            try {
+                String out = computeTool(t, inputs, rateFromEdit, rateToEdit);
+                boolean changed = !out.equals(toolResults.get(t.id));
+                toolResults.put(t.id, out);
+                staleResults.remove(t.id);
+                if (changed) markUsed(t.id);
+                resultCard.removeAllViews();
+                renderResultInto(resultCard, t, out, false);
+                saveState();
+            } catch (Exception e) {
+                String prev = toolResults.get(t.id);
+                resultCard.removeAllViews();
+                if (isRealResult(prev)) {
+                    renderResultInto(resultCard, t, prev + "\nNote: "
+                            + L("input ঠিকমতো বসালেই result নিজে থেকে বদলাবে।",
+                                    "fix the input and the result updates by itself."),
+                            false);
+                } else {
+                    renderResultInto(resultCard, t, null, false);
+                }
+            }
+        };
         resultCard.setAlpha(0f);
         resultCard.animate().alpha(1f).setDuration(280).start();
         content.addView(resultCard);
@@ -2305,12 +2342,27 @@ public class MainActivity extends Activity {
                 java.util.List<String> hist = historyList();
                 if (hist.isEmpty() || !histEntryText(hist.get(0)).equals(entry))
                     addHistory(entry);
-                saveState(); renderKeepScroll();
+                saveState();
+                resultCard.removeAllViews();
+                renderResultInto(resultCard, t, out, false);
             } catch (Exception e) {
                 String err = "⚠️ " + (e.getMessage() == null ? "Please check the numbers" : e.getMessage());
-                toolResults.put(t.id, err); saveState(); renderKeepScroll();
+                toolResults.put(t.id, err); saveState();
+                resultCard.removeAllViews();
+                renderResultInto(resultCard, t, err, false);
             }
         });
+        // Selector/swap/gender taps re-render the page; recompute at
+        // once with the new selection so e.g. Mars → Moon shows the
+        // Moon result immediately instead of a reset/stale card.
+        if (staleResults.contains(t.id) || isRealResult(savedResult))
+            autoCalcRef[0].run();
+        else {
+            for (EditText e : inputs)
+                if (!e.getText().toString().trim().isEmpty()) {
+                    autoCalcRef[0].run(); break;
+                }
+        }
     }
     boolean isRealResult(String s) {
         return s != null && !s.isEmpty() && !s.startsWith("Your result")
@@ -3089,6 +3141,7 @@ public class MainActivity extends Activity {
         headRow.addView(tv("", 12, th.muted, true, Gravity.CENTER), lp(dp(48), -2));
         form.addView(headRow);
         final EditText[][] edits = new EditText[rows.size()][2];
+        final Runnable[] gpaAutoRef = new Runnable[1];
         Runnable saveRows = () -> {
             StringBuilder sb = new StringBuilder();
             for (EditText[] pair : edits) {
@@ -3097,6 +3150,10 @@ public class MainActivity extends Activity {
                   .append(pair[1].getText().toString().trim());
             }
             sp.edit().putString("gpa_rows", sb.toString()).apply();
+            if (gpaAutoRef[0] != null) {
+                handler.removeCallbacksAndMessages("autocalc");
+                handler.postDelayed(gpaAutoRef[0], "autocalc", 200);
+            }
         };
         for (int i = 0; i < rows.size(); i++) {
             final int idx = i;
@@ -3146,7 +3203,13 @@ public class MainActivity extends Activity {
         result.setPadding(0, 0, 0, 0);
         rc.addView(result);
         content.addView(rc);
-        calc.setOnClickListener(v -> {
+        final boolean[] gpaOk = {false};
+        gpaAutoRef[0] = () -> {
+            boolean any = false;
+            for (EditText[] pair : edits)
+                if (!pair[0].getText().toString().trim().isEmpty()
+                        || !pair[1].getText().toString().trim().isEmpty()) any = true;
+            if (!any) return;
             try {
                 java.util.List<Double> pts = new ArrayList<>(), crs = new ArrayList<>();
                 for (EditText[] pair : edits) {
@@ -3156,20 +3219,34 @@ public class MainActivity extends Activity {
                     pts.add(CalcEngine.parseStrict(ps));
                     crs.add(CalcEngine.parseStrict(cs));
                 }
-                double[] p = new double[pts.size()], c = new double[crs.size()];
+                double[] pp = new double[pts.size()], cc2 = new double[crs.size()];
                 double totalCr = 0;
-                for (int i = 0; i < p.length; i++) { p[i] = pts.get(i); c[i] = crs.get(i); totalCr += c[i]; }
-                double g = ExtraTools.cgpa(p, c);
+                for (int i = 0; i < pp.length; i++) { pp[i] = pts.get(i); cc2[i] = crs.get(i); totalCr += cc2[i]; }
+                double g = ExtraTools.cgpa(pp, cc2);
                 String out = "CGPA: " + fmt2(g) + "  (" + ExtraTools.gpaGrade(g) + ")"
-                        + "\nSubjects: " + p.length
+                        + "\nSubjects: " + pp.length
                         + "\nTotal credit: " + trimNum(totalCr);
-                result.setText(out); toolResults.put("gpa", out); markUsed("gpa");
-                String ge = "GPA / CGPA: " + out.replace("\n", " | ");
+                result.setText(out); toolResults.put("gpa", out); gpaOk[0] = true;
+                saveState();
+            } catch (Exception e) {
+                gpaOk[0] = false;
+                String prev = toolResults.get("gpa");
+                result.setText(isRealResult(prev) ? prev + "\n"
+                        + L("input ঠিকমতো বসালেই result নিজে থেকে বদলাবে।",
+                                "Fix the input and the result updates by itself.")
+                        : L("Subject-এর point আর credit বসালেই result আসবে।",
+                                "Enter point and credit — the result appears by itself."));
+            }
+        };
+        gpaAutoRef[0].run();
+        calc.setOnClickListener(v -> {
+            gpaAutoRef[0].run();
+            if (gpaOk[0]) {
+                markUsed("gpa");
+                String ge = "GPA / CGPA: " + toolResults.get("gpa").replace("\n", " | ");
                 java.util.List<String> gh = historyList();
                 if (gh.isEmpty() || !histEntryText(gh.get(0)).equals(ge)) addHistory(ge);
-            } catch (Exception e) {
-                result.setText("⚠️ " + (e.getMessage() == null
-                        ? "Please check the numbers" : e.getMessage()));
+                saveState();
             }
         });
     }
@@ -3674,6 +3751,7 @@ public class MainActivity extends Activity {
         headRow.addView(tv("", 12, th.muted, true, Gravity.CENTER), lp(dp(48), -2));
         form.addView(headRow);
         final EditText[][] edits = new EditText[rows.size()][2];
+        final Runnable[] bazarAutoRef = new Runnable[1];
         Runnable saveRows = () -> {
             StringBuilder sb = new StringBuilder();
             for (EditText[] pair : edits) {
@@ -3683,6 +3761,10 @@ public class MainActivity extends Activity {
                   .append(pair[1].getText().toString().trim());
             }
             sp.edit().putString("bazar_rows", sb.toString()).apply();
+            if (bazarAutoRef[0] != null) {
+                handler.removeCallbacksAndMessages("autocalc");
+                handler.postDelayed(bazarAutoRef[0], "autocalc", 200);
+            }
         };
         for (int i = 0; i < rows.size(); i++) {
             final int idx = i;
@@ -3728,8 +3810,13 @@ public class MainActivity extends Activity {
         paidCard.addView(tv("দোকানদারকে দেওয়া টাকা (টাকা)", 12, th.muted, true, Gravity.START));
         EditText paid = toolInput("যেমন: 1000", false);
         paid.setText(sp.getString("bazar_paid", ""));
-        preserveOnType(paid, () ->
-                sp.edit().putString("bazar_paid", paid.getText().toString().trim()).apply());
+        preserveOnType(paid, () -> {
+            sp.edit().putString("bazar_paid", paid.getText().toString().trim()).apply();
+            if (bazarAutoRef[0] != null) {
+                handler.removeCallbacksAndMessages("autocalc");
+                handler.postDelayed(bazarAutoRef[0], "autocalc", 200);
+            }
+        });
         paidCard.addView(paid, lp(-1, dp(54)));
         content.addView(paidCard);
         Button calc = pillBtn("✦  মোট হিসাব", th.eq1, th.eq2, th.eqText, 17, 999);
@@ -3790,9 +3877,14 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams clp = lp(-1, dp(50));
         clp.setMargins(0, dp(12), 0, dp(10));
         content.addView(clear, clp);
-        calc.setOnClickListener(v -> {
+        final boolean[] bazarOk = {false};
+        bazarAutoRef[0] = () -> {
+            boolean any = !paid.getText().toString().trim().isEmpty();
+            for (EditText[] pair : edits)
+                if (!pair[0].getText().toString().trim().isEmpty()
+                        || !pair[1].getText().toString().trim().isEmpty()) any = true;
+            if (!any) return;
             try {
-                saveRows.run();
                 double total = 0; int n = 0;
                 for (EditText[] pair : edits) {
                     String nm = pair[0].getText().toString().trim();
@@ -3816,13 +3908,27 @@ public class MainActivity extends Activity {
                             + " টাকা\nআরও দিতে হবে: " + fmt2(total - paidV) + " টাকা";
                 }
                 result.setText(out);
-                markUsed("bazar"); toolResults.put("bazar", out);
-                String be = "বাজারের হিসাব: " + out.replace("\n", " | ");
+                toolResults.put("bazar", out); bazarOk[0] = true;
+                saveState();
+            } catch (Exception e) {
+                bazarOk[0] = false;
+                String prev = toolResults.get("bazar");
+                result.setText(isRealResult(prev) ? prev + "\n"
+                        + L("দাম ঠিকমতো বসালেই মোট নিজে থেকে বদলাবে।",
+                                "Fix the price and the total updates by itself.")
+                        : L("জিনিস আর দাম বসালেই মোট আসবে।",
+                                "Enter items and prices — the total appears by itself."));
+            }
+        };
+        bazarAutoRef[0].run();
+        calc.setOnClickListener(v -> {
+            bazarAutoRef[0].run();
+            if (bazarOk[0]) {
+                markUsed("bazar");
+                String be = "বাজারের হিসাব: " + toolResults.get("bazar").replace("\n", " | ");
                 java.util.List<String> bh = historyList();
                 if (bh.isEmpty() || !histEntryText(bh.get(0)).equals(be)) addHistory(be);
-            } catch (Exception e) {
-                result.setText("⚠️ " + (e.getMessage() == null
-                        ? "Please check the numbers" : e.getMessage()));
+                saveState();
             }
         });
     }
@@ -4104,6 +4210,7 @@ public class MainActivity extends Activity {
         renderKeepScroll();
     }
     void renderAnyConverter() {
+        final Runnable[] currAutoRef = new Runnable[1];
         fetchFiat(false);
         fetchCoins(false);
         String from = sp.getString("any_from", "BDT");
@@ -4169,8 +4276,13 @@ public class MainActivity extends Activity {
                 12, th.muted, true, Gravity.START));
         EditText amount = toolInput("Amount", false);
         amount.setText(sp.getString("any_amount", ""));
-        preserveOnType(amount, () -> sp.edit()
-                .putString("any_amount", amount.getText().toString().trim()).apply());
+        preserveOnType(amount, () -> {
+            sp.edit().putString("any_amount", amount.getText().toString().trim()).apply();
+            if (currAutoRef[0] != null) {
+                handler.removeCallbacksAndMessages("autocalc");
+                handler.postDelayed(currAutoRef[0], "autocalc", 200);
+            }
+        });
         form.addView(amount, lp(-1, dp(56)));
         form.addView(tv("খুঁজুন — ডলার, dollar, বিটকয়েন, bitcoin, BDT, ETH…",
                 12, th.muted, true, Gravity.START));
@@ -4302,8 +4414,13 @@ public class MainActivity extends Activity {
         EditText manual = toolInput("Manual rate", false);
         final String manualKey = "any_manual_" + from + "_" + to;
         manual.setText(sp.getString(manualKey, ""));
-        preserveOnType(manual, () -> sp.edit()
-                .putString(manualKey, manual.getText().toString().trim()).apply());
+        preserveOnType(manual, () -> {
+            sp.edit().putString(manualKey, manual.getText().toString().trim()).apply();
+            if (currAutoRef[0] != null) {
+                handler.removeCallbacksAndMessages("autocalc");
+                handler.postDelayed(currAutoRef[0], "autocalc", 200);
+            }
+        });
         manualCard.addView(manual, lp(-1, dp(54)));
         content.addView(manualCard);
         // custom coin lookup beyond top 250
@@ -4394,7 +4511,9 @@ public class MainActivity extends Activity {
         }
         content.addView(tv("দাম/rate বদলাতে পারে। Bank-এর rate আলাদা হতে পারে। এটা শুধু তথ্যের জন্য — কেনা-বেচা বা আর্থিক পরামর্শ নয়।",
                 11, th.muted, false, Gravity.CENTER));
-        calc.setOnClickListener(v -> {
+        final boolean[] currOk = {false};
+        currAutoRef[0] = () -> {
+            if (amount.getText().toString().trim().isEmpty()) return;
             try {
                 java.math.BigDecimal amt = new java.math.BigDecimal(
                         ExtraTools.banglaDigitsToAscii(amount.getText().toString().trim()));
@@ -4408,7 +4527,7 @@ public class MainActivity extends Activity {
                     out = amt;
                     result.setText(CalcEngine.format(amt) + " " + f + " = "
                             + CalcEngine.format(out) + " " + t);
-                    markUsed("currency"); return;
+                    currOk[0] = true; toolResults.put("currency", result.getText().toString()); saveState(); return;
                 }
                 String rateNote;
                 if (!manualS.isEmpty()) {
@@ -4443,13 +4562,27 @@ public class MainActivity extends Activity {
                         ph.add(old);
                 sp.edit().putString("pair_history",
                         String.join(",", ph)).apply();
-                markUsed("currency"); toolResults.put("currency", text);
-                String ce = "Currency Converter: " + text.replace("\n", " | ");
+                toolResults.put("currency", text); currOk[0] = true; saveState();
+            } catch (Exception e) {
+                currOk[0] = false;
+                String prev = toolResults.get("currency");
+                result.setText(isRealResult(prev) ? prev + "\n"
+                        + L("amount/rate ঠিকমতো বসালেই result নিজে থেকে বদলাবে।",
+                                "Fix the amount/rate and the result updates by itself.")
+                        : "⚠️ " + (e.getMessage() == null
+                                ? "Please check the amount" : e.getMessage()));
+            }
+        };
+        currAutoRef[0].run();
+        calc.setOnClickListener(v -> {
+            currAutoRef[0].run();
+            if (currOk[0]) {
+                markUsed("currency");
+                String ce = "Currency Converter: "
+                        + toolResults.get("currency").replace("\n", " | ");
                 java.util.List<String> ch = historyList();
                 if (ch.isEmpty() || !histEntryText(ch.get(0)).equals(ce)) addHistory(ce);
-            } catch (Exception e) {
-                result.setText("⚠️ " + (e.getMessage() == null
-                        ? "Please check the amount" : e.getMessage()));
+                saveState();
             }
         });
     }

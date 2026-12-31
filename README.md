@@ -43,5 +43,5 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 450 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 457 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.

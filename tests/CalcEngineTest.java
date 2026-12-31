@@ -697,6 +697,25 @@ public class CalcEngineTest {
         ok(SearchEngine.matches("ডলার","currency ডলার usd"),"search dollar");
         ok(!SearchEngine.matches("xyzqq","gold সোনা"),"search no match");
         ok(SearchEngine.score("gold","gold সোনা")>SearchEngine.score("gold","golden old"),"search ranking");
+        // auto-recalculate sequence: same 50kg, selector Earth->Mars then Mars->Moon
+        approxD("auto planet Mars 18.92",
+            ExtraTools.planetWeight(new BigDecimal("50"),0,1).doubleValue(),
+            18.915,0.001);
+        approxD("auto planet Moon 8.26",
+            ExtraTools.planetWeight(new BigDecimal("50"),0,2).doubleValue(),
+            50*1.62/9.807,1e-9);
+        isTrue("auto planet Moon rounded 8.26",
+            String.format(java.util.Locale.US,"%.2f",
+                ExtraTools.planetWeight(new BigDecimal("50"),0,2).doubleValue())
+                .equals("8.26"));
+        // representative selector changes recompute from same input
+        approxD("auto karat 24K pure",ExtraTools.karatPureGrams(11.664,0),11.664,1e-9);
+        approxD("auto karat 22K pure",ExtraTools.karatPureGrams(11.664,1),11.664*22.0/24,1e-9);
+        approxD("auto cgpa changed rows",ExtraTools.cgpa(
+            new double[]{4.0,3.5},new double[]{3,2}),3.8,1e-9);
+        approxD("auto convert BDT->INR sample",ExtraTools.convertAny(
+            new BigDecimal("1000"),new BigDecimal("0.0085"),
+            new BigDecimal("0.012")).doubleValue(),1000*0.0085/0.012,1e-6);
 System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }
