@@ -905,7 +905,10 @@ public class MainActivity extends Activity {
         TextView sub = tv("✦ Basic Calculator • " + tools().size() + " Tools   v" + VERSION, 11, 0xFFF2D98C, false, Gravity.START);
         sub.setPadding(0, dp(1), 0, 0); tt.addView(sub);
         bar.addView(tt, lpw(1));
-        Button search = circleBtn("🔍", 0x33FFFFFF, 0x1AFFFFFF, 0xFFFFF8E7, 15);
+        Button search = circleBtn("", 0x33FFFFFF, 0x1AFFFFFF, 0xFFFFF8E7, 15);
+        android.graphics.drawable.Drawable sd = Icons.drawable("search", true);
+        sd.setBounds(0, 0, dp(26), dp(26));
+        search.setCompoundDrawables(null, sd, null, null);
         search.setContentDescription("Search tools");
         search.setOnClickListener(v -> { focusToolSearch = true; if (page.equals("tools")) renderKeepScroll(); else showPage("tools"); });
         bar.addView(search, lp(dp(48), dp(48)));
@@ -1083,7 +1086,7 @@ public class MainActivity extends Activity {
         lcdDisplayH = veryShort ? 36 : (compact() ? 48 : 56);
         float lcdH = 14 + 11 + (veryShort ? 14 : 16) + lcdDisplayH
                 + (veryShort ? 14 : 20);
-        float modeH = veryShort ? 40 : 52;
+        float modeH = veryShort ? 56 : 64; // utility tray: keys + padding + margin
         float stripH = 0; // history lives in its own tab, never under keys
         float fixed = brandH + lcdH + modeH + footH + stripH
                 + 2 * casePad + 2 * deckPad;
@@ -1237,52 +1240,120 @@ public class MainActivity extends Activity {
     }
 
     /** Utility row: brackets, memory keys, tape, copy, history.
-     *  In landscape Home (no header/nav) the menu lives here too. */
+     *  Premium physical strip: a recessed tray holding nine uniform
+     *  raised keys in three colour groups — brackets (emerald),
+     *  memory MC/MR/M+/M− (deep teal), actions tape/copy/history
+     *  (gold/green) — same height, same spacing, single-line labels,
+     *  drawn icons (never emoji). In landscape Home the menu key
+     *  joins as a tenth uniform key. */
     View utilityRow() {
-        LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(veryShort ? 4 : 7), 0, dp(1));
+        LinearLayout tray = row(); tray.setGravity(Gravity.CENTER_VERTICAL);
+        GradientDrawable trayBg = grad3(th.dark ? 0xFF06231A : 0xFFE3EFD8,
+                th.dark ? 0xFF041A10 : 0xFFF4F9EC,
+                th.dark ? 0xFF02120A : 0xFFD2E4C2, 20, 0);
+        trayBg.setStroke(dp(1), th.dark ? 0xFF8A6D2F : 0xFFB9D2A4);
+        tray.setBackground(trayBg);
+        tray.setElevation(dp(2));
+        tray.setPadding(dp(5), dp(5), dp(5), dp(5));
+        LinearLayout.LayoutParams trayLp = lp(-1, -2);
+        trayLp.topMargin = dp(veryShort ? 5 : 8);
+        tray.setLayoutParams(trayLp);
         float sw = getResources().getDisplayMetrics().widthPixels
                 / getResources().getDisplayMetrics().density;
         float sh = getResources().getDisplayMetrics().heightPixels
                 / getResources().getDisplayMetrics().density;
+        int keyH = dp(veryShort ? 40 : 46);
+        // group colours: {c1, c2, text} per group, both modes readable
+        int[][] grp = th.dark
+                ? new int[][]{{0xFF22784F, 0xFF0E4A30, 0xFFF2E8C9},
+                              {0xFF1B6E8C, 0xFF0D4258, 0xFFD9F4FF},
+                              {0xFF9C7C2E, 0xFF6E5518, 0xFFFFF3D6}}
+                : new int[][]{{0xFFD8F0DC, 0xFFA9D8B4, 0xFF0A4A2C},
+                              {0xFFD2EEF8, 0xFF9FD2EA, 0xFF0B4A63},
+                              {0xFFFFEFC4, 0xFFF5D67A, 0xFF6B4E00}};
         if (sw > sh) {
-            Button menu = circleBtn("☰", th.util1, th.util2, th.utilText, 14);
+            Button menu = utilKey("☰", null, grp[0], 15);
             menu.setContentDescription("Menu — all features");
-            menu.setBackground(keyFace(th.util1, th.util2, 999));
             menu.setOnClickListener(v -> showMenu());
-            LinearLayout.LayoutParams mp = lp(dp(36), dp(36));
-            mp.rightMargin = dp(5);
-            r.addView(menu, mp);
+            tray.addView(menu, utilLp(keyH));
         }
-        String[][] util = {{"(", "("}, {")", ")"}, {"MC", "MC"}, {"MR", "MR"},
-                {"M+", "M+"}, {"M−", "M−"}, {"🧾", "TAPE"}};
+        String[][] util = {{"(", "(", "0"}, {")", ")", "0"},
+                {"MC", "MC", "1"}, {"MR", "MR", "1"},
+                {"M+", "M+", "1"}, {"M−", "M−", "1"}};
         for (String[] u : util) {
-            Button b = pillBtn(u[0], th.util1, th.util2, th.utilText, 12, 999);
-            b.setBackground(keyFace(th.util1, th.util2, 999));
-            b.setContentDescription(u[1].equals("TAPE") ? "Calculation tape" : u[1]);
+            boolean bracket = u[2].equals("0");
+            Button b = utilKey(u[0], null, grp[Integer.parseInt(u[2])],
+                    bracket ? 17 : 12);
+            b.setContentDescription(u[1].equals("MC") ? "Memory clear"
+                    : u[1].equals("MR") ? "Memory recall"
+                    : u[1].equals("M+") ? "Memory add"
+                    : u[1].equals("M−") ? "Memory subtract" : u[1]);
             final String act = u[1];
-            b.setOnClickListener(v -> {
-                if (act.equals("TAPE")) openTool(toolById("tape"));
-                else press(act);
-            });
-            LinearLayout.LayoutParams bp = lpw(1);
-            bp.height = dp(veryShort ? 36 : 44); bp.width = Math.max(dp(44), bp.width);
-            bp.setMargins(dp(2), 0, dp(2), 0);
-            r.addView(b, bp);
+            b.setOnClickListener(v -> press(act));
+            tray.addView(b, utilLp(keyH));
         }
-        Button cpBtn = circleBtn("📋", th.util1, th.util2, th.utilText, 14);
-        cpBtn.setBackground(keyFace(th.util1, th.util2, 999));
-        cpBtn.setContentDescription("Copy result");
-        cpBtn.setOnClickListener(v -> copyResult());
-        LinearLayout.LayoutParams cpp = lp(dp(38), dp(38)); cpp.leftMargin = dp(4);
-        r.addView(cpBtn, cpp);
-        Button hist = circleBtn("🕘", th.op1, th.op2, th.opText, 14);
-        hist.setBackground(keyFace(th.op1, th.op2, 999));
-        hist.setContentDescription("History");
-        hist.setOnClickListener(v -> showPage("history"));
-        LinearLayout.LayoutParams hp = lp(dp(38), dp(38)); hp.leftMargin = dp(5);
-        r.addView(hist, hp);
-        return r;
+        // action keys carry drawn, name-matched icons
+        String[][] acts = {{"tape", "Calculation tape"},
+                {"copy", "Copy result"}, {"history", "History"}};
+        for (String[] a : acts) {
+            Button b = utilKey("", a[0], grp[2], 12);
+            b.setContentDescription(a[1]);
+            final String act = a[0];
+            b.setOnClickListener(v -> {
+                if (act.equals("tape")) openTool(toolById("tape"));
+                else if (act.equals("copy")) copyResult();
+                else showPage("history");
+            });
+            tray.addView(b, utilLp(keyH));
+        }
+        return tray;
+    }
+
+    /** One uniform raised utility key: label or drawn icon, centred,
+     *  single line (MC never stacks), physical press-down animation. */
+    Button utilKey(String label, String iconKey, int[] grp, float size) {
+        Button b = new Button(this);
+        b.setAllCaps(false);
+        b.setSingleLine(true);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setTextColor(grp[2]);
+        b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size);
+        b.setShadowLayer(dp(1), 0, dp(1), th.dark ? 0x66000000 : 0x33FFFFFF);
+        b.setBackground(keyFace(grp[0], grp[1], 15));
+        b.setPadding(0, 0, 0, dp(4));
+        b.setMinHeight(0); b.setMinimumHeight(0);
+        b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setElevation(dp(6)); b.setStateListAnimator(null);
+        if (iconKey != null) {
+            android.graphics.drawable.Drawable d =
+                    Icons.drawable(iconKey, th.dark);
+            int px = dp(26);
+            d.setBounds(0, 0, px, px);
+            b.setCompoundDrawables(null, d, null, null);
+            b.setCompoundDrawablePadding(0);
+        } else {
+            b.setText(label);
+        }
+        b.setOnTouchListener((view, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.93f).scaleY(0.93f)
+                        .translationY(dp(2)).setDuration(60).start();
+                view.setElevation(dp(2));
+            } else if (ev.getAction() == MotionEvent.ACTION_UP
+                    || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f)
+                        .translationY(0).setDuration(130).start();
+                view.setElevation(dp(6));
+            }
+            return false;
+        });
+        return b;
+    }
+
+    LinearLayout.LayoutParams utilLp(int keyH) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, keyH, 1);
+        p.setMargins(dp(2), 0, dp(2), 0);
+        return p;
     }
 
     View allToolsBanner() {
@@ -2121,8 +2192,12 @@ public class MainActivity extends Activity {
         top.addView(hSpacer());
         boolean fav = favSet().contains(t.id);
         Button star = circleBtn(fav ? "★" : "☆",
-                fav ? th.eq1 : th.card2, fav ? th.eq2 : th.card2,
-                fav ? th.eqText : th.muted, 16);
+                fav ? 0xFFFFD54F : (th.dark ? 0xFF1E5B3B : 0xFFFFF0C2),
+                fav ? 0xFFE0AC33 : (th.dark ? 0xFF0E3B27 : 0xFFF5D67A),
+                fav ? 0xFF6B4E00 : (th.dark ? 0xFFF2D98C : 0xFF9C6D00), 19);
+        star.setBackground(keyFace(fav ? 0xFFFFD54F : (th.dark ? 0xFF1E5B3B : 0xFFFFF0C2),
+                fav ? 0xFFE0AC33 : (th.dark ? 0xFF0E3B27 : 0xFFF5D67A), 999));
+        star.setShadowLayer(dp(1), 0, dp(1), 0x66000000);
         star.setContentDescription(fav ? "Remove from favourite" : "Add to favourite");
         star.setOnClickListener(v -> {
             Set<String> f = favSet();
@@ -5010,8 +5085,11 @@ public class MainActivity extends Activity {
         });
         boolean isFav = favUnits.contains(from);
         Button favBtn = pillBtn(isFav ? "★ Favourite" : "☆ Favourite করো",
-                th.card, th.card2, th.text, 13, 999);
-        favBtn.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+                isFav ? 0xFFFFD54F : (th.dark ? 0xFF1E5B3B : 0xFFFFF0C2),
+                isFav ? 0xFFE0AC33 : (th.dark ? 0xFF0E3B27 : 0xFFF5D67A),
+                isFav ? 0xFF6B4E00 : (th.dark ? 0xFFF2D98C : 0xFF9C6D00), 13, 999);
+        favBtn.setBackground(keyFace(isFav ? 0xFFFFD54F : (th.dark ? 0xFF1E5B3B : 0xFFFFF0C2),
+                isFav ? 0xFFE0AC33 : (th.dark ? 0xFF0E3B27 : 0xFFF5D67A), 999));
         favBtn.setOnClickListener(v -> {
             Set<String> f = new HashSet<>(sp.getStringSet("fav_units", new HashSet<>()));
             if (f.contains(from)) f.remove(from); else f.add(from);

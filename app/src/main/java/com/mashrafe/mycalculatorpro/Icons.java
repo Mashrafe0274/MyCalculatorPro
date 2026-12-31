@@ -4,6 +4,10 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
@@ -442,7 +446,7 @@ public final class Icons {
     }
 
     private static void shadow(Canvas g, boolean dark) {
-        e(g, 50, 90, 30, 5.5f, dark ? 0x33000000 : 0x22000000);
+        e(g, 50, 90, 30, 5.5f, dark ? 0x55000000 : 0x380A3D28);
     }
 
     private static void star(Canvas g, float cx, float cy, float r, int color) {
@@ -1893,7 +1897,47 @@ public final class Icons {
      * "size:<kind>". Tool ids win over same-named categories ("land",
      * "liveprices", "currency", "planet" are tools as raw keys).
      */
+    // Clarity pass for BOTH modes: a soft silhouette shadow under the
+    // artwork plus saturation/contrast lift, so pale icons (Tax/VAT
+    // receipt, Discount tag, Zakat hand, Salary) never wash out on
+    // White, and nothing sinks into the Dark/Black background either.
+    private static final Paint SIL_DARK = new Paint();
+    private static final Paint SIL_LIGHT = new Paint();
+    private static final Paint POP_DARK = new Paint();
+    private static final Paint POP_LIGHT = new Paint();
+    static {
+        SIL_DARK.setColorFilter(new PorterDuffColorFilter(0x66000000,
+                PorterDuff.Mode.SRC_IN));
+        SIL_LIGHT.setColorFilter(new PorterDuffColorFilter(0x4D0A3D28,
+                PorterDuff.Mode.SRC_IN));
+        POP_DARK.setColorFilter(new ColorMatrixColorFilter(popMatrix(1.20f, 1.10f)));
+        POP_LIGHT.setColorFilter(new ColorMatrixColorFilter(popMatrix(1.40f, 1.16f)));
+    }
+    private static ColorMatrix popMatrix(float saturation, float contrast) {
+        ColorMatrix m = new ColorMatrix();
+        m.setSaturation(saturation);
+        float t = (1f - contrast) * 127.5f;
+        ColorMatrix c = new ColorMatrix(new float[]{
+                contrast, 0, 0, 0, t,
+                0, contrast, 0, 0, t,
+                0, 0, contrast, 0, t,
+                0, 0, 0, 1, 0});
+        m.postConcat(c);
+        return m;
+    }
+
     public static void drawIcon(Canvas canvas, String key, RectF bounds, boolean dark) {
+        if (canvas == null || bounds == null || bounds.width() <= 0) return;
+        int sc = canvas.saveLayer(bounds, dark ? SIL_DARK : SIL_LIGHT);
+        canvas.translate(0, bounds.height() * 0.022f);
+        drawIconRaw(canvas, key, bounds, dark);
+        canvas.restoreToCount(sc);
+        sc = canvas.saveLayer(bounds, dark ? POP_DARK : POP_LIGHT);
+        drawIconRaw(canvas, key, bounds, dark);
+        canvas.restoreToCount(sc);
+    }
+
+    private static void drawIconRaw(Canvas canvas, String key, RectF bounds, boolean dark) {
         if (canvas == null || bounds == null || bounds.width() <= 0) return;
         String k = lower(key);
 
@@ -1917,9 +1961,9 @@ public final class Icons {
         } else if ("tool".equals(prefix)) {
             tool(canvas, k, dark);
         } else if ("unit".equals(prefix)) {
-            drawIcon(canvas, keyForUnit(k), new RectF(0, 0, 100, 100), dark);
+            drawIconRaw(canvas, keyForUnit(k), new RectF(0, 0, 100, 100), dark);
         } else if ("size".equals(prefix)) {
-            drawIcon(canvas, keyForSize(k), new RectF(0, 0, 100, 100), dark);
+            drawIconRaw(canvas, keyForSize(k), new RectF(0, 0, 100, 100), dark);
         } else if (k.equals("conv")) {
             category(canvas, "cat_converter", dark);
         } else if (in(TOOL_IDS, k)) {
