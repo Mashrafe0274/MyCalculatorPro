@@ -5928,21 +5928,32 @@ public class MainActivity extends Activity {
     void showMenu() {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = col(); l.setPadding(dp(16), dp(14), dp(16), dp(8));
-        l.addView(tv("☰  Menu — সব Feature", 18, th.text, true, Gravity.START));
+        // Smooth expand/collapse without flicker or overlap.
+        android.animation.LayoutTransition lt = new android.animation.LayoutTransition();
+        lt.setDuration(180);
+        lt.enableTransitionType(android.animation.LayoutTransition.CHANGING);
+        l.setLayoutTransition(lt);
+        l.addView(tv(L("☰  মেনু — সব ফিচার", "☰  Menu — all features"),
+                18, th.text, true, Gravity.START));
         EditText menuSearch = new EditText(this);
-        menuSearch.setHint(L("Menu-তে খুঁজুন — উদাহরণ: Formula", "Search menu — example: Formula"));
+        menuSearch.setHint(L("মেনুতে খুঁজুন — উদাহরণ: সূত্র",
+                "Search menu — example: Formula"));
         menuSearch.setTextColor(th.text); menuSearch.setHintTextColor(th.muted);
         menuSearch.setBackground(grad(th.card2, th.card, 999, th.line));
         menuSearch.setPadding(dp(16), dp(6), dp(16), dp(6)); menuSearch.setSingleLine(true);
         LinearLayout.LayoutParams msp = lp(-1, dp(48)); msp.topMargin = dp(10);
         l.addView(menuSearch, msp);
         final AlertDialog[] holder = new AlertDialog[1];
-        java.util.function.BiConsumer<String, Runnable> addRow = (label, action) -> {
+
+        // One menu row into any parent; tag carries searchable text.
+        java.util.function.BiConsumer<LinearLayout, Object[]> addRow = (parent, spec) -> {
+            String label = (String) spec[0];
+            Runnable action = (Runnable) spec[1];
+            String keywords = spec.length > 2 ? (String) spec[2] : label;
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
             r.setBackground(ripple(grad(th.card2, th.card, 16, th.line), 16));
             r.setPadding(dp(12), dp(8), dp(12), dp(8));
             int spIdx = label.indexOf("  ");
-            String glyph = spIdx > 0 ? label.substring(0, spIdx) : "🧮";
             String text = spIdx > 0 ? label.substring(spIdx + 2) : label;
             String menuKey = "calculator";
             for (Tool mt : tools()) if (mt.name.equals(text)) menuKey = Icons.keyForTool(mt.id);
@@ -5959,50 +5970,147 @@ public class MainActivity extends Activity {
             r.addView(iv, ivp);
             r.addView(tv(text, 14, th.text, false, Gravity.START), lpw(1));
             r.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
-            r.setTag(text);
+            r.setTag(keywords);
+            r.setContentDescription(text);
             r.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); action.run(); });
             pressFx(r);
-            LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(3), 0, dp(3));
-            l.addView(r, p);
+            LinearLayout.LayoutParams rp = lp(-1, -2); rp.setMargins(0, dp(3), 0, dp(3));
+            parent.addView(r, rp);
         };
-        addRow.accept("🔍  " + L("খুঁজুন", "Search"), () -> { focusToolSearch = true; showPage("tools"); });
-        addRow.accept("🧮  " + L("ক্যালকুলেটর (হোম)", "Calculator (Home)"), () -> showPage("home"));
-        for (String c : CATS) {
-            TextView head = tv(c, 13, th.accent, true, Gravity.START);
-            head.setLetterSpacing(0.08f);
-            head.setPadding(dp(4), dp(14), dp(4), dp(4));
-            l.addView(head);
-            for (Tool t : tools())
-                if (t.cat.equals(c))
-                    addRow.accept(t.icon + "  " + t.name, () -> openTool(t));
+
+        // Home / Formula / Settings at the top.
+        addRow.accept(l, new Object[]{"🧮  " + L("ক্যালকুলেটর (হোম)", "Calculator (Home)"),
+                (Runnable) () -> showPage("home")});
+        addRow.accept(l, new Object[]{"📐  " + L("সূত্রের তালিকা", "Formula list"),
+                (Runnable) () -> {
+                    sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
+                    showPage("formulas"); }});
+        addRow.accept(l, new Object[]{"⚙️  " + L("সেটিংস", "Settings"),
+                (Runnable) () -> showPage("settings")});
+        addRow.accept(l, new Object[]{"🔍  " + L("খুঁজুন", "Search"),
+                (Runnable) () -> { focusToolSearch = true; showPage("tools"); }});
+
+        // 14 categories, collapsed by default. Tap a category row to
+        // expand its tools; tap again to collapse.
+        final java.util.List<View> catHeaders = new ArrayList<>();
+        final java.util.List<LinearLayout> catBodies = new ArrayList<>();
+        final java.util.List<String> catNames = new ArrayList<>();
+        final java.util.Set<Integer> expanded = new java.util.HashSet<>();
+        for (int ci = 0; ci < CATS.length; ci++) {
+            final String c = CATS[ci];
+            final int catIndex = ci;
+            int cnt = 0;
+            for (Tool t : tools()) if (t.cat.equals(c)) cnt++;
+            LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+            head.setBackground(ripple(grad(th.card, th.card2, 18, th.line), 18));
+            head.setElevation(dp(3));
+            head.setPadding(dp(12), dp(9), dp(12), dp(9));
+            View icon = Icons.make(this, Icons.keyForCategory14(ci), 40, th.dark);
+            icon.setContentDescription(c + " icon");
+            LinearLayout.LayoutParams icp = lp(dp(40), dp(40)); icp.rightMargin = dp(10);
+            head.addView(icon, icp);
+            LinearLayout mid = col();
+            mid.addView(tv(c, 15, th.text, true, Gravity.START));
+            mid.addView(tv(Lang.num(String.valueOf(cnt)) + L("টি টুল", " tools"),
+                    11, th.muted, false, Gravity.START));
+            head.addView(mid, lpw(1));
+            int[] cc = catColors(c);
+            head.addView(chip(Lang.num(String.valueOf(cnt)), cc[0], cc[1], 0xFFFFFFFF));
+            TextView arrow = tv("▼", 15, th.accent, true, Gravity.CENTER);
+            arrow.setPadding(dp(10), 0, dp(2), 0);
+            head.addView(arrow);
+            head.setTag(c);
+            head.setContentDescription(c + ", " + cnt + " tools, "
+                    + L("বন্ধ আছে, খুলতে চাপুন", "collapsed, tap to expand"));
+            LinearLayout.LayoutParams hp = lp(-1, -2); hp.setMargins(0, dp(6), 0, dp(2));
+            l.addView(head, hp);
+
+            LinearLayout body = col();
+            body.setPadding(dp(18), 0, 0, dp(4));
+            body.setVisibility(View.GONE);
+            android.animation.LayoutTransition bt = new android.animation.LayoutTransition();
+            bt.setDuration(160);
+            body.setLayoutTransition(bt);
+            for (Tool t : tools()) {
+                if (!t.cat.equals(c)) continue;
+                final Tool ft = t;
+                addRow.accept(body, new Object[]{t.icon + "  " + t.name,
+                        (Runnable) () -> openTool(ft), toolKeywords(t)});
+            }
+            l.addView(body);
+            catHeaders.add(head); catBodies.add(body); catNames.add(c);
+            head.setOnClickListener(v -> {
+                boolean open = !expanded.contains(catIndex);
+                if (open) expanded.add(catIndex); else expanded.remove(catIndex);
+                body.setAlpha(0f); body.setTranslationY(open ? -dp(8) : 0);
+                body.setVisibility(open ? View.VISIBLE : View.GONE);
+                if (open && !reducedMotion())
+                    body.animate().alpha(1f).translationY(0f).setDuration(170).start();
+                else { body.setAlpha(1f); body.setTranslationY(0f); }
+                arrow.animate().rotation(open ? 180f : 0f)
+                        .setDuration(reducedMotion() ? 0 : 170).start();
+                head.setContentDescription(c + ", "
+                        + L(open ? "খোলা আছে, বন্ধ করতে চাপুন"
+                                 : "বন্ধ আছে, খুলতে চাপুন",
+                            open ? "expanded, tap to collapse"
+                                 : "collapsed, tap to expand"));
+            });
+            pressFx(head);
         }
-        addRow.accept("📐  " + L("সূত্রের তালিকা", "Formula list"), () -> {
-            sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
-            showPage("formulas"); });
-        addRow.accept("🕘  " + L("ইতিহাস", "History"), () -> showPage("history"));
-        addRow.accept("🌟  " + L("সব ফিচার", "All Features"), this::showFeatures);
-        addRow.accept("⚙️  " + L("সেটিংস", "Settings"), () -> showPage("settings"));
-        addRow.accept("👨‍💻  Developer Info", this::showDeveloper);
+
+        addRow.accept(l, new Object[]{"🕘  " + L("ইতিহাস", "History"),
+                (Runnable) () -> showPage("history")});
+        addRow.accept(l, new Object[]{"🌟  " + L("সব ফিচার", "All Features"),
+                (Runnable) this::showFeatures});
+        addRow.accept(l, new Object[]{"👨‍💻  Developer Info",
+                (Runnable) this::showDeveloper});
+
         menuSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int e) {}
             public void onTextChanged(CharSequence a, int b, int c, int e) {
                 String q = a.toString().trim();
+                // Top/bottom rows: direct label match.
                 for (int i = 0; i < l.getChildCount(); i++) {
                     View child = l.getChildAt(i);
+                    if (catHeaders.contains(child) || catBodies.contains(child)) continue;
                     Object tag = child.getTag();
                     if (tag instanceof String)
                         child.setVisibility(q.isEmpty()
                                 || SearchEngine.matches(q, (String) tag)
                                 ? View.VISIBLE : View.GONE);
-                    else if (child instanceof TextView && i > 1)
-                        child.setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
+                }
+                // Categories: search auto-expands matching tools directly.
+                for (int ci = 0; ci < catBodies.size(); ci++) {
+                    LinearLayout body = catBodies.get(ci);
+                    View head = catHeaders.get(ci);
+                    if (q.isEmpty()) {
+                        head.setVisibility(View.VISIBLE);
+                        body.setVisibility(expanded.contains(ci)
+                                ? View.VISIBLE : View.GONE);
+                        for (int j = 0; j < body.getChildCount(); j++)
+                            body.getChildAt(j).setVisibility(View.VISIBLE);
+                        continue;
+                    }
+                    boolean catMatch = SearchEngine.matches(q, catNames.get(ci));
+                    int shown = 0;
+                    for (int j = 0; j < body.getChildCount(); j++) {
+                        View rowV = body.getChildAt(j);
+                        Object tag = rowV.getTag();
+                        boolean match = catMatch || (tag instanceof String
+                                && SearchEngine.matches(q, (String) tag));
+                        rowV.setVisibility(match ? View.VISIBLE : View.GONE);
+                        if (match) shown++;
+                    }
+                    head.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+                    body.setVisibility(shown > 0 ? View.VISIBLE : View.GONE);
+                    body.setAlpha(1f); body.setTranslationY(0f);
                 }
             }
             public void afterTextChanged(Editable e) {}
         });
         sv.addView(l); dialogScroll("menu", sv);
         AlertDialog d = new AlertDialog.Builder(this).setView(sv)
-                .setNegativeButton("Close", null).create();
+                .setNegativeButton(L("বন্ধ করুন", "Close"), null).create();
         holder[0] = d;
         d.show(); styleDialog(d);
     }
