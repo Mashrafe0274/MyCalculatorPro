@@ -22,6 +22,11 @@ separate with both currency rates validated, full tool input
 validation, big-calculation lag guard, HALF_UP rounding, immediate
 update popup + notification/fallback/validation, themed dialogs.
 
+v1.8: fixed empty Home/History — plain spacer Views no longer claim
+the whole page height; calculator height is computed from the real
+screen (keys capped, LCD/keys always visible one page, landscape
+full-screen), History/Tools start at the top with items below.
+
 Developer: Md. Mashrafe Fardoush
 
 ## Tests

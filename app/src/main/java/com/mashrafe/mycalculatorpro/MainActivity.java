@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static final String VERSION = "1.7";
+    static final String VERSION = "1.8";
 
     // ---------- theme ----------
     static class Th {
@@ -84,6 +84,9 @@ public class MainActivity extends Activity {
     final Handler handler = new Handler(Looper.getMainLooper());
 
     int basicKeyH=54, sciKeyH=40;
+    // Deterministic calculator sizing, computed in calculatorBody()
+    // from the real screen height — never nested weights alone.
+    boolean veryShort = false; int lcdDisplayH = 46;
     int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
     /** Small screen / large font: shrink chrome so every screen fits
      *  one page without scrolling where possible. */
@@ -215,6 +218,17 @@ public class MainActivity extends Activity {
     FrameLayout.LayoutParams fill() { return new FrameLayout.LayoutParams(-1, -1); }
     LinearLayout.LayoutParams lp(int w, int h) { return new LinearLayout.LayoutParams(w, h); }
     LinearLayout.LayoutParams lpw(float weight) { return new LinearLayout.LayoutParams(0, -2, weight); }
+    /** Horizontal spacer with ZERO height. A plain View with
+     *  WRAP_CONTENT height inside a wrap-height row measures itself
+     *  as tall as the whole available height (View.getDefaultSize
+     *  returns the AT_MOST spec size), so the row swallows the page
+     *  and pushes everything below it off-screen — that was the
+     *  empty-casing / empty-History bug. Spacers must be height 0. */
+    View hSpacer() {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(0, 0, 1));
+        return v;
+    }
 
     TextView tv(String s, float size, int color, boolean bold, int grav) {
         TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
@@ -386,22 +400,31 @@ public class MainActivity extends Activity {
             getWindow().getDecorView().setSystemUiVisibility(0);
         }
         LinearLayout main = col();
+        main.setGravity(Gravity.TOP);
         main.setBackground(grad3(th.bg1, th.bg2, th.bg3, 0, 0));
-        main.addView(header());
+        float scrW = getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density;
+        float scrH = getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density;
+        // Landscape Home: the calculator itself is the whole screen
+        // (menu stays reachable from the mode row), so keys and LCD
+        // always fit one page with no scroll.
+        boolean landscapeHome = page.equals("home") && scrW > scrH;
+        if (!landscapeHome) main.addView(header());
         content = col();
+        content.setGravity(Gravity.TOP);
         if (page.equals("home")) {
-            // Calculator fits exactly one page on every screen size:
-            // it takes the remaining height and keys share it by
-            // weight — never a scroll, never cut off.
             main.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         } else {
             ScrollView sv = new ScrollView(this);
             sv.setVerticalScrollBarEnabled(false);
-            sv.setFillViewport(true);
-            sv.addView(content);
+            // No fillViewport: content keeps its natural height and
+            // starts at the top — header first, items right below.
+            sv.setFillViewport(false);
+            sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
             main.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         }
-        main.addView(bottomNav());
+        if (!landscapeHome) main.addView(bottomNav());
         root.addView(main, fill());
         mainBuilt = true;
         render();
@@ -526,11 +549,13 @@ public class MainActivity extends Activity {
 
     // ---------- calculator home ----------
     void renderHome() {
-        // Whole calculator fits one page on every screen: the casing
-        // fills the remaining height and key rows share it by weight.
+        // Whole calculator fits one page on every screen. Its height
+        // is computed deterministically in calculatorBody() (keys are
+        // capped, never stretched into a huge empty casing) and the
+        // casing is centred in the space between header and nav.
+        content.setGravity(Gravity.CENTER_VERTICAL);
         content.setPadding(dp(10), dp(2), dp(10), dp(4));
-        content.addView(calculatorBody(),
-                new LinearLayout.LayoutParams(-1, 0, 1));
+        content.addView(calculatorBody(), lp(-1, -2));
     }
 
     /**
@@ -548,19 +573,60 @@ public class MainActivity extends Activity {
         caseBg.setStroke(dp(2), th.dark ? 0xFF2E7D52 : 0xFFB9D2AC);
         casing.setBackground(caseBg);
         casing.setElevation(dp(18));
-        casing.setPadding(dp(8), dp(8), dp(8), dp(8));
+        casing.setGravity(Gravity.TOP);
+        // ---- deterministic height math (dp) ----
+        float density = getResources().getDisplayMetrics().density;
+        float screenH = getResources().getDisplayMetrics().heightPixels / density;
+        float screenW = getResources().getDisplayMetrics().widthPixels / density;
+        boolean landscape = screenW > screenH;
+        veryShort = screenH < 560;
+        float fontScale = getResources().getConfiguration().fontScale;
+        // header + bottom nav + content padding (0 in landscape Home,
+        // where the calculator is the whole screen)
+        float chrome = landscape ? 6 : (compact() ? 136 : 170);
+        if (!landscape && fontScale > 1.15f) chrome += 10;
+        float avail = Math.max(240, screenH - chrome);
+        int casePad = veryShort ? 6 : 8, deckPad = veryShort ? 6 : 8;
+        casing.setPadding(dp(casePad), dp(casePad), dp(casePad), dp(casePad));
+        float brandH = veryShort ? 0 : 42;
+        float footH = veryShort ? 0 : 20;
+        lcdDisplayH = veryShort ? 34 : (compact() ? 40 : 46);
+        float lcdH = 14 + 11 + (veryShort ? 14 : 16) + lcdDisplayH
+                + (veryShort ? 14 : 20);
+        float modeH = veryShort ? 38 : 45;
+        float fixed = brandH + lcdH + modeH + footH
+                + 2 * casePad + 2 * deckPad;
+        float padAvail = Math.max(120, avail - fixed);
+        float sciHeadH = 34; // scientific title row + top margin
+        float rowH;
+        if (sci) {
+            rowH = (padAvail - sciHeadH) / 9f;
+            rowH = Math.max(16, Math.min(64, rowH));
+        } else {
+            rowH = padAvail / 5f;
+            rowH = Math.max(30, Math.min(76, rowH));
+        }
+        float used = sci ? sciHeadH + 9 * rowH : 5 * rowH;
+        float extra = padAvail - used;
+        if (extra > 0) {
+            // Tall phone: give a little extra to the LCD, keep the
+            // casing its natural size (centred) instead of stretching
+            // keys or leaving a huge empty box.
+            int lcdExtra = (int) Math.min(24, extra * 0.4f);
+            lcdDisplayH += lcdExtra;
+        }
         // inner deck, slightly recessed into the casing
         LinearLayout deck = col();
+        deck.setGravity(Gravity.TOP);
         GradientDrawable deckBg = grad(th.dark ? 0xFF082419 : 0xFFF2F7EA,
                 th.dark ? 0xFF0E3826 : 0xFFDFEDD2, 30, th.dark ? 0xFF1E5B3B : 0xFFC4DDB4);
         deck.setBackground(deckBg);
-        deck.setPadding(dp(9), dp(8), dp(9), dp(8));
-        deck.addView(brandPlate());
+        deck.setPadding(dp(9), dp(deckPad), dp(9), dp(deckPad));
+        if (!veryShort) deck.addView(brandPlate());
         deck.addView(lcdPanel());
         deck.addView(modeSwitch());
         if (sci) {
-            LinearLayout.LayoutParams sp2 =
-                    new LinearLayout.LayoutParams(-1, 0, 1.05f);
+            LinearLayout.LayoutParams sp2 = lp(-1, dp(sciHeadH - 6 + 4 * rowH));
             sp2.topMargin = dp(6);
             deck.addView(scientificPanel(), sp2);
         }
@@ -571,14 +637,16 @@ public class MainActivity extends Activity {
         pad.setPadding(0, dp(2), 0, 0);
         for (String[] r : keys)
             pad.addView(keyRow(r, false), new LinearLayout.LayoutParams(-1, 0, 1));
-        deck.addView(pad, new LinearLayout.LayoutParams(-1, 0, 1.25f));
-        // moulded foot line + model engraving
-        TextView foot = tv("MODEL MCP-" + VERSION + "  •  TWO-WAY POWER  •  34-DIGIT PRECISION",
-                8, th.muted, true, Gravity.CENTER);
-        foot.setLetterSpacing(0.18f);
-        foot.setPadding(0, dp(4), 0, 0);
-        deck.addView(foot);
-        casing.addView(deck, new LinearLayout.LayoutParams(-1, -1));
+        deck.addView(pad, lp(-1, dp(5 * rowH)));
+        if (!veryShort) {
+            // moulded foot line + model engraving
+            TextView foot = tv("MODEL MCP-" + VERSION + "  •  TWO-WAY POWER  •  34-DIGIT PRECISION",
+                    8, th.muted, true, Gravity.CENTER);
+            foot.setLetterSpacing(0.18f);
+            foot.setPadding(0, dp(4), 0, 0);
+            deck.addView(foot);
+        }
+        casing.addView(deck, lp(-1, -2));
         return casing;
     }
 
@@ -594,7 +662,7 @@ public class MainActivity extends Activity {
         model.setLetterSpacing(0.14f); model.setPadding(0, dp(1), 0, 0);
         brand.addView(model);
         r.addView(brand);
-        r.addView(new View(this), lpw(1));
+        r.addView(hSpacer());
         LinearLayout solarWrap = col(); solarWrap.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout solar = row();
         solar.setBackground(grad(0xFF2A1E14, 0xFF17100A, 8, 0xFF8A6D2F));
@@ -634,13 +702,13 @@ public class MainActivity extends Activity {
         degInd.setOnClickListener(v -> { deg = !deg; render(); });
         ind.addView(degInd);
         ind.addView(lcdText(inv ? "  INV" : "", 10, true));
-        ind.addView(new View(this), lpw(1));
+        ind.addView(hSpacer());
         ansChip = lcdText("ANS=" + CalcEngine.format(ans), 10, true);
         ansChip.setSingleLine(true);
         ansChip.setEllipsize(android.text.TextUtils.TruncateAt.END);
         ansChip.setMaxWidth(dp(170));
         ind.addView(ansChip);
-        lcd.addView(ind, lp(-1, dp(16)));
+        lcd.addView(ind, lp(-1, dp(veryShort ? 14 : 16)));
         // Fixed-height LCD: a long expression shrinks and ellipsizes
         // from the left — it never grows the panel or pushes keys off.
         display = lcdText(expr.isEmpty() ? "0" : expr, 31, true);
@@ -649,14 +717,14 @@ public class MainActivity extends Activity {
         display.setEllipsize(android.text.TextUtils.TruncateAt.START);
         display.setPadding(0, 0, 0, 0);
         display.setOnLongClickListener(v -> { copyResult(); return true; });
-        lcd.addView(display, lp(-1, dp(compact() ? 40 : 46)));
+        lcd.addView(display, lp(-1, dp(lcdDisplayH)));
         preview = lcdText(previewText(), 14, true);
         preview.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         preview.setSingleLine(true);
         preview.setEllipsize(android.text.TextUtils.TruncateAt.END);
         preview.setTextColor(0xFF3E5A34);
         preview.setPadding(0, 0, 0, 0);
-        lcd.addView(preview, lp(-1, dp(20)));
+        lcd.addView(preview, lp(-1, dp(veryShort ? 14 : 20)));
         bezel.addView(lcd);
         refreshDisplayTextSize();
         return bezel;
@@ -676,7 +744,16 @@ public class MainActivity extends Activity {
     /** Physical slider-style Basic/Scientific switch + round side keys. */
     View modeSwitch() {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(7), 0, dp(1));
+        r.setPadding(0, dp(veryShort ? 4 : 7), 0, dp(1));
+        if (veryShort) {
+            // Landscape Home has no header — keep the menu reachable.
+            Button menu = circleBtn("☰", th.sci1, th.sci2, th.sciText, 14);
+            menu.setBackground(keyFace(th.sci1, th.sci2, 999));
+            menu.setOnClickListener(v -> showMenu());
+            LinearLayout.LayoutParams mp = lp(dp(34), dp(34));
+            mp.rightMargin = dp(6);
+            r.addView(menu, mp);
+        }
         LinearLayout track = row();
         // recessed track
         track.setBackground(grad(th.dark ? 0xFF04150D : 0xFFCBDCC0,
@@ -691,7 +768,7 @@ public class MainActivity extends Activity {
         b2.setOnClickListener(v -> { sci = true; render(); });
         track.addView(b1, lp(-2, dp(33))); track.addView(b2, lp(-2, dp(33)));
         r.addView(track);
-        r.addView(new View(this), lpw(1));
+        r.addView(hSpacer());
         Button cpBtn = circleBtn("📋", th.sci1, th.sci2, th.sciText, 14);
         cpBtn.setBackground(keyFace(th.sci1, th.sci2, 999));
         cpBtn.setOnClickListener(v -> copyResult());
@@ -716,7 +793,7 @@ public class MainActivity extends Activity {
         TextView t = tv("🔬  SCIENTIFIC", 11, th.muted, true, Gravity.LEFT);
         t.setLetterSpacing(0.16f); t.setPadding(0, 0, 0, 0);
         head.addView(t);
-        head.addView(new View(this), lpw(1));
+        head.addView(hSpacer());
         head.addView(chip((deg ? "DEG" : "RAD") + (inv ? " • INV" : ""), th.sci1, th.sci2, th.sciText));
         panel.addView(head);
         String[][] sciKeys = {
@@ -1012,7 +1089,7 @@ public class MainActivity extends Activity {
                     lastCat = a.cat;
                     LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
                     head.addView(tv(catIcon(a.cat) + "  " + a.cat, 15, th.text, true, Gravity.LEFT));
-                    head.addView(new View(this), lpw(1));
+                    head.addView(hSpacer());
                     int cnt = 0;
                     for (Tool t : tools()) if (t.cat.equals(a.cat)) cnt++;
                     int[] cc = catColors(a.cat);
@@ -1026,7 +1103,10 @@ public class MainActivity extends Activity {
                 if (i + 1 < shown.size() && shown.get(i + 1).cat.equals(a.cat)) {
                     r.addView(toolCard(shown.get(i + 1)), cardLp(false));
                 } else {
-                    r.addView(new View(this), cardLp(false));
+                    View placeholder = new View(this);
+                    LinearLayout.LayoutParams php = cardLp(false);
+                    php.height = 0; // plain View must not claim page height
+                    r.addView(placeholder, php);
                     if (i + 1 < shown.size()) i--; // next category starts a fresh row
                 }
                 grid.addView(r);
@@ -1057,7 +1137,7 @@ public class MainActivity extends Activity {
         icon.setElevation(dp(4));
         icon.setPadding(0, dp(10), 0, dp(10));
         top.addView(icon, lp(dp(compact() ? 44 : 52), dp(compact() ? 44 : 52)));
-        top.addView(new View(this), lpw(1));
+        top.addView(hSpacer());
         boolean fav = favSet().contains(t.id);
         Button star = circleBtn(fav ? "★" : "☆",
                 fav ? th.eq1 : th.card2, fav ? th.eq2 : th.card2,
@@ -1075,7 +1155,7 @@ public class MainActivity extends Activity {
         c.addView(name);
         LinearLayout foot = row(); foot.setGravity(Gravity.CENTER_VERTICAL);
         foot.addView(chip(t.cat, cc[0], cc[1], 0xFFFFFFFF));
-        foot.addView(new View(this), lpw(1));
+        foot.addView(hSpacer());
         foot.addView(tv("›", 20, th.muted, true, Gravity.CENTER));
         c.addView(foot);
         c.setOnClickListener(v -> openTool(t));
@@ -1538,7 +1618,7 @@ public class MainActivity extends Activity {
         TextView title = tv("🕘  History", 22, th.text, true, Gravity.LEFT);
         title.setPadding(dp(2), dp(6), dp(2), dp(6));
         head.addView(title);
-        head.addView(new View(this), lpw(1));
+        head.addView(hSpacer());
         List<String> h = historyList();
         head.addView(chip(h.size() + " saved", th.eq1, th.eq2, th.eqText));
         content.addView(head);
@@ -1758,7 +1838,7 @@ public class MainActivity extends Activity {
             int[] cc = catColors(c);
             LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
             head.addView(tv(catIcon(c) + "  " + c, 15, th.text, true, Gravity.LEFT));
-            head.addView(new View(this), lpw(1));
+            head.addView(hSpacer());
             int cnt = 0;
             for (Tool t : tools()) if (t.cat.equals(c)) cnt++;
             head.addView(chip(cnt + "", cc[0], cc[1], 0xFFFFFFFF));
