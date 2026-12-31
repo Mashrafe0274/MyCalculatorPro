@@ -706,7 +706,7 @@ public class MainActivity extends Activity {
                 compact() ? size - 2 : size);
         b.setAllCaps(false);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        b.setBackground(keyFace(c1, c2, 26));
+        b.setBackground(keyFace(c1, c2, 16));
         b.setPadding(dp(2), 0, dp(2), dp(5));
         b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
         b.setElevation(dp(8)); b.setStateListAnimator(null);
@@ -976,17 +976,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams tp = lpw(1);
         tp.width = 0;
         bar.addView(tt, tp);
-        Button search = circleBtn("",
+        // Centred icon in a circle — never clipped by button padding.
+        FrameLayout search = new FrameLayout(this);
+        search.setBackground(ovalGrad(
                 homeHead && !th.dark ? 0xFFDCEBDD : 0xFF173D2B,
-                homeHead && !th.dark ? 0xFFC9DFC9 : 0xFF102E20,
-                0xFFFFF8E7, 15);
-        android.graphics.drawable.Drawable sd = Icons.drawable("search", true);
-        int sIcon = narrow ? 22 : 24;
-        sd.setBounds(0, 0, dp(sIcon), dp(sIcon));
-        search.setCompoundDrawables(null, sd, null, null);
-        search.setCompoundDrawablePadding(0);
-        search.setGravity(Gravity.CENTER);
+                homeHead && !th.dark ? 0xFFC9DFC9 : 0xFF102E20, 0));
+        ImageView sIv = new ImageView(this);
+        sIv.setImageDrawable(Icons.drawable("search", homeHead && !th.dark ? false : true));
+        int sIcon = narrow ? 20 : 22;
+        FrameLayout.LayoutParams sIp = new FrameLayout.LayoutParams(dp(sIcon), dp(sIcon));
+        sIp.gravity = Gravity.CENTER; search.addView(sIv, sIp);
         search.setContentDescription("Search tools");
+        search.setClickable(true); search.setFocusable(true);
         search.setOnClickListener(v -> { focusToolSearch = true; if (page.equals("tools")) renderKeepScroll(); else showPage("tools"); });
         LinearLayout.LayoutParams sp2 = lp(dp(btn), dp(btn));
         sp2.setMargins(dp(searchGap), 0, 0, 0);
@@ -1174,7 +1175,7 @@ public class MainActivity extends Activity {
         float brandH = hideBrand ? 0 : 52;
         float footH = 0; // no model/history line under the keypad
         lcdDisplayH = veryShort ? 44 : (compact() ? 58 : 68);
-        float lcdH = 28 + (veryShort ? 14 : 16) + lcdDisplayH;
+        float lcdH = 28 + (veryShort ? 14 : 16) + (veryShort ? 26 : 34) + lcdDisplayH;
         float modeH = veryShort ? 52 : 60; // utility tray: keys + padding + margin
         float stripH = 0; // history lives in its own tab, never under keys
         float fixed = brandH + lcdH + modeH + footH + stripH
@@ -1284,9 +1285,9 @@ public class MainActivity extends Activity {
         };
         solar.setContentDescription("Solar panel");
         solar.setElevation(dp(3));
-        solarWrap.addView(solar, lp(dp(112), dp(25)));
+        solarWrap.addView(solar, lp(dp(148), dp(32)));
         TextView solarLabel = tv("SOLAR", 7, 0xFFB9D2BE, true, Gravity.CENTER);
-        solarLabel.setLetterSpacing(0.3f); solarLabel.setPadding(dp(3), dp(3), 0, 0);
+        solarLabel.setLetterSpacing(0.3f); solarLabel.setPadding(dp(4), dp(3), 0, 0);
         solarLabel.setSingleLine(true); solarLabel.setIncludeFontPadding(false);
         solarWrap.addView(solarLabel);
         r.addView(solarWrap);
@@ -1320,13 +1321,14 @@ public class MainActivity extends Activity {
         ansChip.setOnClickListener(v -> press("ANS"));
         ind.addView(ansChip);
         lcd.addView(ind, lp(-1, dp(veryShort ? 18 : 20)));
-        LinearLayout line = row(); line.setGravity(Gravity.CENTER_VERTICAL);
-        display = lcdText(displayExprText(), 22, false);
-        display.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        // Two uncrowded rows: expression on top, full result below.
+        display = lcdText(displayExprText(), 20, false);
+        display.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         display.setSingleLine(true);
-        display.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        display.setEllipsize(null); // long sums shrink/scroll, never "...555"
+        display.setHorizontallyScrolling(true);
         display.setTextColor(0xFF5A6E5A);
-        display.setPadding(0, 0, dp(8), 0);
+        display.setPadding(0, 0, 0, 0);
         display.setOnLongClickListener(v -> { copyResult(); return true; });
         display.setContentDescription("Expression — tap to place cursor");
         // Tap places the editing cursor at that character; keys then
@@ -1344,16 +1346,15 @@ public class MainActivity extends Activity {
         });
         handler.removeCallbacksAndMessages("cursor");
         handler.postDelayed(cursorBlink, "cursor", 530);
-        line.addView(display, new LinearLayout.LayoutParams(0, dp(lcdDisplayH), 1));
+        lcd.addView(display, lp(-1, dp(veryShort ? 26 : 34)));
         preview = lcdText(previewText(), 44, true);
         preview.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         preview.setSingleLine(true);
-        preview.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        preview.setEllipsize(null); // full result, auto-sized to fit
         preview.setTextColor(0xFF0A2B1A);
         preview.setPadding(0, 0, 0, 0);
         preview.setOnLongClickListener(v -> { copyResult(); return true; });
-        line.addView(preview, new LinearLayout.LayoutParams(0, dp(lcdDisplayH), 1.35f));
-        lcd.addView(line, lp(-1, dp(lcdDisplayH)));
+        lcd.addView(preview, lp(-1, dp(lcdDisplayH)));
         refreshDisplay();
         refreshDisplayTextSize();
         return lcd;
@@ -1414,9 +1415,18 @@ public class MainActivity extends Activity {
                 shown.substring(0, di) + (cursorOn ? "│" : " ") + shown.substring(di));
         ss.setSpan(new android.text.style.ForegroundColorSpan(0xFFB8860B),
                 di, di + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
-        ss.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),
+        ss.setSpan(new android.text.style.RelativeSizeSpan(0.92f),
                 di, di + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
         display.setText(ss);
+        final int cursorDi = di;
+        // Extremely long sums: keep the cursor visible by scrolling.
+        display.post(() -> {
+            if (display.getLayout() == null) return;
+            float cx = display.getLayout().getPrimaryHorizontal(cursorDi);
+            int target = (int) Math.max(0, cx - display.getWidth() * 0.7f);
+            if (Math.abs(display.getScrollX() - target) > dp(4))
+                display.scrollTo(target, 0);
+        });
     }
     TextView lcdText(String s, float size, boolean bold) {
         TextView t = new TextView(this);
@@ -1453,7 +1463,7 @@ public class MainActivity extends Activity {
                 / getResources().getDisplayMetrics().density;
         float sh = getResources().getDisplayMetrics().heightPixels
                 / getResources().getDisplayMetrics().density;
-        int keyH = dp(veryShort ? 40 : 46);
+        int keyH = dp(veryShort ? 38 : 42);
         // group colours: {c1, c2, text} per group, both modes readable
         int[][] grp = {{0xFF1B7A4B, 0xFF0E5A36, 0xFFFFFFFF},
                        {0xFF14586E, 0xFF0B3D4E, 0xFFFFFFFF},
@@ -1486,7 +1496,7 @@ public class MainActivity extends Activity {
             boolean labelled = !a[0].equals("history");
             Button b = utilKey(labelled
                     ? (a[0].equals("tape") ? "Tape" : "Copy") : "",
-                    labelled ? null : a[0], grp[2], 11);
+                    labelled ? null : a[0], grp[2], 10);
             b.setContentDescription(a[1]);
             final String act = a[0];
             b.setOnClickListener(v -> {
@@ -1509,7 +1519,7 @@ public class MainActivity extends Activity {
         b.setTextColor(grp[2]);
         b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size);
         b.setShadowLayer(dp(1), 0, dp(1), th.dark ? 0x66000000 : 0x33FFFFFF);
-        b.setBackground(keyFace(grp[0], grp[1], 12));
+        b.setBackground(keyFace(grp[0], grp[1], 9));
         b.setPadding(0, 0, 0, dp(4));
         b.setMinHeight(0); b.setMinimumHeight(0);
         b.setMinWidth(0); b.setMinimumWidth(0);
@@ -1644,15 +1654,29 @@ public class MainActivity extends Activity {
         try { copy(CalcEngine.copyExact(CalcEngine.eval(expr, ans))); }
         catch (Exception e) { toast("No result to copy — check the expression"); }
     }
+    /** Shrink text (dp) until its measured width fits availDp —
+     *  the full result always shows, never "...52488688". */
+    float fitDp(TextView t, float maxDp, float minDp, float availDp) {
+        float density = getResources().getDisplayMetrics().density;
+        android.graphics.Paint paint = new android.graphics.Paint(t.getPaint());
+        float size = maxDp;
+        while (size > minDp) {
+            paint.setTextSize(size * density);
+            if (paint.measureText(t.getText().toString()) <= availDp * density) break;
+            size -= 1f;
+        }
+        return Math.max(minDp, size);
+    }
     void refreshDisplayTextSize() {
         if (display == null) return;
-        int n = display.getText().length();
+        float scrW = getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density;
+        float avail = Math.max(120, scrW - 84); // content+case+LCD padding
         display.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
-                n <= 14 ? 22 : n <= 22 ? 18 : n <= 34 ? 15 : 12);
+                fitDp(display, 20, 10, avail));
         if (preview != null) {
-            int r = preview.getText().length();
             preview.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
-                    r <= 8 ? 44 : r <= 11 ? 36 : r <= 15 ? 29 : r <= 22 ? 22 : 16);
+                    fitDp(preview, 44, 12, avail));
         }
     }
     void press(String k) {
