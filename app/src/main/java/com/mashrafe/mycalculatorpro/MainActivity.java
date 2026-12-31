@@ -105,7 +105,7 @@ public class MainActivity extends Activity {
     // pages alike); the app exits only from Home with an empty stack.
     final java.util.ArrayDeque<String> backStack = new java.util.ArrayDeque<>();
     java.math.BigDecimal ans = java.math.BigDecimal.ZERO;
-    String expr = ""; TextView display, preview, ansChip;
+    String expr = ""; String lastExpr = ""; TextView display, preview, ansChip;
     static boolean splashShown = false; boolean splashShowing = false;
     final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -695,7 +695,7 @@ public class MainActivity extends Activity {
                 compact() ? size - 2 : size);
         b.setAllCaps(false);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        b.setBackground(keyFace(c1, c2, 20));
+        b.setBackground(keyFace(c1, c2, 26));
         b.setPadding(dp(2), 0, dp(2), dp(5));
         b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
         b.setElevation(dp(8)); b.setStateListAnimator(null);
@@ -885,27 +885,44 @@ public class MainActivity extends Activity {
         LinearLayout wrap = col();
         wrap.setPadding(dp(14), dp(compact() ? 6 : 12), dp(14), dp(compact() ? 2 : 4));
         LinearLayout bar = row(); bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setBackground(grad3(0xFF0A3D28, 0xFF116B42, 0xFF0E5A63, 26, 0xFFD9A62E));
-        bar.setElevation(dp(8));
-        bar.setPadding(dp(12), dp(compact() ? 6 : 10), dp(12), dp(compact() ? 6 : 10));
-        Button menu = circleBtn("☰", 0x33FFFFFF, 0x1AFFFFFF, 0xFFF2D98C, 17);
+        boolean homeHead = page.equals("home");
+        if (homeHead) {
+            // Design 1: plain header on the page background — no pill bar.
+            bar.setPadding(dp(2), dp(compact() ? 2 : 6), dp(2), dp(compact() ? 2 : 6));
+        } else {
+            bar.setBackground(grad3(0xFF0A3D28, 0xFF116B42, 0xFF0E5A63, 26, 0xFFD9A62E));
+            bar.setElevation(dp(8));
+            bar.setPadding(dp(12), dp(compact() ? 6 : 10), dp(12), dp(compact() ? 6 : 10));
+        }
+        Button menu = circleBtn("☰",
+                homeHead && !th.dark ? 0xFFDCEBDD : 0xFF173D2B,
+                homeHead && !th.dark ? 0xFFC9DFC9 : 0xFF102E20,
+                homeHead && !th.dark ? 0xFF0A5C36 : 0xFFF2D98C, 17);
         menu.setContentDescription("Menu — all features");
         menu.setOnClickListener(v -> showMenu());
         bar.addView(menu, lp(dp(48), dp(48)));
         FrameLayout ring = new FrameLayout(this);
-        ring.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+        ring.setBackground(homeHead ? grad(0xFFF2C94C, 0xFFD9A62E, 14, 0) : ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
         ImageView iv = new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
         FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(40), dp(40));
         ip.gravity = Gravity.CENTER; ring.addView(iv, ip);
         LinearLayout.LayoutParams rp = lp(dp(48), dp(48));
         rp.setMargins(dp(10), 0, dp(8), 0); bar.addView(ring, rp);
         LinearLayout tt = col();
-        TextView name = tv("My Calculator Pro", 18, 0xFFFFF8E7, true, Gravity.START);
+        TextView name = tv("My Calculator Pro", homeHead ? 21 : 18,
+                homeHead && !th.dark ? 0xFF0A3D28 : 0xFFFFF8E7, true, Gravity.START);
         name.setPadding(0, 0, 0, 0); tt.addView(name);
-        TextView sub = tv("✦ Basic Calculator • " + tools().size() + " Tools   v" + VERSION, 11, 0xFFF2D98C, false, Gravity.START);
+        TextView sub = tv(homeHead
+                ? "Basic Calculator  •  " + tools().size() + " Tools"
+                : "✦ Basic Calculator • " + tools().size() + " Tools   v" + VERSION,
+                homeHead ? 12 : 11,
+                homeHead && !th.dark ? 0xFF8A6D1F : 0xFFF2D98C, false, Gravity.START);
         sub.setPadding(0, dp(1), 0, 0); tt.addView(sub);
         bar.addView(tt, lpw(1));
-        Button search = circleBtn("", 0x33FFFFFF, 0x1AFFFFFF, 0xFFFFF8E7, 15);
+        Button search = circleBtn("",
+                homeHead && !th.dark ? 0xFFDCEBDD : 0xFF173D2B,
+                homeHead && !th.dark ? 0xFFC9DFC9 : 0xFF102E20,
+                0xFFFFF8E7, 15);
         android.graphics.drawable.Drawable sd = Icons.drawable("search", true);
         sd.setBounds(0, 0, dp(26), dp(26));
         search.setCompoundDrawables(null, sd, null, null);
@@ -920,7 +937,12 @@ public class MainActivity extends Activity {
         LinearLayout wrap = col();
         wrap.setPadding(dp(16), dp(compact() ? 3 : 6), dp(16), dp(compact() ? 7 : 14));
         navBar = row(); navBar.setGravity(Gravity.CENTER_VERTICAL);
-        navBar.setBackground(grad(th.card, th.card2, 30, th.line));
+        boolean homeNav = page.equals("home");
+        GradientDrawable navBg = homeNav
+                ? grad3(0xFF0A3524, 0xFF062419, 0xFF041A10, 30, 0)
+                : grad(th.card, th.card2, 30, th.line);
+        if (homeNav) navBg.setStroke(dp(1), 0xFFD9A62E);
+        navBar.setBackground(navBg);
         navBar.setElevation(dp(14));
         navBar.setPadding(dp(8), dp(compact() ? 4 : 8), dp(8), dp(compact() ? 4 : 8));
         String[][] nav = {{"home", "🧮", "Home"}, {"tools", "🧰", "Tools"},
@@ -929,12 +951,16 @@ public class MainActivity extends Activity {
             boolean sel = page.equals(n[0]) || (n[0].equals("tools") && (page.startsWith("tool:") || page.startsWith("cat:")));
             LinearLayout item = col(); item.setGravity(Gravity.CENTER);
             if (sel) {
-                item.setBackground(ripple(grad(th.eq1, th.eq2, 24, 0), 24));
+                item.setBackground(ripple(homeNav
+                        ? grad(0xFFF2C94C, 0xFFD9A62E, 24, 0)
+                        : grad(th.eq1, th.eq2, 24, 0), 24));
                 item.setElevation(dp(5));
             }
             View icon = Icons.make(this, n[0], 26, th.dark);
             icon.setContentDescription(n[2] + " icon");
-            TextView label = tv(n[2], 11, sel ? th.eqText : th.muted, true, Gravity.CENTER);
+            TextView label = tv(n[2], 11,
+                    homeNav ? (sel ? 0xFF0A3D28 : 0xFFD7E8D8)
+                            : (sel ? th.eqText : th.muted), true, Gravity.CENTER);
             label.setPadding(0, 0, 0, dp(2));
             item.addView(icon); item.addView(label);
             item.setContentDescription(n[2]);
@@ -1056,11 +1082,13 @@ public class MainActivity extends Activity {
     View calculatorBody() {
         // outer casing — light catches the top-left, deep shadow bottom-right
         LinearLayout casing = col();
-        int case1 = th.dark ? 0xFF256B47 : 0xFFFFFFFF;
-        int case2 = th.dark ? 0xFF0E3B27 : 0xFFEAF3DF;
-        int case3 = th.dark ? 0xFF03150D : 0xFFBCD6AE;
-        GradientDrawable caseBg = grad3(case1, case2, case3, 40, 0);
-        caseBg.setStroke(dp(2), th.dark ? 0xFFC9A227 : 0xFF9DBE8C);
+        // Design 1 Physical Luxury: deep emerald casing with gold trim
+        // in both modes (White mode lightens the page around it).
+        int case1 = th.dark ? 0xFF14532D : 0xFF176B45;
+        int case2 = th.dark ? 0xFF0B3D27 : 0xFF0E4D32;
+        int case3 = th.dark ? 0xFF062419 : 0xFF093D27;
+        GradientDrawable caseBg = grad3(case1, case2, case3, 34, 0);
+        caseBg.setStroke(Math.max(1, dp(1)), 0xFFD9A62E);
         casing.setBackground(caseBg);
         casing.setElevation(dp(22));
         casing.setGravity(Gravity.TOP);
@@ -1076,17 +1104,16 @@ public class MainActivity extends Activity {
         float chrome = landscape ? 6 : (compact() ? 136 : 170);
         if (!landscape && fontScale > 1.15f) chrome += (fontScale - 1f) * 90;
         float avail = Math.max(240, screenH - chrome);
-        int casePad = veryShort ? 6 : 8, deckPad = veryShort ? 6 : 8;
+        int casePad = veryShort ? 8 : 14, deckPad = 0;
         casing.setPadding(dp(casePad), dp(casePad), dp(casePad), dp(casePad));
         // On a short screen brand/foot give their space to the keys
         // so nothing is ever cut off the page.
         boolean hideBrand = veryShort;
-        float brandH = hideBrand ? 0 : 48;
+        float brandH = hideBrand ? 0 : 52;
         float footH = 0; // no model/history line under the keypad
-        lcdDisplayH = veryShort ? 36 : (compact() ? 48 : 56);
-        float lcdH = 14 + 11 + (veryShort ? 14 : 16) + lcdDisplayH
-                + (veryShort ? 14 : 20);
-        float modeH = veryShort ? 56 : 64; // utility tray: keys + padding + margin
+        lcdDisplayH = veryShort ? 44 : (compact() ? 58 : 68);
+        float lcdH = 28 + (veryShort ? 14 : 16) + lcdDisplayH;
+        float modeH = veryShort ? 52 : 60; // utility tray: keys + padding + margin
         float stripH = 0; // history lives in its own tab, never under keys
         float fixed = brandH + lcdH + modeH + footH + stripH
                 + 2 * casePad + 2 * deckPad;
@@ -1105,12 +1132,7 @@ public class MainActivity extends Activity {
         // inner deck, slightly recessed into the casing
         LinearLayout deck = col();
         deck.setGravity(Gravity.TOP);
-        GradientDrawable deckBg = grad3(th.dark ? 0xFF123D29 : 0xFFFBFDF4,
-                th.dark ? 0xFF082419 : 0xFFF2F7EA,
-                th.dark ? 0xFF041A10 : 0xFFD9EACB, 32, 0);
-        deckBg.setStroke(dp(1), th.dark ? 0xFF8A6D2F : 0xFFC4DDB4);
-        deck.setBackground(deckBg);
-        deck.setPadding(dp(9), dp(deckPad), dp(9), dp(deckPad));
+        deck.setPadding(0, 0, 0, 0); // keys sit directly on the casing
         if (!hideBrand) deck.addView(brandPlate());
         deck.addView(lcdPanel());
         deck.addView(utilityRow());
@@ -1133,52 +1155,47 @@ public class MainActivity extends Activity {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(4), 0, dp(4), dp(5));
         LinearLayout brand = col();
-        TextView name = tv("MASHRAFE", 17, th.dark ? 0xFFF2D98C : 0xFF0A5C36, true, Gravity.START);
-        name.setLetterSpacing(0.36f); name.setShadowLayer(dp(1), 0, dp(1), 0x66000000); name.setPadding(0, 0, 0, 0);
+        TextView name = tv("MASHRAFE", 19, 0xFFF2D98C, true, Gravity.START);
+        name.setLetterSpacing(0.42f); name.setShadowLayer(dp(1), 0, dp(1), 0x66000000); name.setPadding(0, 0, 0, 0);
         brand.addView(name);
-        TextView model = tv("MY CALCULATOR PRO  •  ✦ PRO ✦", 8, th.muted, true, Gravity.START);
+        TextView model = tv("MY CALCULATOR PRO  •  PRO", 8, 0xFFB9D2BE, true, Gravity.START);
         model.setLetterSpacing(0.14f); model.setPadding(0, dp(1), 0, 0);
         brand.addView(model);
         r.addView(brand);
         r.addView(hSpacer());
         LinearLayout solarWrap = col(); solarWrap.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout solar = row();
-        solar.setBackground(grad(0xFF2A1E14, 0xFF17100A, 8, 0xFF8A6D2F));
+        solar.setBackground(grad(0x00000000, 0x00000000, 8, 0));
         solar.setElevation(dp(3));
-        solar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        solar.setPadding(0, 0, 0, 0);
         for (int i = 0; i < 4; i++) {
             View cell = new View(this);
-            GradientDrawable cellBg = grad3(0xFF8A5A2B, 0xFF5C3A1E, 0xFF2A1A0C, 4, 0); cellBg.setStroke(dp(1), 0xFFC9A227); cell.setBackground(cellBg);
-            LinearLayout.LayoutParams p = lp(dp(20), dp(20));
-            p.setMargins(dp(1), 0, dp(1), 0);
+            GradientDrawable cellBg = grad(0xFF6B4423, 0xFF4A2E18, 5, 0); cellBg.setStroke(dp(1), 0xFF8A6D2F); cell.setBackground(cellBg);
+            LinearLayout.LayoutParams p = lp(dp(24), dp(24));
+            p.setMargins(dp(2), 0, dp(2), 0);
             solar.addView(cell, p);
         }
         solarWrap.addView(solar);
-        TextView solarLabel = tv("SOLAR", 7, th.muted, true, Gravity.CENTER);
+        TextView solarLabel = tv("SOLAR", 7, 0xFFB9D2BE, true, Gravity.CENTER);
         solarLabel.setLetterSpacing(0.3f); solarLabel.setPadding(0, dp(2), 0, 0);
         solarWrap.addView(solarLabel);
         r.addView(solarWrap);
         return r;
     }
 
-    /** Inset LCD: dark bezel frame, pale green-grey glass, mono digits. */
+    /** Design 1 LCD: pale panel, BASIC/ANS on top, the expression
+     *  small on the left and the live result huge on the right. */
     View lcdPanel() {
-        LinearLayout bezel = col();
-        GradientDrawable bezelBg = grad(0xFF1A1F1B, 0xFF050807, 20, 0xFF000000);
-        bezelBg.setStroke(dp(2), 0xFF000000);
-        bezel.setBackground(bezelBg);
-        bezel.setElevation(dp(2));
-        bezel.setPadding(dp(7), dp(7), dp(7), dp(7));
         LinearLayout lcd = col();
-        // glass: pale at top, deeper at bottom, dark inner edge = inset shadow
-        GradientDrawable glass = grad3(0xFFF2F8DF, 0xFFD7E8B8, 0xFFA9C48C, 14, 0xFF5A6E4A);
-        glass.setStroke(dp(2), 0xFF5A6E4A);
+        GradientDrawable glass = grad3(0xFFF4F9E4, 0xFFE2F0C8, 0xFFCBE3AC, 18, 0);
+        glass.setStroke(dp(2), 0xFF0A1F14);
         lcd.setBackground(glass);
-        lcd.setPadding(dp(12), dp(5), dp(12), dp(6));
+        lcd.setElevation(dp(3));
+        lcd.setPadding(dp(14), dp(8), dp(14), dp(8));
         LinearLayout ind = row(); ind.setGravity(Gravity.CENTER_VERTICAL);
-        ind.addView(lcdText("BASIC", 10, true));
-        ind.addView(lcdText("   ", 10, true));
-        TextView memChip = lcdText(memory.signum() == 0 ? "" : "M=" + CalcEngine.format(memory), 10, true);
+        ind.addView(lcdText("BASIC", 11, true));
+        ind.addView(lcdText("   ", 11, true));
+        TextView memChip = lcdText(memory.signum() == 0 ? "" : "M=" + CalcEngine.format(memory), 11, true);
         if (memory.signum() != 0) {
             memChip.setContentDescription("Memory — tap to recall, long-press to clear");
             memChip.setOnClickListener(v -> press("MR"));
@@ -1186,46 +1203,59 @@ public class MainActivity extends Activity {
         }
         ind.addView(memChip);
         ind.addView(hSpacer());
-        ansChip = lcdText("ANS=" + CalcEngine.format(ans), 10, true);
+        ansChip = lcdText("ANS = " + CalcEngine.format(ans), 11, true);
         ansChip.setSingleLine(true);
         ansChip.setMaxWidth(dp(230));
         ansChip.setOnClickListener(v -> press("ANS"));
         ind.addView(ansChip);
         lcd.addView(ind, lp(-1, dp(veryShort ? 14 : 16)));
-        // Fixed-height LCD: a long expression shrinks and ellipsizes
-        // from the left — it never grows the panel or pushes keys off.
-        display = lcdText(expr.isEmpty() ? "0" : expr, 36, true);
-        display.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        LinearLayout line = row(); line.setGravity(Gravity.CENTER_VERTICAL);
+        display = lcdText(displayExprText(), 22, false);
+        display.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
         display.setSingleLine(true);
-        display.setPadding(0, 0, 0, 0);
+        display.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        display.setTextColor(0xFF5A6E5A);
+        display.setPadding(0, 0, dp(8), 0);
         display.setOnLongClickListener(v -> { copyResult(); return true; });
         display.setOnClickListener(v -> {
-            if (!expr.isEmpty()) {
+            String shown = justEvaluated ? lastExpr : expr;
+            if (!shown.isEmpty()) {
                 AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle("Expression").setMessage(expr)
-                        .setPositiveButton("Copy", (dd, w) -> copy(expr))
+                        .setTitle("Expression").setMessage(shown)
+                        .setPositiveButton("Copy", (dd, w) -> copy(shown))
                         .setNegativeButton("Close", null).create();
                 d.show(); styleDialog(d);
             }
         });
-        // Long expressions scroll sideways instead of being cut off.
-        HorizontalScrollView dScroll = new HorizontalScrollView(this);
-        dScroll.setHorizontalScrollBarEnabled(false);
-        dScroll.setFillViewport(true);
-        display.setLayoutParams(new FrameLayout.LayoutParams(-2, dp(lcdDisplayH)));
-        display.setMinWidth(dp(280));
-        dScroll.addView(display);
-        dScroll.post(() -> dScroll.fullScroll(View.FOCUS_RIGHT));
-        lcd.addView(dScroll, lp(-1, dp(lcdDisplayH)));
-        preview = lcdText(previewText(), 15, true);
+        line.addView(display, new LinearLayout.LayoutParams(0, dp(lcdDisplayH), 1));
+        preview = lcdText(previewText(), 44, true);
         preview.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         preview.setSingleLine(true);
-        preview.setTextColor(0xFF3E5A34);
+        preview.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        preview.setTextColor(0xFF0A2B1A);
         preview.setPadding(0, 0, 0, 0);
-        lcd.addView(preview, lp(-1, dp(veryShort ? 14 : 20)));
-        bezel.addView(lcd);
+        preview.setOnLongClickListener(v -> { copyResult(); return true; });
+        line.addView(preview, new LinearLayout.LayoutParams(0, dp(lcdDisplayH), 1.35f));
+        lcd.addView(line, lp(-1, dp(lcdDisplayH)));
         refreshDisplayTextSize();
-        return bezel;
+        return lcd;
+    }
+    /** Expression as shown on the LCD: grouped numbers, and after
+     *  "=" the finished expression stays on the left. */
+    String displayExprText() {
+        String e = justEvaluated ? lastExpr : expr;
+        if (e.isEmpty()) return "";
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("\\d{4,}(\\.\\d+)?").matcher(e);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String num = m.group();
+            try { num = CalcEngine.format(new java.math.BigDecimal(num)); }
+            catch (Exception ignored) {}
+            m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(num));
+        }
+        m.appendTail(sb);
+        return sb.toString().replace("*", "×").replace("/", "÷").replace("-", "−");
     }
     TextView lcdText(String s, float size, boolean bold) {
         TextView t = new TextView(this);
@@ -1248,10 +1278,8 @@ public class MainActivity extends Activity {
      *  joins as a tenth uniform key. */
     View utilityRow() {
         LinearLayout tray = row(); tray.setGravity(Gravity.CENTER_VERTICAL);
-        GradientDrawable trayBg = grad3(th.dark ? 0xFF06231A : 0xFFE3EFD8,
-                th.dark ? 0xFF041A10 : 0xFFF4F9EC,
-                th.dark ? 0xFF02120A : 0xFFD2E4C2, 20, 0);
-        trayBg.setStroke(dp(1), th.dark ? 0xFF8A6D2F : 0xFFB9D2A4);
+        GradientDrawable trayBg = grad3(0xFF0A3524, 0xFF072A1C, 0xFF051F14, 18, 0);
+        trayBg.setStroke(dp(1), 0xFF8A6D2F);
         tray.setBackground(trayBg);
         tray.setElevation(dp(2));
         tray.setPadding(dp(5), dp(5), dp(5), dp(5));
@@ -1264,13 +1292,9 @@ public class MainActivity extends Activity {
                 / getResources().getDisplayMetrics().density;
         int keyH = dp(veryShort ? 40 : 46);
         // group colours: {c1, c2, text} per group, both modes readable
-        int[][] grp = th.dark
-                ? new int[][]{{0xFF22784F, 0xFF0E4A30, 0xFFF2E8C9},
-                              {0xFF1B6E8C, 0xFF0D4258, 0xFFD9F4FF},
-                              {0xFF9C7C2E, 0xFF6E5518, 0xFFFFF3D6}}
-                : new int[][]{{0xFFD8F0DC, 0xFFA9D8B4, 0xFF0A4A2C},
-                              {0xFFD2EEF8, 0xFF9FD2EA, 0xFF0B4A63},
-                              {0xFFFFEFC4, 0xFFF5D67A, 0xFF6B4E00}};
+        int[][] grp = {{0xFF1B7A4B, 0xFF0E5A36, 0xFFFFFFFF},
+                       {0xFF14586E, 0xFF0B3D4E, 0xFFFFFFFF},
+                       {0xFFB98A2E, 0xFF8A6414, 0xFFFFFFFF}};
         if (sw > sh) {
             Button menu = utilKey("☰", null, grp[0], 15);
             menu.setContentDescription("Menu — all features");
@@ -1296,7 +1320,10 @@ public class MainActivity extends Activity {
         String[][] acts = {{"tape", "Calculation tape"},
                 {"copy", "Copy result"}, {"history", "History"}};
         for (String[] a : acts) {
-            Button b = utilKey("", a[0], grp[2], 12);
+            boolean labelled = !a[0].equals("history");
+            Button b = utilKey(labelled
+                    ? (a[0].equals("tape") ? "Tape" : "Copy") : "",
+                    labelled ? null : a[0], grp[2], 11);
             b.setContentDescription(a[1]);
             final String act = a[0];
             b.setOnClickListener(v -> {
@@ -1319,7 +1346,7 @@ public class MainActivity extends Activity {
         b.setTextColor(grp[2]);
         b.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, size);
         b.setShadowLayer(dp(1), 0, dp(1), th.dark ? 0x66000000 : 0x33FFFFFF);
-        b.setBackground(keyFace(grp[0], grp[1], 15));
+        b.setBackground(keyFace(grp[0], grp[1], 12));
         b.setPadding(0, 0, 0, dp(4));
         b.setMinHeight(0); b.setMinimumHeight(0);
         b.setMinWidth(0); b.setMinimumWidth(0);
@@ -1402,24 +1429,19 @@ public class MainActivity extends Activity {
         for (String k : keys) {
             Button b;
             if (k.equals("=")) {
-                b = keyBtn(k, th.eq1, th.eq2, th.eqText, 27);
+                b = keyBtn(k, 0xFFF2C94C, 0xFFD9A62E, 0xFF0A2B1A, 27);
                 b.setElevation(dp(9));
             } else if (k.equals("C")) {
-                b = keyBtn(k, th.danger1, th.danger2, 0xFFFFFFFF, 21);
+                b = keyBtn(k, 0xFFD93A3A, 0xFFB81F1F, 0xFFFFFFFF, 21);
             } else if (k.equals("⌫")) {
-                b = keyBtn(k, 0xFFF5A65B, 0xFFE07B24, 0xFFFFFFFF, 21);
+                b = keyBtn(k, 0xFFF08A24, 0xFFD96C0D, 0xFFFFFFFF, 21);
             } else if ("÷×−+%".contains(k)) {
-                b = keyBtn(k, th.op1, th.op2, th.opText, 24);
+                b = keyBtn(k, 0xFF1B7A4B, 0xFF0E5A36, 0xFFFFFFFF, 24);
                 b.setElevation(dp(7));
-            } else if (k.equals("±") || k.equals(".")) {
-                b = keyBtn(k, th.dark ? 0xFF2E6B4A : 0xFFF3E9C8,
-                        th.dark ? 0xFF1B4A33 : 0xFFE3D29A,
-                        th.dark ? 0xFFF2D98C : 0xFF6B4E00, 20);
             } else {
-                // number keys: pale moulded plastic on dark casing,
-                // white plastic on light casing — like a real keypad
-                b = keyBtn(k, th.dark ? 0xFF3E7D5A : 0xFFFFFFFF,
-                        th.dark ? 0xFF1E4A34 : 0xFFD3E4C4, th.text, 23);
+                // Design 1: every number key deep emerald, white digit,
+                // thin pale outline — same in White and Dark modes.
+                b = keyBtn(k, 0xFF145C3A, 0xFF0B3D27, 0xFFFFFFFF, 23);
                 b.setElevation(dp(7));
             }
             b.setContentDescription(k.equals("⌫") ? "Backspace" : k);
@@ -1448,7 +1470,7 @@ public class MainActivity extends Activity {
             }
             LinearLayout.LayoutParams p = lpw(1);
             p.height = -1; // fill the weighted row: one-page fit
-            p.setMargins(dp(4), dp(4), dp(4), dp(4));
+            p.setMargins(dp(5), dp(5), dp(5), dp(5));
             r.addView(b, p);
         }
         return r;
@@ -1461,9 +1483,14 @@ public class MainActivity extends Activity {
     }
     void refreshDisplayTextSize() {
         if (display == null) return;
-        int n = expr.length();
+        int n = display.getText().length();
         display.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
-                n <= 12 ? 36 : n <= 18 ? 29 : n <= 26 ? 23 : n <= 40 ? 18 : 14);
+                n <= 14 ? 22 : n <= 22 ? 18 : n <= 34 ? 15 : 12);
+        if (preview != null) {
+            int r = preview.getText().length();
+            preview.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
+                    r <= 8 ? 44 : r <= 11 ? 36 : r <= 15 ? 29 : r <= 22 ? 22 : 16);
+        }
     }
     void press(String k) {
         if (expr.length() > 120 && !k.equals("C") && !k.equals("⌫")
@@ -1480,7 +1507,7 @@ public class MainActivity extends Activity {
             expr = "ANS"; justEvaluated = false;
         }
         switch (k) {
-            case "C": expr = ""; justEvaluated = false; break;
+            case "C": expr = ""; lastExpr = ""; justEvaluated = false; break;
             case "⌫": expr = CalcEngine.backspaceToken(expr); justEvaluated = false; break;
             case "=": {
                 if (justEvaluated) break; // no duplicate history entries
@@ -1489,6 +1516,7 @@ public class MainActivity extends Activity {
                     java.math.BigDecimal v = CalcEngine.eval(expr, ans);
                     ans = v;
                     String res = CalcEngine.format(v);
+                    lastExpr = expr;
                     addHistory(expr + " = " + res);
                     addTape(expr + " = " + res); markUsed("home");
                     expr = res;
@@ -1524,25 +1552,23 @@ public class MainActivity extends Activity {
         }
         saveState();
         if (display != null) {
-            display.setText(expr.isEmpty() ? "0" : expr);
-            refreshDisplayTextSize();
+            display.setText(displayExprText());
             preview.setText(previewText());
-            if (ansChip != null) ansChip.setText("ANS=" + CalcEngine.format(ans));
-            View parent = (View) display.getParent();
-            if (parent instanceof HorizontalScrollView)
-                parent.post(() -> ((HorizontalScrollView) parent).fullScroll(View.FOCUS_RIGHT));
+            refreshDisplayTextSize();
+            if (ansChip != null) ansChip.setText("ANS = " + CalcEngine.format(ans));
         }
     }
     String previewCacheKey = null, previewCacheVal = "";
     String previewText() {
-        if (expr.isEmpty()) return "";
+        if (expr.isEmpty()) return "0";
+        if (justEvaluated) return expr;
         // Cache: re-renders don't re-evaluate a big expression;
         // the engine itself refuses astronomical powers.
         String key = expr + "|" + ans;
         if (key.equals(previewCacheKey)) return previewCacheVal;
         String val;
-        try { val = "= " + CalcEngine.format(CalcEngine.eval(expr, ans)); }
-        catch (Exception e) { val = ""; }
+        try { val = CalcEngine.format(CalcEngine.eval(expr, ans)); }
+        catch (Exception e) { val = "—"; }
         previewCacheKey = key; previewCacheVal = val;
         return val;
     }

@@ -31,7 +31,7 @@ the 14 categories, serial numbers, examples, search, tap to open
 the tool. Result cards show result and breakdown only, no formula.
 
 Search (Bangla + English, searches all categories), Favourite,
-Recent, History, Dark/Mid/Light/System themes. Back returns to the
+Recent, History, White/Dark/System themes. Back returns to the
 previous page; exits only from Home.
 
 Internet is used for GitHub update checks and live currency/crypto
@@ -41,10 +41,13 @@ available. Prices are information only, not financial advice. Electricity
 and construction results are estimates. Voice calculation uses the
 phone's own speech recognition.
 
-Design: physical-calculator body — moulded casing/bezel, brand
-plate, solar strip, inset LCD panel, raised 3D keys — over a rich
-gradient page, category cards, icon-card tool grid, history cards
-and floating bottom navigation.
+Design 1 Physical Luxury (chosen from mockups): plain header, deep
+emerald casing with gold trim, MASHRAFE brand plate, solar strip,
+pale LCD with expression left and live result huge right, utility
+row (brackets, memory, Tape, Copy, history), emerald raised keys,
+red C, orange backspace, gold equals, dark pill bottom navigation.
+White mode lightens the page around the emerald device; Dark and
+System match the mockup. No history strip or voice button on Home.
 
 Developer: Md. Mashrafe Fardoush
 
