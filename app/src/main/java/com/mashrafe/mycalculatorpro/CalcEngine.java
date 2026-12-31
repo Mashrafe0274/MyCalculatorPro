@@ -199,7 +199,9 @@ public final class CalcEngine {
             case "cos":r=Math.cos(ang);break;
             case "tan":
                 if(deg&&Math.abs(((x%180)+180)%180-90)<1e-12)throw new CalcException("tan undefined");
-                r=Math.tan(ang);break;
+                if(!deg&&Math.abs(Math.cos(ang))<1e-15)throw new CalcException("tan undefined");
+                r=Math.tan(ang);
+                if(Math.abs(r)>1e15)throw new CalcException("tan undefined");break;
             case "asin":case "sin⁻¹":
                 if(x<-1||x>1)throw new CalcException("Domain error");
                 r=Math.asin(x);if(deg)r=Math.toDegrees(r);break;
@@ -214,6 +216,9 @@ public final class CalcEngine {
             case "log":
                 if(x<=0)throw new CalcException("log of non-positive");
                 r=Math.log10(x);break;
+            case "log2":
+                if(x<=0)throw new CalcException("log of non-positive");
+                r=Math.log(x)/Math.log(2);break;
             case "ln":
                 if(x<=0)throw new CalcException("ln of non-positive");
                 r=Math.log(x);break;
@@ -229,17 +234,21 @@ public final class CalcEngine {
 
     public static String format(BigDecimal v){
         if(v.signum()==0)return "0";
-        // display rounding: 12 significant figures (sin30 shows 0.5)
+        // Exact integers up to 21 digits display in full (20! etc.);
+        // only fractions / huge values use 12-significant rounding.
         BigDecimal stripped=v.stripTrailingZeros();
-        BigDecimal s=stripped.scale()<=0?stripped
-            :v.round(new MathContext(12,RoundingMode.HALF_UP)).stripTrailingZeros();
+        if(stripped.scale()<=0&&stripped.precision()-stripped.scale()<=21)
+            return stripped.toPlainString();
+        BigDecimal s=v.round(new MathContext(12,RoundingMode.HALF_UP)).stripTrailingZeros();
         int scale=s.scale();
         int intDigits=s.precision()-scale;
-        if(intDigits>21||(intDigits<=-7)){
-            double d=v.doubleValue();
-            String out=String.format(Locale.US,"%.10E",d);
-            out=out.replaceAll("0+E","E").replace(".E","E");
-            return out;
+        if(intDigits>21||intDigits<=-7){
+            // Build scientific notation from the BigDecimal itself:
+            // doubleValue() would give Infinity for 10^400 and 0 for
+            // 10^-400. Mantissa/exponent here are always exact.
+            int exp=intDigits-1;
+            BigDecimal mant=s.movePointLeft(exp).stripTrailingZeros();
+            return mant.toPlainString()+"E"+exp;
         }
         return s.toPlainString();
     }
@@ -248,6 +257,7 @@ public final class CalcEngine {
     public static String money(double v){
         if(Double.isNaN(v)||Double.isInfinite(v))throw new CalcException("Result too large");
         BigDecimal bd=BigDecimal.valueOf(v).setScale(2,RoundingMode.HALF_UP);
+        if(bd.signum()==0)bd=BigDecimal.ZERO.setScale(2); // never -0.00
         java.text.DecimalFormat df=new java.text.DecimalFormat("#,##0.00");
         df.setRoundingMode(RoundingMode.HALF_UP);
         return df.format(bd);
@@ -353,6 +363,73 @@ public final class CalcEngine {
         return null;
     }
 
+
+    /**
+     * Guarded key append: prevents 5××3, 5+×3 (operator replaces the
+     * previous operator), 1.2.3 (second dot in one number) and stray
+     * closing brackets, while still allowing unary minus (5×-3).
+     */
+    public static String appendToken(String expr,String k){
+        String e=expr==null?"":expr;
+        if(k.equals(".")){
+            int i=e.length();
+            while(i>0&&(Character.isDigit(e.charAt(i-1))||e.charAt(i-1)=='.'))i--;
+            String cur=e.substring(i);
+            if(cur.contains("."))return e; // already a decimal point
+            if(cur.isEmpty())return e+"0.";
+            return e+".";
+        }
+        boolean op="×÷+−".contains(k);
+        if(op&&!e.isEmpty()){
+            char last=e.charAt(e.length()-1);
+            if("×÷+−".indexOf(last)>=0){
+                // 5× then − means unary minus, keep both; any other
+                // operator replaces the previous one (5+× -> 5×).
+                if(k.equals("−")&&(last=='×'||last=='÷'))return e+"-";
+                return e.substring(0,e.length()-1)+k;
+            }
+            if(last=='('&&!k.equals("−"))return e;
+            if(last=='-'&&!k.equals("−"))return e; // 5×- then × : ignore
+        }
+        if(k.equals(")")){
+            int open=0;for(char c:e.toCharArray()){if(c=='(')open++;else if(c==')')open--;}
+            if(open<=0)return e;
+            if(!e.isEmpty()&&"(×÷+−-".indexOf(e.charAt(e.length()-1))>=0)return e;
+        }
+        if((k.equals("%")||k.equals("!"))&&
+                (e.isEmpty()||"(×÷+−-".indexOf(e.charAt(e.length()-1))>=0))return e;
+        return e+k;
+    }
+    /** Strict user-number parse: rejects 1d, 1f, 0x10, NaN, Infinity. */
+    public static double parseStrict(String s){
+        if(s==null)throw new CalcException("Please fill every box");
+        String t=s.trim().replace(",","");
+        if(t.isEmpty())throw new CalcException("Please fill every box");
+        if(!t.matches("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?"))
+            throw new CalcException("Invalid number: "+s.trim());
+        double v=Double.parseDouble(t);
+        if(Double.isNaN(v)||Double.isInfinite(v))
+            throw new CalcException("Invalid number: "+s.trim());
+        return v;
+    }
+    /** Decimal ratio/fraction: 1.5 : 2.5 -> 3 : 5 (exact scaling). */
+    public static long[] simplifyDecimalRatio(String a,String b){
+        BigDecimal x,y;
+        try{x=new BigDecimal(a.trim());y=new BigDecimal(b.trim());}
+        catch(Exception ex){throw new CalcException("Invalid number");}
+        if(y.signum()==0)throw new CalcException("Second number cannot be zero");
+        int scale=Math.max(Math.max(0,x.scale()),Math.max(0,y.scale()));
+        if(scale>9)throw new CalcException("Too many decimal places");
+        try{
+            long xi=x.movePointRight(scale).longValueExact();
+            long yi=y.movePointRight(scale).longValueExact();
+            return simplifyFraction(xi,yi);
+        }catch(ArithmeticException ex){throw new CalcException("Number too large");}
+    }
+    /** Exact power/root helpers for the Power & Root tool. */
+    public static BigDecimal powerExact(double base,double pw){
+        return pow(BigDecimal.valueOf(base),BigDecimal.valueOf(pw));
+    }
     // ---------------- finance ----------------
     static void finite(double... vs){for(double v:vs)
         if(Double.isNaN(v)||Double.isInfinite(v))throw new CalcException("Invalid number");}
@@ -443,8 +520,8 @@ public final class CalcEngine {
         finite(weightKg,heightCm,age);
         if(weightKg<=0||weightKg>1000)throw new CalcException("Weight must be greater than 0");
         if(heightCm<30||heightCm>300)throw new CalcException("Height (cm) must be 30-300");
-        if(age<1||age>120||age!=Math.rint(age))
-            throw new CalcException("Age must be a whole number 1-120");
+        if(age<18||age>120||age!=Math.rint(age))
+            throw new CalcException("Age must be a whole number 18-120 (adult formula)");
         double r=10*weightKg+6.25*heightCm-5*age+(male?5:-161);
         if(r<=0)throw new CalcException("Please check weight, height and age");
         return r;
@@ -459,7 +536,7 @@ public final class CalcEngine {
         {"cm²","m²","km²","acre","hectare","ft²"},
         {"ml","litre","m³","gallon (US)"},
         {"m/s","km/h","mph","knot"},
-        {"second","minute","hour","day","week"},
+        {"second","minute","hour","day","week","month (avg)","year (avg)"},
     };
     public static final double[][] FACTORS={
         {0.001,0.01,1,1000,0.0254,0.3048,0.9144,1609.344},
@@ -467,8 +544,8 @@ public final class CalcEngine {
         {1,1,1}, // temperature handled separately
         {0.0001,1,1e6,4046.8564224,10000,0.09290304},
         {0.001,1,1000,3.785411784},
-        {1,1/3.6,0.44704,0.514444444},
-        {1,60,3600,86400,604800},
+        {1,1/3.6,0.44704,0.5144444444444445},
+        {1,60,3600,86400,604800,2629800,31557600},
     };
     public static double convertUnit(int cat,double value,int from,int to){
         finite(value);

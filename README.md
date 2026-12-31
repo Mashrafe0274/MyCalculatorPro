@@ -30,5 +30,21 @@ full-screen), History/Tools start at the top with items below.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 151 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 181 JVM self-tests for arithmetic,
 scientific functions, finance, health, converters and math tools.
+
+v2.0 (major update): all 54 audit bugs fixed — rotation/system-theme/
+font-scale relayout, exact huge/tiny power display, full UI-state
+persistence across process death, visible Recent/Favourite, stale tool
+results invalidated, update popup/download progress+cancel+SHA-256+
+signature verification, boot re-arm, equals-then-digit new calculation,
+real error reasons, operator/decimal input guard, scrollable LCD,
+Bangla tool search with clear/focus, clickable feature chips, scroll
+preserved on selector taps, paginated+searchable history with exact
+delete, decimal ratio/fraction, percent change, exact power/root,
+adult BMI/BMR notes with all activity levels, age from year 1000 with
+exact day count, memory keys (MC/MR/M+/M−) and sinh/cosh/tanh/abs/
+10^x/e^x, long-press backspace repeat, grouped menu, Bug Report and
+clear history/favourites in Settings, accessibility labels and 48dp
+touch targets, light-theme contrast guard, one-shot INV, strict number
+parsing, month/year converter units and exact knot factor.

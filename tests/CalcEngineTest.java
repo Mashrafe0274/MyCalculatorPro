@@ -180,6 +180,50 @@ public class CalcEngineTest {
         try{CalcEngine.lcm(9223372036854775807L,2);isTrue("lcm overflow",false);}
         catch(Exception e){isTrue("lcm overflow",true);}
 
+
+        // ---- v2.0 major update fixes ----
+        // format: huge/tiny powers never Infinity / 0E+00
+        isTrue("fmt 10^400",CalcEngine.format(CalcEngine.eval("10^400",true)).equals("1E400"));
+        isTrue("fmt 10^-400",CalcEngine.format(CalcEngine.eval("10^-400",true)).equals("1E-400"));
+        isTrue("fmt 2^100",CalcEngine.format(CalcEngine.eval("2^100",true)).startsWith("1.26765060023E30"));
+        eq("10^400÷10^400",true,"1");
+        // operator guard
+        isTrue("guard xx",CalcEngine.appendToken("5×","×").equals("5×"));
+        isTrue("guard +x",CalcEngine.appendToken("5+","×").equals("5×"));
+        isTrue("guard unary",CalcEngine.appendToken("5×","−").equals("5×-"));
+        isTrue("guard dot",CalcEngine.appendToken("1.2",".").equals("1.2"));
+        isTrue("guard dot2",CalcEngine.appendToken("1+2",".").equals("1+2."));
+        isTrue("guard lead dot",CalcEngine.appendToken("",".").equals("0."));
+        isTrue("guard bracket",CalcEngine.appendToken("5",")").equals("5"));
+        isTrue("guard bracket2",CalcEngine.appendToken("(5",")").equals("(5)"));
+        isTrue("guard pct",CalcEngine.appendToken("","%").equals(""));
+        eq(CalcEngine.appendToken(CalcEngine.appendToken("5+","×"),"3"),true,"15");
+        // strict parse
+        try{CalcEngine.parseStrict("1d");isTrue("strict 1d",false);}catch(Exception e){isTrue("strict 1d",true);}
+        try{CalcEngine.parseStrict("0x10");isTrue("strict hex",false);}catch(Exception e){isTrue("strict hex",true);}
+        try{CalcEngine.parseStrict("NaN");isTrue("strict nan",false);}catch(Exception e){isTrue("strict nan",true);}
+        approxD("strict ok",CalcEngine.parseStrict("1,234.5"),1234.5,1e-9);
+        // decimal ratio/fraction
+        long[] dr=CalcEngine.simplifyDecimalRatio("1.5","2.5");
+        isTrue("decimal ratio",dr[0]==3&&dr[1]==5);
+        long[] df=CalcEngine.simplifyDecimalRatio("0.75","1");
+        isTrue("decimal fraction",df[0]==3&&df[1]==4);
+        // money -0.00, knot exact, month/year
+        isTrue("money -0",CalcEngine.money(-0.001).equals("0.00"));
+        approxD("knot exact",CalcEngine.convertUnit(5,1,3,0),1852.0/3600.0,1e-12);
+        approxD("year->day",CalcEngine.convertUnit(6,1,6,3),365.25,1e-9);
+        approxD("month->day",CalcEngine.convertUnit(6,1,5,3),30.4375,1e-9);
+        // power exact + sqrt digits
+        isTrue("power exact",CalcEngine.format(CalcEngine.powerExact(2,64)).equals("18446744073709551616"));
+        isTrue("sqrt digits",CalcEngine.format(new BigDecimal("2").sqrt(CalcEngine.MC)).startsWith("1.41421356237"));
+        // tan RAD undefined
+        try{CalcEngine.eval("tan(π/2)",false);isTrue("tan rad undef",false);}catch(Exception e){isTrue("tan rad undef",true);}
+        // percent change, prime negative handled by engine isPrime
+        approxD("pct change down",CalcEngine.percentChange(100,80),-20,1e-9);
+        isTrue("prime neg",!CalcEngine.isPrime(-7));
+        // BMR adult only
+        try{CalcEngine.bmr(true,70,175,10);isTrue("bmr child",false);}catch(Exception e){isTrue("bmr child",true);}
+
         System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }
