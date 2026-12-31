@@ -157,14 +157,18 @@ public final class CalcEngine {
     }
     public static BigDecimal factorial(BigDecimal v){
         if(v==null)throw new CalcException("Invalid number");
-        double x=v.doubleValue();
-        if(x==Math.rint(x)&&Math.abs(x)<1e15){
-            if(x<0)throw new CalcException("Factorial of a negative whole number is undefined");
-            if(x>1000)throw new CalcException("Whole-number factorial works up to 1000");
+        // Whole-number check on the BigDecimal itself: 1E20 is a
+        // whole number (too large), not a "decimal factorial".
+        if(v.stripTrailingZeros().scale()<=0){
+            if(v.signum()<0)throw new CalcException("Factorial of a negative whole number is undefined");
+            if(v.compareTo(BigDecimal.valueOf(1000))>0)
+                throw new CalcException("Whole-number factorial works up to 1000");
+            long n=v.longValueExact();
             BigDecimal r=BigDecimal.ONE;
-            for(long k=2;k<=(long)x;k++)r=r.multiply(BigDecimal.valueOf(k));
+            for(long k=2;k<=n;k++)r=r.multiply(BigDecimal.valueOf(k));
             return r;
         }
+        double x=v.doubleValue();
         if(x>170)throw new CalcException("Decimal factorial works up to 170");
         if(x<-170)throw new CalcException("Math error");
         double r=gamma(x+1);
@@ -224,11 +228,21 @@ public final class CalcEngine {
     /** Small-but-nonzero amounts must never display as 0.00:
      *  0.00123 -> "0.00123", 1234.5 -> "1,234.50", 0 -> "0.00".
      *  Use for currency results and any money-like result. */
+    /** Money display straight from BigDecimal — no doubleValue()
+     *  overflow for huge values (1E400 stays exact, grouped). */
+    public static String money(BigDecimal v){
+        if(v==null)throw new CalcException("Invalid number");
+        BigDecimal bd=v.setScale(2,RoundingMode.HALF_UP);
+        if(bd.signum()==0)bd=BigDecimal.ZERO.setScale(2);
+        java.text.DecimalFormat df=new java.text.DecimalFormat("#,##0.00");
+        df.setRoundingMode(RoundingMode.HALF_UP);
+        return df.format(bd);
+    }
     public static String moneySmart(BigDecimal v){
         if(v==null)throw new CalcException("Invalid number");
         if(v.signum()!=0&&v.abs().compareTo(new BigDecimal("0.01"))<0)
             return format(v);
-        return money(v.doubleValue());
+        return money(v);
     }
     public static String moneySmart(double v){
         finite(v);return moneySmart(BigDecimal.valueOf(v));
@@ -357,6 +371,35 @@ public final class CalcEngine {
         }else body=st.toPlainString();
         return v.signum()<0?"(-"+body.substring(1)+")":body;
     }
+    /** Clipboard copy text at FULL precision (never the rounded
+     *  12-digit display, never parenthesised): eval(copyExact(v))
+     *  == v, including negatives and 1/3 at 34 digits. */
+    public static String copyExact(BigDecimal v){
+        if(v==null)throw new CalcException("Invalid number");
+        if(v.signum()==0)return "0";
+        BigDecimal st=v.stripTrailingZeros();
+        int adj=st.precision()-st.scale()-1;
+        if(adj>21||adj<-7)return st.movePointLeft(adj).toPlainString()+"E"+adj;
+        return st.toPlainString();
+    }
+    /** Tape/paper-tape total: exact BigDecimal sum of the stored
+     *  values (never a sum of rounded display texts). */
+    public static BigDecimal tapeTotal(BigDecimal[] values){
+        BigDecimal sum=BigDecimal.ZERO;
+        if(values!=null)for(BigDecimal v:values){
+            if(v==null)throw new CalcException("Invalid number");
+            sum=sum.add(v);
+        }
+        return sum;
+    }
+    /** Tape total from the exact expressions, each evaluated at
+     *  full precision: {"1÷3","1÷3","1÷3"} totals exactly the
+     *  34-digit value, displaying 1 — not 0.999999999999. */
+    public static BigDecimal tapeTotalExpressions(String[] exprs,BigDecimal ans){
+        BigDecimal sum=BigDecimal.ZERO;
+        if(exprs!=null)for(String e:exprs)sum=sum.add(eval(e,ans));
+        return sum;
+    }
     /** Chaining after "=": continue from the EXACT stored result
      *  via ANS instead of re-typing the rounded display text
      *  (1÷3 = then ×3 displays 1, not 0.999999999999 from re-typing the rounded display).
@@ -388,6 +431,16 @@ public final class CalcEngine {
             if(lastCh=='%'&&k.equals("%"))return e;
             if(lastCh=='%'&&k.length()==1
                     &&(Character.isDigit(k.charAt(0))||k.equals(".")))return e+"×"+k;
+            // Digit / dot / ANS / '(' right after ANS or ')' is an
+            // explicit ×, never a silent implied multiply
+            // (ANS2 must not quietly mean ANS×2 in the display).
+            boolean afterValue=lastCh==')'||e.endsWith("ANS");
+            if(afterValue&&k.length()==1
+                    &&(Character.isDigit(k.charAt(0))||k.equals(".")||k.equals("(")))
+                return e+"×"+k;
+            if(k.equals("ANS")&&(Character.isDigit(lastCh)||lastCh=='.'
+                    ||lastCh==')'||lastCh=='%'||e.endsWith("ANS")))
+                return e+"×ANS";
             if(k.equals("^")&&"(×÷+−-^".indexOf(lastCh)>=0)return e;
         }else if(k.equals("^"))return e;
         if(k.equals(".")){
@@ -616,6 +669,21 @@ public final class CalcEngine {
         if(price<0)throw new CalcException("Price cannot be negative");
         if(pct<0||pct>100)throw new CalcException("Discount % must be 0-100");
         return price*(1-pct/100.0);}
+    /** Paisa-exact discount: final price rounded HALF_UP to paisa,
+     *  and saved = price − final, so final + saved == price
+     *  exactly on the receipt (no 0.01 drift between the lines). */
+    public static BigDecimal discountFinalPaisa(double price,double pct){
+        finite(price,pct);
+        if(price<0)throw new CalcException("Price cannot be negative");
+        if(pct<0||pct>100)throw new CalcException("Discount % must be 0-100");
+        return BigDecimal.valueOf(price)
+            .multiply(BigDecimal.ONE.subtract(BigDecimal.valueOf(pct).movePointLeft(2)))
+            .setScale(2,RoundingMode.HALF_UP);
+    }
+    public static BigDecimal discountSavedPaisa(double price,double pct){
+        return BigDecimal.valueOf(price).setScale(2,RoundingMode.HALF_UP)
+            .subtract(discountFinalPaisa(price,pct));
+    }
     public static double profitPct(double cost,double sell){
         finite(cost,sell);
         if(cost<=0)throw new CalcException("Cost price must be greater than 0");
@@ -636,6 +704,16 @@ public final class CalcEngine {
         if(wealth<0)throw new CalcException("Wealth cannot be negative");
         if(nisab<=0)throw new CalcException("Nisab must be greater than 0");
         return wealth>=nisab?wealth*0.025:0;
+    }
+    /** Cash-only zakat: no gold/silver price needed, just the
+     *  cash (minus debts) and the nisab amount in taka. */
+    public static double zakatCashOnly(double cash,double debts,double nisabAmount){
+        finite(cash,debts,nisabAmount);
+        if(cash<0)throw new CalcException("Cash cannot be negative");
+        if(debts<0)throw new CalcException("Debts cannot be negative");
+        if(nisabAmount<=0)throw new CalcException("Nisab must be greater than 0");
+        double net=Math.max(0,cash-debts);
+        return net>=nisabAmount?net*0.025:0;
     }
     public static double vatAdd(double amount,double pct){
         finite(amount,pct);
@@ -669,12 +747,16 @@ public final class CalcEngine {
         if(heightCm<30||heightCm>300)throw new CalcException("Height (cm) must be 30-300");
         double m=heightCm/100.0;return weightKg/(m*m);
     }
+    /** Category of the DISPLAYED (2-decimal) BMI, like marks/GPA
+     *  grades: 24.996 shows 25.00 and is Overweight, never
+     *  "25.00 (Normal)"; 18.496 shows 18.50 and is Normal. */
     public static String bmiCategory(double bmi){
         finite(bmi);
         if(bmi<=0||bmi>200)throw new CalcException("BMI is out of range");
-        if(bmi<18.5)return "Underweight";
-        if(bmi<25)return "Normal";
-        if(bmi<30)return "Overweight";
+        double r=BigDecimal.valueOf(bmi).setScale(2,RoundingMode.HALF_UP).doubleValue();
+        if(r<18.5)return "Underweight";
+        if(r<25)return "Normal";
+        if(r<30)return "Overweight";
         return "Obese";
     }
     /** Mifflin–St Jeor. */

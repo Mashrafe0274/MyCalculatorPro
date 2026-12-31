@@ -97,10 +97,13 @@ public final class ExtraTools {
     public static double[] salary(double monthly,double workingDays,double hoursPerDay,
                                   double overtimeHours,double overtimeRate){
         nonNeg(monthly,"Monthly salary");
-        if(workingDays!=Math.rint(workingDays)||workingDays<1||workingDays>31)
-            throw err("Working days must be a whole number 1-31");
+        // Part-time friendly: fractional working days (12.5) and
+        // fractional hours per day (4.5) are real, never rejected
+        // or truncated to whole numbers.
+        if(!(workingDays>0)||workingDays>31)
+            throw err("Working days must be greater than 0 and 31 or less");
         if(!(hoursPerDay>0)||hoursPerDay>24)
-            throw err("Hours per day must be 1-24");
+            throw err("Hours per day must be greater than 0 and 24 or less");
         nonNeg(overtimeHours,"Overtime hours");
         if(overtimeHours>744)throw err("Overtime hours must be 0-744");
         nonNeg(overtimeRate,"Overtime rate");
@@ -267,6 +270,29 @@ public final class ExtraTools {
         long ss=CalcEngine.requireWhole(s,0,1e12,"Seconds");
         return timeToSeconds(hh,mm,ss);
     }
+    /** Fractional time preserved exactly: 1.5 hours = 5400 s,
+     *  0.5 minutes = 30 s, 1.25 seconds stays 1.25 — never
+     *  truncated to whole hours/minutes/seconds. */
+    public static BigDecimal timeToSecondsDecimal(double h,double m,double s){
+        if(!(h>=0)||!(m>=0)||!(s>=0)
+                ||Double.isInfinite(h)||Double.isInfinite(m)||Double.isInfinite(s))
+            throw err("Time cannot be negative");
+        return BigDecimal.valueOf(h).multiply(BigDecimal.valueOf(3600))
+            .add(BigDecimal.valueOf(m).multiply(BigDecimal.valueOf(60)))
+            .add(BigDecimal.valueOf(s));
+    }
+    /** "1h 30m 0s" / "0h 0m 1.25s" — fractional seconds kept. */
+    public static String formatDuration(BigDecimal seconds){
+        if(seconds==null)throw err("Invalid time");
+        String sign=seconds.signum()<0?"-":"";
+        BigDecimal t=seconds.abs();
+        java.math.BigInteger whole=t.toBigInteger();
+        BigDecimal frac=t.subtract(new BigDecimal(whole));
+        long total=whole.longValue();
+        String sec=String.valueOf(total%60);
+        if(frac.signum()>0)sec+=frac.stripTrailingZeros().toPlainString().substring(1);
+        return sign+(total/3600)+"h "+((total%3600)/60)+"m "+sec+"s";
+    }
     public static String secondsToHms(long total){
         String sign=total<0?"-":"";
         // Math.abs(Long.MIN_VALUE) stays negative — divide first.
@@ -292,18 +318,25 @@ public final class ExtraTools {
         if(n>0)sb.append(BN_ONES[(int)n]);
         return sb.toString();
     }
-    public static String numberToBangla(long n){
-        if(n==0)return BN_ONES[0];
-        if(n<0)return "ঋণাত্মক "+numberToBangla(-n);
+    // BigInteger core: Long.MIN_VALUE must not crash (-n overflows
+    // back to itself and recursed forever), and typed numbers
+    // bigger than long still read out correctly.
+    static String bnWords(java.math.BigInteger n){
+        if(n.signum()==0)return BN_ONES[0];
+        if(n.signum()<0)return "ঋণাত্মক "+bnWords(n.negate());
         StringBuilder sb=new StringBuilder();
-        long crore=n/10000000; n%=10000000;
-        if(crore>0)sb.append(numberToBangla(crore)).append(" কোটি");
-        long lakh=n/100000; n%=100000;
+        java.math.BigInteger[] qr=n.divideAndRemainder(java.math.BigInteger.valueOf(10000000));
+        java.math.BigInteger crore=qr[0]; long rem=qr[1].longValue();
+        if(crore.signum()>0)sb.append(bnWords(crore)).append(" কোটি");
+        long lakh=rem/100000; rem%=100000;
         if(lakh>0){if(sb.length()>0)sb.append(' ');sb.append(BN_ONES[(int)lakh]).append(" লক্ষ");}
-        long thousand=n/1000; n%=1000;
+        long thousand=rem/1000; rem%=1000;
         if(thousand>0){if(sb.length()>0)sb.append(' ');sb.append(BN_ONES[(int)thousand]).append(" হাজার");}
-        if(n>0){if(sb.length()>0)sb.append(' ');sb.append(bnBelow1000(n));}
+        if(rem>0){if(sb.length()>0)sb.append(' ');sb.append(bnBelow1000(rem));}
         return sb.toString();
+    }
+    public static String numberToBangla(long n){
+        return bnWords(java.math.BigInteger.valueOf(n));
     }
     static final String[] EN_ONES={"zero","one","two","three","four","five","six","seven","eight","nine",
         "ten","eleven","twelve","thirteen","fourteen","fifteen","sixteen","seventeen","eighteen","nineteen"};
@@ -315,18 +348,61 @@ public final class ExtraTools {
         else if(n>0)sb.append(EN_ONES[(int)n]);
         return sb.toString();
     }
-    public static String numberToEnglish(long n){
-        if(n==0)return "zero";
-        if(n<0)return "minus "+numberToEnglish(-n);
+    static String enWords(java.math.BigInteger n){
+        if(n.signum()==0)return "zero";
+        if(n.signum()<0)return "minus "+enWords(n.negate());
         StringBuilder sb=new StringBuilder();
-        long crore=n/10000000; n%=10000000;
-        if(crore>0)sb.append(numberToEnglish(crore)).append(" crore");
-        long lakh=n/100000; n%=100000;
+        java.math.BigInteger[] qr=n.divideAndRemainder(java.math.BigInteger.valueOf(10000000));
+        java.math.BigInteger crore=qr[0]; long rem=qr[1].longValue();
+        if(crore.signum()>0)sb.append(enWords(crore)).append(" crore");
+        long lakh=rem/100000; rem%=100000;
         if(lakh>0){if(sb.length()>0)sb.append(' ');sb.append(enBelow1000(lakh)).append(" lakh");}
-        long thousand=n/1000; n%=1000;
+        long thousand=rem/1000; rem%=1000;
         if(thousand>0){if(sb.length()>0)sb.append(' ');sb.append(enBelow1000(thousand)).append(" thousand");}
-        if(n>0){if(sb.length()>0)sb.append(' ');sb.append(enBelow1000(n));}
+        if(rem>0){if(sb.length()>0)sb.append(' ');sb.append(enBelow1000(rem));}
         return sb.toString();
+    }
+    public static String numberToEnglish(long n){
+        return enWords(java.math.BigInteger.valueOf(n));
+    }
+    /** Typed number -> words, cheque-style: grouped commas
+     *  ("1,00,000" / "100,000"), Bangla digits and a decimal part
+     *  ("1250.50" -> "এক হাজার দুই শত পঞ্চাশ দশমিক পাঁচ শূন্য") are
+     *  accepted; a misplaced comma ("1,2") is an error, never a
+     *  silent misread or a crash. Decimal digits are read one by
+     *  one so trailing zeros survive. */
+    public static String numberToWords(String raw,boolean bangla){
+        if(raw==null||raw.trim().isEmpty())
+            throw err("Write a number");
+        String t=CalcEngine.normalizeDigits(raw.trim());
+        boolean neg=false;
+        if(t.startsWith("-")||t.startsWith("+")){neg=t.charAt(0)=='-';t=t.substring(1);}
+        String[] parts=t.split("\\.",-1);
+        if(parts.length>2)throw err("Invalid number: "+raw.trim());
+        String intPart=parts[0];
+        if(intPart.contains(",")){
+            if(!CalcEngine.validGrouping(intPart))
+                throw err("Invalid number: "+raw.trim()
+                    +" (comma শুধু হাজারের ঘরে, যেমন 1,00,000)");
+            intPart=intPart.replace(",","");
+        }
+        if(!intPart.matches("\\d+"))
+            throw err("Invalid number: "+raw.trim());
+        if(intPart.length()>66)throw err("Number is too large");
+        String frac=parts.length>1?parts[1]:"";
+        if(parts.length>1&&!frac.matches("\\d+"))
+            throw err("Invalid number: "+raw.trim());
+        java.math.BigInteger whole=new java.math.BigInteger(intPart);
+        if(neg)whole=whole.negate();
+        String out=bangla?bnWords(whole):enWords(whole);
+        if(!frac.isEmpty()){
+            StringBuilder sb=new StringBuilder(out)
+                .append(bangla?" দশমিক":" point");
+            for(char c:frac.toCharArray())
+                sb.append(' ').append(bangla?BN_ONES[c-'0']:EN_ONES[c-'0']);
+            out=sb.toString();
+        }
+        return out;
     }
 
     // ---------- 11. Roman numerals ----------
@@ -366,6 +442,10 @@ public final class ExtraTools {
         if(raw==null||raw.trim().isEmpty())
             throw err("Write a number or Roman numeral");
         String t=CalcEngine.normalizeDigits(raw.trim());
+        if(t.matches("-[0-9]+(\\.[0-9]+)?"))
+            throw err("Roman numbers work for 1-3999 — negative numbers have no Roman form");
+        if(t.matches("[0-9]+\\.[0-9]+"))
+            throw err("Roman numbers work for whole numbers 1-3999 — no decimal part");
         if(t.matches("[0-9]+")){
             java.math.BigInteger n=new java.math.BigInteger(t);
             if(n.signum()<1||n.compareTo(java.math.BigInteger.valueOf(3999))>0)
@@ -402,6 +482,38 @@ public final class ExtraTools {
         int cheaper=Math.abs(a-b)<1e-12?-1:(a<b?0:1);
         double saving=cheaper<0?0:Math.abs(a-b)/Math.max(a,b)*100;
         return new double[]{a,b,cheaper,saving};
+    }
+    // ---------- bazar (market list) validation ----------
+    /** One bazar line must be complete and sane before it is
+     *  added: a name, a quantity above 0 (fractional kg is fine)
+     *  and a unit price that is not negative. */
+    public static void validateBazarItem(String name,double qty,double unitPrice){
+        if(name==null||name.trim().isEmpty())
+            throw err("পণ্যের নাম লিখুন (write the item name)");
+        if(!(qty>0)||Double.isInfinite(qty))
+            throw err("পরিমাণ 0-এর বেশি হতে হবে (quantity must be greater than 0)");
+        if(!(unitPrice>=0)||Double.isInfinite(unitPrice))
+            throw err("দাম ঋণাত্মক হতে পারবে না (price cannot be negative)");
+    }
+    /** Line total rounded to paisa, so the printed lines always
+     *  add up to the printed grand total exactly. */
+    public static BigDecimal bazarLineTotal(double qty,double unitPrice){
+        validateBazarItem("item",qty,unitPrice);
+        return BigDecimal.valueOf(qty).multiply(BigDecimal.valueOf(unitPrice))
+            .setScale(2,RoundingMode.HALF_UP);
+    }
+    public static BigDecimal bazarTotal(double[] qtys,double[] unitPrices){
+        if(qtys==null||unitPrices==null||qtys.length!=unitPrices.length)
+            throw err("বাজারের তালিকা মিলছে না (bazar list mismatch)");
+        BigDecimal total=BigDecimal.ZERO;
+        for(int i=0;i<qtys.length;i++)total=total.add(bazarLineTotal(qtys[i],unitPrices[i]));
+        return total;
+    }
+    /** Budget minus bazar total; negative means over budget. */
+    public static BigDecimal bazarRemaining(double budget,BigDecimal total){
+        nonNeg(budget,"Budget");
+        if(total==null)throw err("Invalid amount");
+        return BigDecimal.valueOf(budget).setScale(2,RoundingMode.HALF_UP).subtract(total);
     }
     public static final String[] DATA_UNITS={"bit","byte","KB","MB","GB","TB","KiB","MiB","GiB"};
     public static final double[] DATA_BYTES={0.125,1,1e3,1e6,1e9,1e12,1024,1048576,1073741824};
@@ -522,13 +634,43 @@ public final class ExtraTools {
             throw err("Give gold or silver price per gram for nisab");
         return new double[]{total,nisab,total>=nisab?total*0.025:0};
     }
+    /** Same, with the nisab given directly in taka — cash-only
+     *  users need no gold/silver price at all. A nisabAmount of
+     *  0 falls back to deriving nisab from metal prices. */
+    public static double[] zakatDetailedWithNisab(double cash,double goldGrams,
+            double goldPricePerGram,double silverGrams,double silverPricePerGram,
+            double businessGoods,double debts,double nisabAmount){
+        if(!(nisabAmount>=0)||Double.isInfinite(nisabAmount))
+            throw err("Nisab cannot be negative");
+        if(nisabAmount==0)return zakatDetailed(cash,goldGrams,goldPricePerGram,
+            silverGrams,silverPricePerGram,businessGoods,debts);
+        nonNeg(cash,"Cash");nonNeg(goldGrams,"Gold");nonNeg(goldPricePerGram,"Gold price");
+        nonNeg(silverGrams,"Silver");nonNeg(silverPricePerGram,"Silver price");
+        nonNeg(businessGoods,"Business goods");nonNeg(debts,"Debts");
+        if(goldGrams>0&&goldPricePerGram<=0)
+            throw err("সোনা আছে — gold price per gram দিন");
+        if(silverGrams>0&&silverPricePerGram<=0)
+            throw err("রুপা আছে — silver price per gram দিন");
+        double total=cash+goldGrams*goldPricePerGram+silverGrams*silverPricePerGram
+                +businessGoods-debts;
+        if(total<0)total=0;
+        return new double[]{total,nisabAmount,total>=nisabAmount?total*0.025:0};
+    }
     /** Original price before discount, from final price + discount %. */
     public static double discountOriginal(double finalPrice,double pct){
         nonNeg(finalPrice,"Final price");
-        if(pct<0||pct>=100)throw err("Discount % must be 0-99");
+        if(pct<0||pct>=100)
+            throw err("Discount % must be 0 to less than 100 (100% ছাড়ে আসল দাম বের করা যায় না)");
         return BigDecimal.valueOf(finalPrice).divide(
                 BigDecimal.ONE.subtract(BigDecimal.valueOf(pct)
                         .movePointLeft(2)),CalcEngine.MC).doubleValue();
+    }
+    /** Original price to paisa, consistent with
+     *  CalcEngine.discountFinalPaisa: discounting this original
+     *  again lands back on the same final paisa. */
+    public static BigDecimal discountOriginalPaisa(double finalPrice,double pct){
+        return BigDecimal.valueOf(discountOriginal(finalPrice,pct))
+            .setScale(2,RoundingMode.HALF_UP);
     }
     /** EMI schedule rows {month, payment, interest, principal,
      *  balance} — every amount paisa-exact (2 decimals): regular
@@ -564,6 +706,21 @@ public final class ExtraTools {
             }
         }
         return rows;
+    }
+    /** {totalPayment, totalInterest, totalPrincipal} summed from
+     *  the paisa-exact schedule rows themselves, so the totals
+     *  always match the printed rows to the paisa. */
+    public static BigDecimal[] emiScheduleTotals(java.util.List<double[]> rows){
+        if(rows==null)throw err("Invalid schedule");
+        BigDecimal pay=BigDecimal.ZERO,interest=BigDecimal.ZERO,princ=BigDecimal.ZERO;
+        for(double[] r:rows){
+            pay=pay.add(BigDecimal.valueOf(r[1]));
+            interest=interest.add(BigDecimal.valueOf(r[2]));
+            princ=princ.add(BigDecimal.valueOf(r[3]));
+        }
+        return new BigDecimal[]{pay.setScale(2,RoundingMode.HALF_UP),
+            interest.setScale(2,RoundingMode.HALF_UP),
+            princ.setScale(2,RoundingMode.HALF_UP)};
     }
 
     // ---------- live currency / crypto conversion (exact) ----------
@@ -605,6 +762,14 @@ public final class ExtraTools {
     static{
         for(int i=0;i<BN_ONES.length;i++)BN_WORDS.put(BN_ONES[i],(long)i);
         BN_WORDS.put("শত",100L);BN_WORDS.put("হাজার",1000L);
+        // Spoken hundreds as one word: একশো/দুইশো/.../পাঁচশো
+        // ("পাঁচশো পঞ্চাশ" = 550, never just 50).
+        String[] sho={"এক","দুই","তিন","চার","পাঁচ","ছয়","সাত","আট","নয়"};
+        for(int i=0;i<sho.length;i++){
+            BN_WORDS.put(sho[i]+"শো",(long)(i+1)*100);
+            BN_WORDS.put(sho[i]+"শ",(long)(i+1)*100);
+        }
+        BN_WORDS.put("দেড়শো",150L);BN_WORDS.put("আড়াইশো",250L);
         BN_WORDS.put("লক্ষ",100000L);BN_WORDS.put("লাখ",100000L);
         BN_WORDS.put("কোটি",10000000L);
         for(int i=0;i<EN_ONES.length;i++)EN_WORDS.put(EN_ONES[i],(long)i);
@@ -623,6 +788,7 @@ public final class ExtraTools {
         String s=banglaDigitsToAscii(spoken.trim().toLowerCase(Locale.US));
         s=s.replace("যোগ"," + ").replace("প্লাস"," + ").replace("plus"," + ")
            .replace("বিয়োগ"," - ").replace("মাইনাস"," - ").replace("minus"," - ")
+           .replace("ঋণাত্মক"," - ").replace("negative"," - ")
            .replace("গুণ"," × ").replace("times"," × ").replace("multiplied by"," × ")
            .replace("ভাগ"," ÷ ").replace("divided by"," ÷ ").replace("divide"," ÷ ")
            .replace("শতাংশ"," % ").replace("percent"," % ")
@@ -758,6 +924,10 @@ public final class ExtraTools {
     public static double planetAge(double earthAge,int planet){
         if(!(earthAge>=0)||earthAge>150)throw err("Age must be 0-150");
         if(planet<0||planet>=PLANET_YEAR.length)throw err("Invalid planet");
+        // The Sun has no orbital year of its own — "age on the
+        // Sun" is meaningless, never silently the Earth age.
+        if(planet==PLANET_YEAR.length-1)
+            throw err("সূর্যের নিজের কোনো বছর নেই — Sun-এ বয়স হিসাব হয় না, একটি গ্রহ বেছে নিন");
         return earthAge/PLANET_YEAR[planet];
     }
     // ---------- shoe size (standard table, foot length cm) ----------
@@ -786,8 +956,20 @@ public final class ExtraTools {
     }
     // ---------- ring size from inner circumference mm ----------
     public static double[] ringSizes(double circumferenceMm){
-        if(!(circumferenceMm>=30)||circumferenceMm>90)
-            throw err("Finger circumference (mm) must be 30-90");
+        // Below 36.54mm the US size would go NEGATIVE (US 0 =
+        // 36.54mm) — refuse with a clear range instead of
+        // showing a negative ring size.
+        if(!(circumferenceMm>=36.54)||circumferenceMm>90)
+            throw err("Finger circumference (mm) must be 36.54-90");
+        return ringSizesChecked(circumferenceMm);
+    }
+    /** Same from inner diameter mm. */
+    public static double[] ringSizesFromDiameter(double diameterMm){
+        if(!(diameterMm>0)||Double.isInfinite(diameterMm))
+            throw err("Ring diameter (mm) must be greater than 0");
+        return ringSizes(diameterMm*Math.PI);
+    }
+    static double[] ringSizesChecked(double circumferenceMm){
         double diameter=circumferenceMm/Math.PI;
         // US 0 = 36.54mm circumference (11.63mm diameter), each
         // size +2.55mm: 52mm -> US ~6.1 (US 6 = 51.9mm), not 9.1.

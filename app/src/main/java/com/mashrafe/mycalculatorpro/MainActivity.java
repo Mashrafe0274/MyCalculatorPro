@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
     final java.util.ArrayDeque<String> backStack = new java.util.ArrayDeque<>();
     java.math.BigDecimal ans = java.math.BigDecimal.ZERO;
     String expr = ""; TextView display, preview, ansChip;
-    static boolean splashShown = false;
+    static boolean splashShown = false; boolean splashShowing = false;
     final Handler handler = new Handler(Looper.getMainLooper());
 
     int basicKeyH=54;
@@ -130,13 +130,13 @@ public class MainActivity extends Activity {
     final int[][] convSel = {{0,1},{0,1},{0,1},{0,1},{0,1},{0,1},{0,1}};
     final int[] currSel = {0,1};
     final double[] currencyRates = CalcEngine.RATES_PER_USD.clone();
-    boolean mainBuilt = false;
+    boolean mainBuilt = false; String builtPage = null;
     boolean justEvaluated = false;
     java.math.BigDecimal memory = java.math.BigDecimal.ZERO;
     final java.util.Set<String> staleResults = new HashSet<>();
     boolean focusToolSearch = false;
     int historyShown = 30;
-    String historySearch = "";
+    String historySearch = ""; boolean focusHistorySearch = false;
     ScrollView pageScroll;
     int savedScrollY = 0;
     long lastResumeCheck = 0;
@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
     boolean keepScreenOn = false;
     boolean inForeground = true;
     // Language: bn / en / system (Settings, restart-free)
-    String langMode = "bn";
+    String langMode = "system";
     boolean isBn() {
         if (langMode.equals("en")) return false;
         if (langMode.equals("bn")) return true;
@@ -174,7 +174,66 @@ public class MainActivity extends Activity {
             String n = Lang.catName(c);
             return s.endsWith(" tool") ? n + " tool" : n;
         }
-        if (isBn()) return s;
+        if (isBn()) {
+            String[][] bnMap = {
+                {"All Tools","সব Tool"},{"Search feature…","Feature খুঁজুন…"},
+                {"Search history…","History খুঁজুন…"},{"History","History"},
+                {"Settings","Settings"},{"Tools","Tools"},{"Home","Home"},
+                {"Appearance","Appearance"},{"Dark","Dark"},{"Mid","Mid"},
+                {"Light","Light"},{"System","System"},{"Selected","বাছাই করা"},
+                {"Check update automatically","নিজে থেকে update check"},
+                {"Look for a new version on open","App খুললেই নতুন version খুঁজবে"},
+                {"Check for update now","এখনই update check করুন"},
+                {"Developer Info","Developer Info"},{"Privacy","Privacy"},
+                {"Update notifications","Update notification"},
+                {"Bug Report","Bug Report"},{"Clear history","History মুছুন"},
+                {"Clear favourites","Favourite মুছুন"},{"Backup / Export","Backup / Export"},
+                {"Calculate","Calculate"},{"Copy result","Copy result"},
+                {"Share result","Share result"},{"Back to ","Back: "},
+                {"No calculation yet","এখনো কোনো হিসাব নেই"},
+                {"Tap to reuse result","চাপলে result আবার ব্যবহার হবে"},
+                {"Tap to copy","চাপলে copy হবে"},{"saved","save করা"},
+                {"Show more","আরো দেখুন"},{"Nothing found","কিছু পাওয়া যায়নি"},
+                {"Add subject","Subject যোগ করুন"},{"Add item","জিনিস যোগ করুন"},
+                {"Remove subject","Subject সরান"},{"Remove item","জিনিস সরান"},
+                {"Grade point","Grade point"},{"Credit","Credit"},
+                {"Subject","Subject"},{"Subjects","Subject"},
+                {"Total credit","মোট credit"},{"Your result will appear here.","এখানে result দেখা যাবে।"},
+                {"RESULT","RESULT"},{"TAPE TOTAL","TAPE মোট"},
+                {"Clear tape","Tape মুছুন"},{"Copy laps","Lap copy করুন"},
+                {"Share laps","Lap share করুন"},{"Copy list","List copy করুন"},
+                {"Share list","List share করুন"},{"Clear list","List মুছুন"},
+                {"Swap units","Unit বদলান"},{"Swap currencies","Currency বদলান"},
+                {"Swap","বদলান"},{"From planet","From planet"},{"To planet","To planet"},
+                {"From","From"},{"To","To"},{"Unit","Unit"},{"Karat","Karat"},
+                {"Operation","Operation"},{"Pet","Pet"},{"Planet","Planet"},
+                {"Aspect ratio","Aspect ratio"},{"Input","Input"},
+                {"Male","পুরুষ (Male)"},{"Female","মহিলা (Female)"},
+                {"Hour","ঘণ্টা"},{"Minute","মিনিট"},{"Second","সেকেন্ড"},
+                {"Pause","Pause"},{"Resume","Resume"},{"Start","Start"},
+                {"Reset","Reset"},{"Cancel","Cancel"},{"Close","বন্ধ করুন"},
+                {"Copy","Copy"},{"Share","Share"},{"Save","Save"},
+                {"Amount","Amount"},{"Search currency / crypto","Currency / crypto খুঁজুন"},
+                {"Coin symbol","Coin symbol"},{"Manual rate","Manual rate"},
+                {"Recent pair","Recent pair"},{"Rate list","Rate list"},
+                {"Favourite","Favourite"},{"Recent","Recent"},{"Category","Category"},
+                {"Menu — all features","Menu — সব Feature"},
+                {"Search tools","Tool খুঁজুন"},{"Voice search","Voice search"},
+                {"Clear search","Search মুছুন"},{"Refresh","Refresh"},
+                {"Version ","Version "},{"installed","install করা আছে"},
+                {"Offline • your data stays on your phone","Offline • আপনার তথ্য ফোনেই থাকে"},
+                {"Tell the developer about a problem","সমস্যার কথা developer-কে জানান"},
+                {"saved calculations","save করা হিসাব"},
+                {"favourite tools","favourite tool"},
+                {"Allowed — you will hear about new versions","চালু আছে — নতুন version এলে জানতে পারবেন"},
+                {"Not allowed — tap to allow update notifications","বন্ধ আছে — চালু করতে চাপুন"},
+                {"Updates & more","Update ও আরও"},
+                {"Language / ভাষা","Language / ভাষা"},
+            };
+            String outBn = s;
+            for (String[] m : bnMap) outBn = outBn.replace(m[0], m[1]);
+            return outBn;
+        }
         // English mode: translate common Bangla UI phrases.
         String[][] map = {
             {"সব Tool", "All Tools"}, {"সব Feature", "All Features"},
@@ -253,16 +312,42 @@ public class MainActivity extends Activity {
         if (refreshingAll) { toast(L("Refresh চলছে…", "Refreshing…")); return; }
         refreshingAll = true;
         captureScroll();
+        final long started = System.currentTimeMillis();
         toast(L("🔄 Refresh হচ্ছে…", "🔄 Refreshing…"));
         refreshRates(); fetchGold(true); fetchSilver(true); checkUpdateNow();
         handler.postDelayed(() -> {
             refreshingAll = false;
-            sp.edit().putLong("last_refresh_all", System.currentTimeMillis()).apply();
+            boolean anyFresh = sp.getLong("fiat_at",0) >= started - 1000
+                || sp.getLong("coin_at",0) >= started - 1000
+                || sp.getLong("gold_time",0) >= started - 1000
+                || sp.getLong("silver_time",0) >= started - 1000;
+            if (anyFresh) sp.edit().putLong("last_refresh_all", System.currentTimeMillis()).apply();
             if (mainBuilt) renderKeepScroll();
-            toast(L("✓ Refresh হয়েছে — ", "✓ Refreshed — ") + Lang.fmtTime(isBn() ? "bn" : "en", System.currentTimeMillis(), false));
-        }, 2600);
+            toast(anyFresh
+                ? L("✓ Refresh হয়েছে — ", "✓ Refreshed — ") + Lang.fmtTime(isBn() ? "bn" : "en", System.currentTimeMillis(), false)
+                : L("Refresh হয়নি — internet দেখে আবার চেষ্টা করুন, আগের save করা দামই আছে।",
+                    "Refresh failed — check internet; saved prices are still shown."));
+        }, 4500);
     }
     final Runnable tickRunnable = this::tick;
+    float pullDownY = -1, pullDownX = 0;
+    @Override public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (mainBuilt && !splashShowing) {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                pullDownY = (page.equals("home") || (pageScroll != null && pageScroll.getScrollY() == 0))
+                        ? ev.getY() : -1;
+                pullDownX = ev.getX();
+            } else if (ev.getAction() == MotionEvent.ACTION_UP && pullDownY >= 0) {
+                float dy = ev.getY() - pullDownY;
+                float dx = Math.abs(ev.getX() - pullDownX);
+                boolean atTop = page.equals("home")
+                        || (pageScroll != null && pageScroll.getScrollY() == 0);
+                if (atTop && dy > dp(110) && dx < dp(60)) refreshAll();
+                pullDownY = -1;
+            } else if (ev.getAction() == MotionEvent.ACTION_CANCEL) pullDownY = -1;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
     static final int REQ_VOICE = 77;
 
     Th makeTheme(String mode) {
@@ -314,7 +399,7 @@ public class MainActivity extends Activity {
         sp = getSharedPreferences("calc", MODE_PRIVATE);
         VERSION = UpdateChecker.current(this);
         themeMode = sp.getString("theme", "dark");
-        langMode = sp.getString("lang", "bn"); Lang.setMode(langMode);
+        langMode = sp.getString("lang", "system"); Lang.setMode(langMode);
         restoreState();
         th = makeTheme(themeMode);
         root = new FrameLayout(this);
@@ -473,6 +558,7 @@ public class MainActivity extends Activity {
     }
 
     void showSplash() {
+        splashShowing = true;
         LinearLayout l = col(); l.setGravity(Gravity.CENTER);
         l.setBackground(th.dark ? grad3(0xFF02140C, 0xFF06301F, 0xFF0C4529, 0, 0) : grad3(0xFFF9F4E0, 0xFFEDF5E2, 0xFFDDF0DF, 0, 0));
         FrameLayout ring = new FrameLayout(this);
@@ -484,28 +570,28 @@ public class MainActivity extends Activity {
         l.addView(ring, lp(dp(124), dp(124)));
         TextView title = tv("My Calculator Pro", 28, th.dark ? 0xFFFFF8E7 : 0xFF103B26, true, Gravity.CENTER);
         title.setPadding(0, dp(18), 0, 0); l.addView(title);
-        TextView sub = tv("✦  WELCOME  ✦", 13, 0xFFF2D98C, true, Gravity.CENTER);
+        TextView sub = tv("✦  WELCOME  ✦", 13, th.dark ? 0xFFF2D98C : 0xFF8A6D00, true, Gravity.CENTER);
         sub.setLetterSpacing(0.25f); l.addView(sub);
-        l.addView(tv("Calculate everything, easily", 13, 0xFFA9C4AE, false, Gravity.CENTER));
+        l.addView(tv("Calculate everything, easily", 13, th.dark ? 0xFFA9C4AE : 0xFF3E5A34, false, Gravity.CENTER));
         ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         pb.setMax(100);
         pb.setProgressTintList(ColorStateList.valueOf(0xFFE8C766));
         pb.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF14532D));
         LinearLayout.LayoutParams pp = lp(dp(210), dp(8)); pp.topMargin = dp(22);
         l.addView(pb, pp);
-        TextView skip = tv("Tap anywhere to skip", 11, 0xFF7FA58A, false, Gravity.CENTER);
+        TextView skip = tv("Tap anywhere to skip", 11, th.dark ? 0xFF7FA58A : 0xFF4A6B4F, false, Gravity.CENTER);
         skip.setPadding(0, dp(10), 0, 0); l.addView(skip);
-        TextView ver = tv("Version " + VERSION, 11, 0xFF7FA58A, false, Gravity.CENTER);
+        TextView ver = tv("Version " + VERSION, 11, th.dark ? 0xFF7FA58A : 0xFF4A6B4F, false, Gravity.CENTER);
         ver.setPadding(0, dp(14), 0, 0); l.addView(ver);
         root.addView(l, fill());
         final int[] p = {0};
         Runnable r = new Runnable() { public void run() {
             p[0] += 10; pb.setProgress(p[0]);
-            if (p[0] < 100) handler.postDelayed(this, 160);
-            else buildMain();
+            if (p[0] < 100) handler.postDelayed(this, "splash", 160);
+            else { splashShowing = false; buildMain(); }
         }};
-        handler.postDelayed(r, 160);
-        l.setOnClickListener(v -> { handler.removeCallbacksAndMessages(null); buildMain(); });
+        handler.postDelayed(r, "splash", 160);
+        l.setOnClickListener(v -> { handler.removeCallbacksAndMessages("splash"); splashShowing = false; buildMain(); });
     }
 
     // ---------- design-system helpers ----------
@@ -695,7 +781,8 @@ public class MainActivity extends Activity {
         // A pending auto-recalculate belongs to the old page's views;
         // the new page recomputes with its own inputs/selection.
         handler.removeCallbacksAndMessages("autocalc");
-        if (mainBuilt) captureScroll();
+        handler.removeCallbacksAndMessages("backspace");
+        if (mainBuilt && page.equals(builtPage)) captureScroll();
         root.removeAllViews();
         getWindow().setStatusBarColor(th.bg1);
         getWindow().setNavigationBarColor(th.bg3);
@@ -719,6 +806,7 @@ public class MainActivity extends Activity {
         content = col();
         content.setGravity(Gravity.TOP);
         if (page.equals("home")) {
+            pageScroll = null;
             main.addView(content, new LinearLayout.LayoutParams(-1, 0, 1));
         } else {
             ScrollView sv = new ScrollView(this);
@@ -728,21 +816,11 @@ public class MainActivity extends Activity {
             // starts at the top — header first, items right below.
             sv.setFillViewport(false);
             sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
-            // Pull-to-refresh from ANY page: drag down from the top.
-            final float[] downY = {0};
-            sv.setOnTouchListener((v, ev) -> {
-                if (ev.getAction() == MotionEvent.ACTION_DOWN) downY[0] = ev.getY();
-                else if (ev.getAction() == MotionEvent.ACTION_UP
-                        && sv.getScrollY() == 0 && ev.getY() - downY[0] > dp(90)) {
-                    refreshAll();
-                }
-                return false;
-            });
             main.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         if (!landscapeHome) main.addView(bottomNav());
         root.addView(main, fill());
-        mainBuilt = true;
+        mainBuilt = true; builtPage = page;
         render();
         if (savedScrollY > 0) { pageScrollMap.put(page, savedScrollY); savedScrollY = 0; }
         restoreScroll();
@@ -790,7 +868,7 @@ public class MainActivity extends Activity {
         bar.addView(tt, lpw(1));
         Button search = circleBtn("🔍", 0x33FFFFFF, 0x1AFFFFFF, 0xFFFFF8E7, 15);
         search.setContentDescription("Search tools");
-        search.setOnClickListener(v -> { focusToolSearch = true; showPage("tools"); });
+        search.setOnClickListener(v -> { focusToolSearch = true; if (page.equals("tools")) renderKeepScroll(); else showPage("tools"); });
         bar.addView(search, lp(dp(48), dp(48)));
         wrap.addView(bar);
         return wrap;
@@ -812,8 +890,8 @@ public class MainActivity extends Activity {
                 item.setBackground(ripple(grad(th.eq1, th.eq2, 24, 0), 24));
                 item.setElevation(dp(5));
             }
-            TextView icon = tv(n[1], 18, sel ? th.eqText : th.muted, false, Gravity.CENTER);
-            icon.setPadding(0, dp(2), 0, 0);
+            View icon = Icons.make(this, n[0], 26, th.dark);
+            icon.setContentDescription(n[2] + " icon");
             TextView label = tv(n[2], 11, sel ? th.eqText : th.muted, true, Gravity.CENTER);
             label.setPadding(0, 0, 0, dp(2));
             item.addView(icon); item.addView(label);
@@ -885,7 +963,12 @@ public class MainActivity extends Activity {
         else if (page.equals("history")) renderHistory();
         else if (page.equals("settings")) renderSettings();
         else if (page.startsWith("cat:")) renderCategoryPage(page.substring(4));
-        else if (page.startsWith("tool:")) renderTool(toolById(page.substring(5)));
+        else if (page.startsWith("tool:")) {
+            String tid = page.substring(5); boolean known = false;
+            for (Tool t : tools()) if (t.id.equals(tid)) known = true;
+            if (known) renderTool(toolById(tid));
+            else { page = "home"; renderHome(); }
+        } else { page = "home"; renderHome(); }
         if (swRunning || timerRunning) startTicker();
         applyKeepScreenOn();
     }
@@ -905,7 +988,7 @@ public class MainActivity extends Activity {
                 / getResources().getDisplayMetrics().density;
         float scrW = getResources().getDisplayMetrics().widthPixels
                 / getResources().getDisplayMetrics().density;
-        if (scrW <= scrH && scrH >= 860) {
+        if (scrW <= scrH && scrH >= 930 && getResources().getConfiguration().fontScale <= 1.1f) {
             java.util.List<Tool> recent = recentTools();
             if (!recent.isEmpty()) {
                 { TextView rt = sectionTitle("🕘  Recent  ›"); rt.setOnClickListener(v -> showPage("cat:Recent")); content.addView(rt); }
@@ -953,7 +1036,7 @@ public class MainActivity extends Activity {
         lcdDisplayH = veryShort ? 34 : (compact() ? 40 : 46);
         float lcdH = 14 + 11 + (veryShort ? 14 : 16) + lcdDisplayH
                 + (veryShort ? 14 : 20);
-        float modeH = veryShort ? 38 : 45;
+        float modeH = veryShort ? 40 : 52;
         float stripH = veryShort ? 0 : 36; // last-history strip
         float fixed = brandH + lcdH + modeH + footH + stripH
                 + 2 * casePad + 2 * deckPad;
@@ -1084,7 +1167,8 @@ public class MainActivity extends Activity {
         HorizontalScrollView dScroll = new HorizontalScrollView(this);
         dScroll.setHorizontalScrollBarEnabled(false);
         dScroll.setFillViewport(true);
-        display.setLayoutParams(new FrameLayout.LayoutParams(-1, dp(lcdDisplayH)));
+        display.setLayoutParams(new FrameLayout.LayoutParams(-2, dp(lcdDisplayH)));
+        display.setMinWidth(dp(280));
         dScroll.addView(display);
         dScroll.post(() -> dScroll.fullScroll(View.FOCUS_RIGHT));
         lcd.addView(dScroll, lp(-1, dp(lcdDisplayH)));
@@ -1142,7 +1226,7 @@ public class MainActivity extends Activity {
                 else press(act);
             });
             LinearLayout.LayoutParams bp = lpw(1);
-            bp.height = dp(veryShort ? 32 : 38);
+            bp.height = dp(veryShort ? 36 : 44); bp.width = Math.max(dp(44), bp.width);
             bp.setMargins(dp(2), 0, dp(2), 0);
             r.addView(b, bp);
         }
@@ -1257,13 +1341,15 @@ public class MainActivity extends Activity {
                 final boolean[] repeating = {false};
                 Runnable[] rep = new Runnable[1];
                 rep[0] = () -> { if (repeating[0]) { press("⌫");
-                        handler.postDelayed(rep[0], 90); } };
+                        handler.postDelayed(rep[0], "backspace", 90); } };
                 b.setOnLongClickListener(v -> { repeating[0] = true;
-                        handler.postDelayed(rep[0], 250); return true; });
+                        handler.postDelayed(rep[0], "backspace", 250); return true; });
                 b.setOnTouchListener((v, ev) -> {
                     if (ev.getAction() == MotionEvent.ACTION_UP
-                            || ev.getAction() == MotionEvent.ACTION_CANCEL)
+                            || ev.getAction() == MotionEvent.ACTION_CANCEL) {
                         repeating[0] = false;
+                        handler.removeCallbacksAndMessages("backspace");
+                    }
                     return false;
                 });
             }
@@ -1277,7 +1363,7 @@ public class MainActivity extends Activity {
 
     void copyResult() {
         if (expr.isEmpty()) { toast("Nothing to copy"); return; }
-        try { copy(CalcEngine.format(CalcEngine.eval(expr, ans))); }
+        try { copy(CalcEngine.copyExact(CalcEngine.eval(expr, ans))); }
         catch (Exception e) { toast("No result to copy — check the expression"); }
     }
     void refreshDisplayTextSize() {
@@ -1376,7 +1462,7 @@ public class MainActivity extends Activity {
         Tool(String id,String name,String cat,String icon,String[] fields,String note){
             this.id=id;this.name=name;this.cat=cat;this.icon=icon;this.fields=fields;this.note=note;}
     }
-    static final String[] CATS={"💰 টাকা ও বাজার","🏠 জমি ও নির্মাণ","🎓 পড়াশোনা","❤️ শরীর","🔄 Converter","🧮 গণিত","⏱️ সময়","📝 হিসাবের খাতা"};
+    static final String[] CATS={"💰 টাকা ও বাজার","🏠 জমি ও নির্মাণ","🎓 পড়াশোনা","❤️ শরীর","⚖️ ওজন","📏 দৈর্ঘ্য","🌡️ তাপমাত্রা ও শক্তি","👕 Size","🧮 গণিত","⏱️ সময়","📝 হিসাবের খাতা","🔬 বিজ্ঞান","📱 ডিজিটাল","📈 Live দাম"};
     static List<Tool> TOOLS_CACHE;
     List<Tool> tools(){
         if (TOOLS_CACHE != null) return TOOLS_CACHE;
@@ -1386,7 +1472,7 @@ public class MainActivity extends Activity {
         l.add(new Tool("cinterest","Compound Interest","💰 টাকা ও বাজার","📈",new String[]{"Principal","Yearly rate %","Years","Times per year"},""));
         l.add(new Tool("discount","Discount","💰 টাকা ও বাজার","🏷️",new String[]{"Price","Discount %","Final price (optional, reverse)"},"ছাড়ের পর দাম, সাশ্রয়, আর final price দিলে আসল দামও বের হবে।"));
         l.add(new Tool("profit","Profit / Loss","💰 টাকা ও বাজার","⚖️",new String[]{"Cost price","Selling price"},""));
-        l.add(new Tool("zakat","Zakat (বিস্তারিত)","💰 টাকা ও বাজার","🤲",new String[]{"Cash / bank money","Gold (gram)","Gold price per gram","Silver (gram)","Silver price per gram","Business goods value","Debts to pay (optional)"},"সোনা, রুপা, নগদ টাকা ও ব্যবসার মাল মিলিয়ে যাকাত 2.5%। Nisab = 87.48g সোনা বা 612.36g রুপার দাম; দুটো দামই দিলে ছোট nisab ধরা হয়। ঋণ বাদ দিয়ে হিসাব হয়।"));
+        l.add(new Tool("zakat","Zakat (বিস্তারিত)","💰 টাকা ও বাজার","🤲",new String[]{"Cash / bank money","Gold (gram)","Gold price per gram","Silver (gram)","Silver price per gram","Business goods value","Debts to pay (optional)","Nisab amount in taka (optional, cash-only)"},"সোনা, রুপা, নগদ টাকা ও ব্যবসার মাল মিলিয়ে যাকাত 2.5%। Nisab = 87.48g সোনা বা 612.36g রুপার দাম; দুটো দামই দিলে ছোট nisab ধরা হয়। ঋণ বাদ দিয়ে হিসাব হয়।"));
         l.add(new Tool("tax","Tax / VAT","💰 টাকা ও বাজার","🧾",new String[]{"Amount","Tax %"},"Shows amount with tax added and tax removed."));
         l.add(new Tool("currency","Currency Converter","💰 টাকা ও বাজার","💱",new String[]{},"যেকোনো থেকে যেকোনো — BDT→ETH, BDT→INR, USD→BTC। বিশ্বের সব currency (150+) + 250টা crypto, live rate, manual rate-ও বসানো যায়।"));
         l.add(new Tool("liveprices","Live দাম (Live Prices)","💰 টাকা ও বাজার","📈",new String[]{},"সোনা, রুপা, remittance live; জ্বালানি, বিদ্যুৎ, LPG, DSE, নিত্যপণ্য, সিমেন্ট/রড — নির্ভরযোগ্য free source না থাকলে নিজে বসানো last-known দাম তারিখসহ, ভুয়া live নয়।"));
@@ -1504,6 +1590,29 @@ public class MainActivity extends Activity {
         l.add(new Tool("speedtime","গতি ও সময় (Speed & Time)","🔄 Converter","🚗",
             new String[]{"Speed (km/h)","Distance (km, optional)"},
             "km/h থেকে mph, আর দূরত্ব দিলে পৌঁছাতে কত সময় লাগবে।"));
+        // 14-category assignment (counts 12+2+5+8+4+3+3+4+7+6+3+3+2+1=63).
+        // Planet weight lives in ওজন; বিজ্ঞান has no planet weight.
+        java.util.Map<String,String> catOf = new java.util.HashMap<>();
+        String[][] groups = {
+          {"💰 টাকা ও বাজার","emi","sinterest","cinterest","discount","profit","zakat","tax","split","electricity","fuel","salary","unitprice"},
+          {"🏠 জমি ও নির্মাণ","land","construction"},
+          {"🎓 পড়াশোনা","percent","average","ratio","gpa","marks"},
+          {"❤️ শরীর","bmi","bmr","age","water","birthday","sleep","petage","steps"},
+          {"⚖️ ওজন","conv1","planet","cooking","gold"},
+          {"📏 দৈর্ঘ্য","conv0","conv3","conv4"},
+          {"🌡️ তাপমাত্রা ও শক্তি","conv2","energy","pressure"},
+          {"👕 Size","shoe","clothing","ring","screen"},
+          {"🧮 গণিত","gcdlcm","prime","fraction","power","factorial","words","roman"},
+          {"⏱️ সময়","datecalc","timecalc","stopwatch","conv6","conv5","speedtime"},
+          {"📝 হিসাবের খাতা","tape","voice","bazar"},
+          {"🔬 বিজ্ঞান","thunder","quake","planetage"},
+          {"📱 ডিজিটাল","currency","data"},
+          {"📈 Live দাম","liveprices"}};
+        for (String[] g : groups) for (int i=1;i<g.length;i++) catOf.put(g[i], g[0]);
+        for (Tool t : l) if (catOf.containsKey(t.id)) t.cat = catOf.get(t.id);
+        // Order tools by category so Tools-page headers/grouping are exact.
+        l.sort((a,b)->Integer.compare(java.util.Arrays.asList(CATS).indexOf(a.cat),
+                java.util.Arrays.asList(CATS).indexOf(b.cat)));
         TOOLS_CACHE=l; return l;
     }
     Tool toolById(String id){for(Tool t:tools())if(t.id.equals(id))return t;return tools().get(0);}
@@ -1530,14 +1639,14 @@ public class MainActivity extends Activity {
     String toolKeywords(Tool t) {
         String base = t.name.toLowerCase(Locale.US) + " " + t.cat.toLowerCase(Locale.US) + " " + Lang.toolName("bn", t.id) + " " + Lang.toolName("en", t.id) + " " + ExtraTools.searchKeywords(t.id);
         switch (t.id) {
-            case "emi": return base + " loan কিস্তি ঋণ লোন";
+            case "emi": return base + " loan কিস্তি ঋণ লোন loan calculator emi calculator";
             case "sinterest": case "cinterest": return base + " সুদ মুনাফা";
             case "discount": return base + " ছাড় ডিসকাউন্ট";
             case "profit": return base + " লাভ ক্ষতি";
             case "zakat": return base + " যাকাত জাকাত";
             case "tax": return base + " কর ভ্যাট ট্যাক্স";
             case "liveprices": return base + " live দাম সোনা রুপা silver fuel petrol octane diesel kerosene জ্বালানি বিদ্যুৎ tariff lpg remittance প্রবাসী dse শেয়ার চাল ডাল তেল চিনি সিমেন্ট রড cement rod price";
-            case "currency": return base + " টাকা ডলার মুদ্রা currency taka dollar rate live bitcoin বিটকয়েন crypto usdt btc eth bnb digital coin কয়েন converter";
+            case "currency": return base + " টাকা ডলার মুদ্রা currency taka dollar rate live bdt usd inr eth bitcoin বিটকয়েন crypto usdt btc eth bnb digital coin কয়েন converter";
             case "planet": return base + " গ্রহ মঙ্গল mars ওজন weight planet চাঁদ moon সূর্য sun বৃহস্পতি শনি gravity";
             case "shoe": return base + " জুতা shoe size uk us eu";
             case "clothing": return base + " জামা পোশাক clothing size chest";
@@ -1554,7 +1663,7 @@ public class MainActivity extends Activity {
             case "split": return base + " বিল ভাগ টিপ";
             case "bmi": return base + " ওজন উচ্চতা";
             case "bmr": return base + " ক্যালরি calorie";
-            case "age": return base + " বয়স জন্ম";
+            case "age": return base + " বয়স জন্ম age calculator";
             case "percent": return base + " শতকরা পারসেন্ট";
             case "average": return base + " গড়";
             case "ratio": return base + " অনুপাত";
@@ -1564,7 +1673,7 @@ public class MainActivity extends Activity {
             case "power": return base + " ঘাত বর্গমূল root";
             case "factorial": return base + " ফ্যাক্টরিয়াল";
             case "land": return base + " জমি কাঠা বিঘা শতাংশ একর ছটাক গণ্ডা land katha bigha";
-            case "gold": return base + " সোনা ভরি আনা রতি gold vori";
+            case "gold": return base + " সোনা ভরি আনা রতি gold vori gold price সোনার দাম";
             case "electricity": return base + " বিদ্যুৎ বিল unit electricity bill";
             case "fuel": return base + " তেল পেট্রোল ডিজেল mileage fuel";
             case "salary": return base + " বেতন salary overtime";
@@ -1603,7 +1712,13 @@ public class MainActivity extends Activity {
             case "🏠 জমি ও নির্মাণ": return new int[]{0xFF2ECC71, 0xFF0E7A45};
             case "🎓 পড়াশোনা": return new int[]{0xFFFFB84D, 0xFFE07B24};
             case "❤️ শরীর": return new int[]{0xFFFF8FA3, 0xFFE5486C};
-            case "🔄 Converter": return new int[]{0xFF4CC9E8, 0xFF1273A8};
+            case "⚖️ ওজন": return new int[]{0xFF4CC9E8, 0xFF1273A8};
+            case "📏 দৈর্ঘ্য": return new int[]{0xFF63D2FF, 0xFF1565C0};
+            case "🌡️ তাপমাত্রা ও শক্তি": return new int[]{0xFFFF7043, 0xFFD84315};
+            case "👕 Size": return new int[]{0xFFBA68C8, 0xFF6A1B9A};
+            case "🔬 বিজ্ঞান": return new int[]{0xFF4DB6AC, 0xFF00695C};
+            case "📱 ডিজিটাল": return new int[]{0xFF64B5F6, 0xFF283593};
+            case "📈 Live দাম": return new int[]{0xFF81C784, 0xFF2E7D32};
             case "🧮 গণিত": return new int[]{0xFFB79CFF, 0xFF6D4AC8};
             case "⏱️ সময়": return new int[]{0xFF38D9C0, 0xFF0E7A6B};
             default: return new int[]{0xFFFF9E7A, 0xFFD95F33}; // হিসাবের খাতা
@@ -1632,7 +1747,7 @@ public class MainActivity extends Activity {
                     android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, isBn() ? "bn-BD" : "en-US");
             i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, L("বলুন…", "Speak…"));
-            startActivityForResult(i, 77);
+            startActivityForResult(i, 78);
         } catch (Exception e) { toast(L("Voice search এই ফোনে নেই", "Voice search not available")); }
     }
     void renderTools() {
@@ -1664,7 +1779,7 @@ public class MainActivity extends Activity {
         searchBox.addView(search, lpw(1));
         Button clearSearch = circleBtn("✕", th.card2, th.card2, th.muted, 13);
         clearSearch.setContentDescription("Clear search");
-        clearSearch.setOnClickListener(v -> { toolSearch = ""; render(); });
+        clearSearch.setOnClickListener(v -> { toolSearch = ""; toolCatFilter = null; focusToolSearch = true; renderKeepScroll(); });
         Button voiceSearch = circleBtn("🎤", th.card2, th.card2, th.accent, 14);
         voiceSearch.setContentDescription(L("Voice search", "Voice search"));
         voiceSearch.setOnClickListener(v -> startVoiceSearch());
@@ -1754,7 +1869,7 @@ public class MainActivity extends Activity {
             if (sel) card.setElevation(dp(6));
             card.setPadding(dp(8), dp(10), dp(8), dp(8));
             int catIdx = java.util.Arrays.asList(CATS).indexOf(c[0]);
-            View icon = Icons.make(this, catIdx >= 0 ? Icons.keyForCategory(catIdx)
+            View icon = Icons.make(this, catIdx >= 0 ? Icons.keyForCategory14(catIdx)
                     : (c[0].equals("⭐") ? "favourite" : "tools"), 46, th.dark);
             icon.setContentDescription(c[2] + " icon");
             card.addView(icon, lp(dp(46), dp(46)));
@@ -1814,7 +1929,7 @@ public class MainActivity extends Activity {
                     lastCat = a.cat;
                     LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
                     int catIdx2 = java.util.Arrays.asList(CATS).indexOf(a.cat);
-                    head.addView(Icons.make(this, Icons.keyForCategory(catIdx2), 30, th.dark),
+                    head.addView(Icons.make(this, Icons.keyForCategory14(catIdx2), 30, th.dark),
                             lp(dp(30), dp(30)));
                     head.addView(tv(a.cat, 15, th.text, true, Gravity.START));
                     head.addView(hSpacer());
@@ -1865,8 +1980,9 @@ public class MainActivity extends Activity {
         return p;
     }
     int toolsShown = 24;
-    String catSearch = ""; boolean catSortRecent = false; int catShown = 24;
+    String catSearch = ""; boolean catSortRecent = false; int catShown = 24; String lastCatPage = null;
     void renderCategoryPage(String cat) {
+        if (!cat.equals(lastCatPage)) { catSearch = ""; catShown = 24; lastCatPage = cat; }
         java.util.List<Tool> all = new ArrayList<>();
         String title;
         if (cat.equals("All")) { all.addAll(tools()); title = L("সব Tool", "All Tools"); }
@@ -1886,7 +2002,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(12);
         head.setLayoutParams(hp);
         int cIdx = java.util.Arrays.asList(CATS).indexOf(cat);
-        head.addView(Icons.make(this, cIdx >= 0 ? Icons.keyForCategory(cIdx)
+        head.addView(Icons.make(this, cIdx >= 0 ? Icons.keyForCategory14(cIdx)
                 : cat.equals("⭐") ? "favourite" : cat.equals("Recent") ? "history" : "tools",
                 54, th.dark), lp(dp(54), dp(54)));
         LinearLayout mid = col();
@@ -2413,7 +2529,13 @@ public class MainActivity extends Activity {
         // main value: part after last ':' or '≈'/'=' of first line, else whole line
         String first = lines[0];
         String main = first, mainLabel = "";
-        int cut = Math.max(first.lastIndexOf(':'), Math.max(first.lastIndexOf('≈'), first.lastIndexOf('=')));
+        int cut = -1;
+        for (int i = 0; i < first.length(); i++) {
+            char ch = first.charAt(i);
+            if (ch == ':' || ch == '≈' || ch == '=') { cut = i; break; }
+        }
+        // "3:4" / "00:30" alone is the value itself, not label:value.
+        if (cut > 0 && first.substring(0, cut).trim().matches("[0-9]+")) cut = -1;
         if (cut > 0 && cut < first.length() - 1) {
             mainLabel = first.substring(0, cut).trim();
             main = first.substring(cut + 1).trim();
@@ -2422,7 +2544,7 @@ public class MainActivity extends Activity {
             TextView ml = tv(mainLabel, 12, th.dispMuted, false, Gravity.CENTER);
             ml.setPadding(0, dp(8), 0, 0); card.addView(ml);
         }
-        TextView big = tv(main, main.length() > 18 ? 26 : 36, 0xFFFFD54F, true, Gravity.CENTER);
+        TextView big = tv(main, main.length() > 28 ? 20 : main.length() > 18 ? 26 : 36, 0xFFFFD54F, true, Gravity.CENTER);
         big.setPadding(0, dp(2), 0, dp(6));
         card.addView(big);
         // breakdown rows
@@ -2494,8 +2616,12 @@ public class MainActivity extends Activity {
         }
         ScrollView sv = new ScrollView(this);
         LinearLayout list = col(); sv.addView(list);
-        box.addView(sv, lp(-1, dp(Math.min(420, 64 + options.length * 58))));
-        Runnable[] fill = new Runnable[1];
+        float scrHdp = getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density;
+        int listH = (int) Math.min(Math.min(420, 64 + options.length * 58),
+                Math.max(150, scrHdp * 0.62f - (options.length > 8 ? 70 : 20)));
+        box.addView(sv, lp(-1, dp(listH)));
+        Runnable[] fill = new Runnable[1]; final boolean[] firstFill = {true};
         final EditText sRef = search;
         fill[0] = () -> {
             list.removeAllViews();
@@ -2528,8 +2654,9 @@ public class MainActivity extends Activity {
             }
             if (list.getChildCount() == 0)
                 list.addView(tv(L("কিছু পাওয়া যায়নি", "Nothing found"), 13, th.muted, false, Gravity.CENTER));
-            if (selView != null) { final View svv = selView;
-                sv.post(() -> sv.scrollTo(0, Math.max(0, svv.getTop() - dp(60)))); }
+            if (selView != null && firstFill[0]) { final View svv = selView;
+                sv.post(() -> sv.scrollTo(0, Math.max(0, svv.getTop() - dp(8)))); }
+            firstFill[0] = false;
         };
         fill[0].run();
         if (search != null) search.addTextChangedListener(new TextWatcher() {
@@ -2601,6 +2728,7 @@ public class MainActivity extends Activity {
         try{
             int h=Integer.parseInt(parts[0].trim());
             int m=parts.length>1?Integer.parseInt(parts[1].trim()):0;
+            if((pm||am)&&(h<1||h>12))throw new Exception();
             if(pm&&h<12)h+=12;
             if(am&&h==12)h=0;
             if(h<0||h>23||m<0||m>59)throw new Exception();
@@ -2617,17 +2745,23 @@ public class MainActivity extends Activity {
                 double e=CalcEngine.emi(p,r,m);
                 double rounded=Math.round(e*100.0)/100.0;
                 StringBuilder sb=new StringBuilder();
+                java.util.List<double[]> sched=ExtraTools.emiSchedule(p,r,(int)m);
+                java.math.BigDecimal[] totals=ExtraTools.emiScheduleTotals(sched);
                 sb.append("Monthly EMI: ").append(fmt2(rounded))
-                  .append("\nTotal payment: ").append(fmt2(rounded*m))
-                  .append("\nTotal interest: ").append(fmt2(rounded*m-p))
+                  .append("\nTotal payment: ").append(fmt2(totals[0].doubleValue()))
+                  .append("\nTotal interest: ").append(fmt2(totals[1].doubleValue()))
                   .append("\n\nমাস অনুযায়ী schedule:");
-                for(double[] row:ExtraTools.emiSchedule(p,r,(int)m)){
+                int showSched=Math.min(sched.size(),60);
+                for(int si=0;si<showSched;si++){double[] row=sched.get(si);
                     sb.append("\nMonth ").append((long)row[0])
                       .append(": pay ").append(fmt2(row[1]))
                       .append(" | interest ").append(fmt2(row[2]))
                       .append(" | principal ").append(fmt2(row[3]))
                       .append(" | balance ").append(fmt2(row[4]));
                 }
+                if(sched.size()>showSched)sb.append("\n… আরো ")
+                    .append(sched.size()-showSched).append(" মাসের schedule (মোট ")
+                    .append(sched.size()).append(" মাস)");
                 return sb.toString();}
             case "sinterest":{double p=reqNonNeg(num(in[0]),"Principal");
                 double i=CalcEngine.simpleInterest(p,
@@ -2644,8 +2778,8 @@ public class MainActivity extends Activity {
                 String r="";
                 if(!in[0].getText().toString().trim().isEmpty()){
                     double p=reqNonNeg(num(in[0]),"Price");
-                    r="You pay: "+fmt2(CalcEngine.discountPrice(p,d))
-                        +"\nYou save: "+fmt2(p-CalcEngine.discountPrice(p,d));
+                    r="You pay: "+fmt2(CalcEngine.discountFinalPaisa(p,d).doubleValue())
+                        +"\nYou save: "+fmt2(CalcEngine.discountSavedPaisa(p,d).doubleValue());
                 }
                 if(in.length>2&&!in[2].getText().toString().trim().isEmpty()){
                     double fin=reqNonNeg(num(in[2]),"Final price");
@@ -2658,12 +2792,13 @@ public class MainActivity extends Activity {
                 return r;}
             case "profit":{double c=reqPos(num(in[0]),"Cost price");
                 double sell=reqNonNeg(num(in[1]),"Selling price");
-                return (sell>=c?"Profit: ":"Loss: ")+fmt2(Math.abs(sell-c))
+                return (sell==c?"No profit, no loss: ":(sell>c?"Profit: ":"Loss: "))+fmt2(Math.abs(sell-c))
                     +"\nPercentage: "+fmt2(CalcEngine.profitPct(c,sell))+"%";}
-            case "zakat":{double[] z=ExtraTools.zakatDetailed(
+            case "zakat":{double[] z=ExtraTools.zakatDetailedWithNisab(
                     numOptional(in[0],0),numOptional(in[1],0),numOptional(in[2],0),
                     numOptional(in[3],0),numOptional(in[4],0),numOptional(in[5],0),
-                    in.length>6?numOptional(in[6],0):0);
+                    in.length>6?numOptional(in[6],0):0,
+                    in.length>7?numOptional(in[7],0):0);
                 return "মোট যাকাতযোগ্য সম্পদ: "+fmt2(z[0])+" টাকা"
                     +"\nNisab: "+fmt2(z[1])+" টাকা"
                     +"\n"+(z[2]>0?"যাকাত (2.5%): "+fmt2(z[2])+" টাকা"
@@ -2689,7 +2824,11 @@ public class MainActivity extends Activity {
                 double tip=reqRange(num(in[1]),0,1000,"Tip %");
                 long people=reqInt(num(in[2]),1,10000,"People");
                 double total=b*(1+tip/100);
-                return "Total with tip: "+fmt2(total)+"\nPer person: "+fmt2(total/people);}
+                long totalPaisa=Math.round(total*100);
+                long base=totalPaisa/people; long remP=totalPaisa%people;
+                String per=remP==0?fmt2(base/100.0)
+                    :remP+" জন "+fmt2((base+1)/100.0)+", "+(people-remP)+" জন "+fmt2(base/100.0);
+                return "Total with tip: "+fmt2(totalPaisa/100.0)+"\nPer person: "+per;}
             case "bmi":{double b=CalcEngine.bmi(
                     reqRange(num(in[0]),0.1,1000,"Weight (kg)"),
                     reqRange(num(in[1]),30,300,"Height (cm)"));
@@ -2713,17 +2852,10 @@ public class MainActivity extends Activity {
                 catch(Exception ex){throw new CalcEngine.CalcException("That date does not exist");}
                 Calendar now=Calendar.getInstance();
                 if(birth.after(now))throw new CalcEngine.CalcException("Birth date is in the future");
-                int years=now.get(Calendar.YEAR)-y;
-                int months=now.get(Calendar.MONTH)-(mo-1);
-                int days=now.get(Calendar.DAY_OF_MONTH)-d;
-                if(days<0){months--;Calendar prev=(Calendar)now.clone();
-                    prev.add(Calendar.MONTH,-1);
-                    days+=prev.getActualMaximum(Calendar.DAY_OF_MONTH);}
-                if(months<0){years--;months+=12;}
-                long totalDays=java.time.LocalDate.now().toEpochDay()
-                    -java.time.LocalDate.of(y,mo,d).toEpochDay();
-                return "Age: "+years+" years, "+months+" months, "+days+" days"
-                    +"\nTotal days: "+totalDays;}
+                long[] ad=ExtraTools.dateDiff(java.time.LocalDate.of(y,mo,d),
+                        java.time.LocalDate.now());
+                return "Age: "+ad[0]+" years, "+ad[1]+" months, "+ad[2]+" days"
+                    +"\nTotal days: "+ad[3];}
             case "percent":{double pc=num(in[0]),of=num(in[1]);
                 String r=fmt2(pc)+"% of "+fmt2(of)+" = "+fmt2(CalcEngine.percentageOf(pc,of))
                     +"\n"+fmt2(of)+" + "+fmt2(pc)+"% = "+fmt2(of+CalcEngine.percentageOf(pc,of))
@@ -2814,7 +2946,7 @@ public class MainActivity extends Activity {
                 double pure=ExtraTools.karatPureGrams(grams,karat);
                 r+="\n"+ExtraTools.KARAT[karat]+" — খাঁটি সোনা ≈ "
                     +CalcEngine.format(java.math.BigDecimal.valueOf(pure))+" gram";
-                double price=numOptional(in[1],0);
+                double price=numOptional(in[1],0); if(price<0)throw new CalcEngine.CalcException("Gold price cannot be negative");
                 if(price>0)r+="\nTotal value: "+fmt2(pure/11.664*price)
                     +" টাকা (খাঁটি অংশের হিসাবে)";
                 return r;}
@@ -2838,8 +2970,8 @@ public class MainActivity extends Activity {
                     +"\nTotal cost: "+fmt2(f[1])+" টাকা";}
             case "salary":{double[] sal=ExtraTools.salary(
                     reqNonNeg(num(in[0]),"Monthly salary"),
-                    reqRange(num(in[1]),1,31,"Working days"),
-                    reqRange(num(in[2]),1,24,"Hours per day"),
+                    reqRange(num(in[1]),0.5,31,"Working days"),
+                    reqRange(num(in[2]),0.1,24,"Hours per day"),
                     numOptional(in[3],0),numOptional(in[4],0));
                 double monthly=reqNonNeg(num(in[0]),"Monthly salary");
                 return "Daily salary: "+fmt2(sal[0])+" টাকা"
@@ -2859,28 +2991,21 @@ public class MainActivity extends Activity {
                 return "Difference: "+d[0]+" years, "+d[1]+" months, "+d[2]+" days"
                     +"\nTotal days: "+d[3]
                     +"\nTotal weeks: "+(d[3]/7)+" weeks "+(d[3]%7)+" days";}
-            case "timecalc":{long t1=ExtraTools.timeToSeconds(
-                    (long)reqNonNeg(num(in[0]),"Hours"),(long)reqNonNeg(num(in[1]),"Minutes"),
-                    (long)reqNonNeg(num(in[2]),"Seconds"));
-                long t2=ExtraTools.timeToSeconds(
-                    (long)reqNonNeg(num(in[3]),"Hours"),(long)reqNonNeg(num(in[4]),"Minutes"),
-                    (long)reqNonNeg(num(in[5]),"Seconds"));
+            case "timecalc":{java.math.BigDecimal t1=ExtraTools.timeToSecondsDecimal(
+                    reqNonNeg(num(in[0]),"Hours"),reqNonNeg(num(in[1]),"Minutes"),
+                    reqNonNeg(num(in[2]),"Seconds"));
+                java.math.BigDecimal t2=ExtraTools.timeToSecondsDecimal(
+                    reqNonNeg(num(in[3]),"Hours"),reqNonNeg(num(in[4]),"Minutes"),
+                    reqNonNeg(num(in[5]),"Seconds"));
                 boolean add=sel(t.id,0)==0;
-                long res=add?t1+t2:t1-t2;
-                return ExtraTools.secondsToHms(t1)+(add?" + ":" − ")
-                    +ExtraTools.secondsToHms(t2)
-                    +"\n= "+ExtraTools.secondsToHms(res)
-                    +"\nTotal seconds: "+res;}
-            case "words":{String raw=in[0].getText().toString().trim()
-                    .replace(",","");
-                long n;
-                try{n=Long.parseLong(ExtraTools.banglaDigitsToAscii(raw));}
-                catch(Exception ex){throw new CalcEngine.CalcException("Write a whole number");}
-                if(Math.abs(n)>999999999999L)
-                    throw new CalcEngine.CalcException("Number is too large");
-                String bn=ExtraTools.numberToBangla(n);
-                String en=ExtraTools.numberToEnglish(n);
-                return "বাংলা: "+bn+"\nEnglish: "+en;}
+                java.math.BigDecimal res=add?t1.add(t2):t1.subtract(t2);
+                return ExtraTools.formatDuration(t1)+(add?" + ":" − ")
+                    +ExtraTools.formatDuration(t2)
+                    +"\n= "+ExtraTools.formatDuration(res)
+                    +"\nTotal seconds: "+CalcEngine.format(res);}
+            case "words":{String raw=in[0].getText().toString().trim();
+                return "বাংলা: "+ExtraTools.numberToWords(raw,true)
+                    +"\nEnglish: "+ExtraTools.numberToWords(raw,false);}
             case "roman":{String raw=in[0].getText().toString().trim();
                 if(raw.matches("[0-9০-৯]+")){
                     long n=Long.parseLong(ExtraTools.banglaDigitsToAscii(raw));
@@ -2895,7 +3020,7 @@ public class MainActivity extends Activity {
                     +"\nBricks (5% বাড়তিসহ): "+trimNum(w[0])+" pcs"
                     +"\nCement: "+CalcEngine.format(java.math.BigDecimal.valueOf(w[1]))+" bag"
                     +"\nSand: "+CalcEngine.format(java.math.BigDecimal.valueOf(w[2]))+" cu ft";
-                double bp=numOptional(in[3],0),cp=numOptional(in[4],0);
+                double bp=numOptional(in[3],0),cp=numOptional(in[4],0); if(bp<0||cp<0)throw new CalcEngine.CalcException("Price cannot be negative");
                 if(bp>0)r+="\nBrick cost: "+fmt2(w[0]*bp)+" টাকা";
                 if(cp>0)r+="\nCement cost: "+fmt2(Math.ceil(w[1])*cp)+" টাকা";
                 return r+"\n(আনুমানিক হিসাব)";}
@@ -2912,7 +3037,7 @@ public class MainActivity extends Activity {
                     +CalcEngine.format(java.math.BigDecimal.valueOf(
                         ExtraTools.dataConvert(v,from,to)))
                     +" "+ExtraTools.DATA_UNITS[to];
-                double speed=in.length>1?numOptional(in[1],0):0;
+                double speed=in.length>1?numOptional(in[1],0):0; if(speed<0)throw new CalcEngine.CalcException("Speed cannot be negative");
                 if(speed>0){
                     double sizeMB=ExtraTools.dataConvert(v,from,3);
                     double sec=ExtraTools.downloadSeconds(sizeMB,speed);
@@ -2931,7 +3056,7 @@ public class MainActivity extends Activity {
                     reqRange(numOptional(in[1],0),0,1440,"Exercise minutes"));
                 return "Daily water: "+CalcEngine.format(
                         java.math.BigDecimal.valueOf(litres))+" litre"
-                    +"\n≈ "+trimNum(Math.round(litres*1000/250))+" glass (250 ml)";}
+                    +"\n≈ "+trimNum(Math.ceil(litres*1000/250))+" glass (250 ml)";}
             case "birthday":{java.time.LocalDate birth=
                     ExtraTools.parseDate(in[0].getText().toString());
                 java.time.LocalDate today=java.time.LocalDate.now();
@@ -3018,9 +3143,12 @@ public class MainActivity extends Activity {
                     +fmt2(km/1.609344)+" mile)\n(আনুমানিক — শব্দ 343 m/s ধরা)";}
             case "quake":{double m1=num(in[0]),m2=num(in[1]);
                 double ratio=ExtraTools.quakeEnergyRatio(m1,m2);
-                return "Magnitude "+trimNum(m2)+" ভূমিকম্প Magnitude "+trimNum(m1)
+                if(ratio>=1)return "Magnitude "+trimNum(m2)+" ভূমিকম্প Magnitude "+trimNum(m1)
                     +"-এর চেয়ে প্রায় "+CalcEngine.format(
-                        java.math.BigDecimal.valueOf(ratio))+" গুণ বেশি শক্তি ছাড়ে।";}
+                        java.math.BigDecimal.valueOf(ratio))+" গুণ বেশি শক্তি ছাড়ে।";
+                return "Magnitude "+trimNum(m2)+" ভূমিকম্প Magnitude "+trimNum(m1)
+                    +"-এর চেয়ে কম শক্তি ছাড়ে — প্রায় "+CalcEngine.format(
+                        java.math.BigDecimal.valueOf(1.0/ratio))+" ভাগের ১ ভাগ।";}
             case "petage":{double y=reqNonNeg(num(in[0]),"Age");
                 boolean cat=sel(t.id,0)==1;
                 double h=cat?ExtraTools.catHumanAge(y):ExtraTools.dogHumanAge(y);
@@ -3128,26 +3256,29 @@ public class MainActivity extends Activity {
         java.util.List<String[]> rows = new ArrayList<>();
         if (!raw.isEmpty()) for (String line : raw.split("\n")) {
             String[] parts = line.split(",", -1);
-            rows.add(new String[]{parts.length > 0 ? parts[0] : "",
+            if (parts.length >= 3) rows.add(new String[]{parts[0], parts[1], parts[2]});
+            else rows.add(new String[]{"", parts.length > 0 ? parts[0] : "",
                     parts.length > 1 ? parts[1] : ""});
         }
-        if (rows.isEmpty()) for (int i = 0; i < 4; i++) rows.add(new String[]{"", ""});
+        if (rows.isEmpty()) for (int i = 0; i < 4; i++) rows.add(new String[]{"", "", ""});
         LinearLayout form = card();
         LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
         form.setLayoutParams(fp);
         LinearLayout headRow = row();
-        headRow.addView(tv("Grade point (0-4)", 12, th.muted, true, Gravity.START), lpw(1));
+        headRow.addView(tv(L("Subject-এর নাম", "Subject name"), 12, th.muted, true, Gravity.START), lpw(2));
+        headRow.addView(tv("Grade point", 12, th.muted, true, Gravity.START), lpw(1));
         headRow.addView(tv("Credit", 12, th.muted, true, Gravity.START), lpw(1));
         headRow.addView(tv("", 12, th.muted, true, Gravity.CENTER), lp(dp(48), -2));
         form.addView(headRow);
-        final EditText[][] edits = new EditText[rows.size()][2];
+        final EditText[][] edits = new EditText[rows.size()][3];
         final Runnable[] gpaAutoRef = new Runnable[1];
         Runnable saveRows = () -> {
             StringBuilder sb = new StringBuilder();
             for (EditText[] pair : edits) {
                 if (sb.length() > 0) sb.append('\n');
-                sb.append(pair[0].getText().toString().trim()).append(',')
-                  .append(pair[1].getText().toString().trim());
+                sb.append(pair[0].getText().toString().trim().replace(",", " ")).append(',')
+                  .append(pair[1].getText().toString().trim()).append(',')
+                  .append(pair[2].getText().toString().trim());
             }
             sp.edit().putString("gpa_rows", sb.toString()).apply();
             if (gpaAutoRef[0] != null) {
@@ -3158,17 +3289,22 @@ public class MainActivity extends Activity {
         for (int i = 0; i < rows.size(); i++) {
             final int idx = i;
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            EditText subj = toolInput(L("Subject (optional)", "Subject (optional)"), true);
+            subj.setSingleLine(true); subj.setText(rows.get(i)[0]);
             EditText point = toolInput("e.g. 4.00", false);
-            point.setText(rows.get(i)[0]);
+            point.setText(rows.get(i)[1]);
             EditText credit = toolInput("e.g. 3", false);
-            credit.setText(rows.get(i)[1]);
-            edits[i][0] = point; edits[i][1] = credit;
+            credit.setText(rows.get(i)[2]);
+            edits[i][0] = subj; edits[i][1] = point; edits[i][2] = credit;
+            preserveOnType(subj, saveRows);
             preserveOnType(point, saveRows); preserveOnType(credit, saveRows);
+            LinearLayout.LayoutParams p0 = lpw(2); p0.height = dp(52);
+            p0.setMargins(0, dp(5), dp(5), dp(5));
             LinearLayout.LayoutParams p1 = lpw(1); p1.height = dp(52);
-            p1.setMargins(0, dp(5), dp(5), dp(5));
+            p1.setMargins(dp(5), dp(5), dp(5), dp(5));
             LinearLayout.LayoutParams p2 = lpw(1); p2.height = dp(52);
             p2.setMargins(dp(5), dp(5), dp(5), dp(5));
-            r.addView(point, p1); r.addView(credit, p2);
+            r.addView(subj, p0); r.addView(point, p1); r.addView(credit, p2);
             Button del = circleBtn("🗑", th.danger1, th.danger2, 0xFFFFFFFF, 14);
             del.setContentDescription("Remove subject " + (idx + 1));
             del.setOnClickListener(v -> {
@@ -3188,7 +3324,7 @@ public class MainActivity extends Activity {
         add.setOnClickListener(v -> {
             saveRows.run();
             String cur = sp.getString("gpa_rows", "");
-            sp.edit().putString("gpa_rows", cur.isEmpty() ? "," : cur + "\n,").apply();
+            sp.edit().putString("gpa_rows", cur.isEmpty() ? ",," : cur + "\n,,").apply();
             renderKeepScroll();
         });
         LinearLayout.LayoutParams ap = lp(-1, dp(50)); ap.topMargin = dp(10);
@@ -3207,14 +3343,14 @@ public class MainActivity extends Activity {
         gpaAutoRef[0] = () -> {
             boolean any = false;
             for (EditText[] pair : edits)
-                if (!pair[0].getText().toString().trim().isEmpty()
-                        || !pair[1].getText().toString().trim().isEmpty()) any = true;
+                if (!pair[1].getText().toString().trim().isEmpty()
+                        || !pair[2].getText().toString().trim().isEmpty()) any = true;
             if (!any) return;
             try {
                 java.util.List<Double> pts = new ArrayList<>(), crs = new ArrayList<>();
                 for (EditText[] pair : edits) {
-                    String ps = pair[0].getText().toString().trim();
-                    String cs = pair[1].getText().toString().trim();
+                    String ps = pair[1].getText().toString().trim();
+                    String cs = pair[2].getText().toString().trim();
                     if (ps.isEmpty() && cs.isEmpty()) continue;
                     pts.add(CalcEngine.parseStrict(ps));
                     crs.add(CalcEngine.parseStrict(cs));
@@ -3265,14 +3401,25 @@ public class MainActivity extends Activity {
         sp.edit().putString("tape", String.join("\n", list)).apply();
     }
     java.math.BigDecimal tapeTotal(java.util.List<String> list) {
-        java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+        java.util.List<String> exprs = new ArrayList<>();
         for (String e : list) {
-            String r = CalcEngine.reusableResult(e);
-            if (r != null) try { total = total.add(new java.math.BigDecimal(r)); }
-                catch (Exception ignored) {}
+            int eq = e.lastIndexOf(" = ");
+            if (eq > 0) exprs.add(e.substring(0, eq));
         }
-        return total;
+        try {
+            return CalcEngine.tapeTotalExpressions(
+                    exprs.toArray(new String[0]), ans);
+        } catch (Exception ex) {
+            java.math.BigDecimal total = java.math.BigDecimal.ZERO;
+            for (String e : list) {
+                String r = CalcEngine.reusableResult(e);
+                if (r != null) try { total = total.add(new java.math.BigDecimal(r)); }
+                    catch (Exception ignored) {}
+            }
+            return total;
+        }
     }
+    int tapeShown = 100;
     void renderTape() {
         java.util.List<String> list = tapeList();
         LinearLayout rc = resultCardView("🧾  TAPE TOTAL");
@@ -3316,7 +3463,7 @@ public class MainActivity extends Activity {
         a3.setMargins(dp(5), dp(12), 0, 0);
         actions.addView(addCur, a1); actions.addView(copyB, a2); actions.addView(shareB, a3);
         content.addView(actions);
-        for (int i = Math.max(0, list.size() - 100); i < list.size(); i++) {
+        for (int i = Math.max(0, list.size() - tapeShown); i < list.size(); i++) {
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
             r.setBackground(ripple(grad(th.card, th.card2, 20, th.line), 20));
             r.setElevation(dp(3));
@@ -3341,6 +3488,13 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p = lp(-1, -2);
             p.setMargins(0, dp(4), 0, dp(4));
             content.addView(r, p);
+        }
+        if (list.size() > tapeShown) {
+            Button older = pillBtn(L("আগের হিসাব দেখুন (আরো ", "Show older (")
+                    + (list.size() - tapeShown) + ")", th.card, th.card2, th.text, 13, 999);
+            older.setOnClickListener(v -> { tapeShown += 100; renderKeepScroll(); });
+            LinearLayout.LayoutParams op = lp(-1, dp(48)); op.topMargin = dp(8);
+            content.addView(older, op);
         }
         if (!list.isEmpty()) {
             Button clear = pillBtn("🗑  Clear tape", th.danger1, th.danger2, 0xFFFFFFFF, 13, 999);
@@ -3434,12 +3588,13 @@ public class MainActivity extends Activity {
                     android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (heard != null && !heard.isEmpty()) applyVoiceText(heard.get(0));
             else toast("কিছু শোনা যায়নি, আবার চেষ্টা করুন");
-        } else if (requestCode == 77 && resultCode == RESULT_OK && data != null) {
-            java.util.List<String> heard = data.getStringArrayListExtra(
-                    android.speech.RecognizerIntent.EXTRA_RESULTS);
+        } else if (requestCode == 78) {
+            java.util.List<String> heard = resultCode == RESULT_OK && data != null
+                    ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
             if (heard != null && !heard.isEmpty()) {
-                toolSearch = heard.get(0); focusToolSearch = true; showPage("tools");
-            }
+                toolSearch = heard.get(0); toolCatFilter = null; focusToolSearch = true;
+                if (page.equals("tools")) renderKeepScroll(); else showPage("tools");
+            } else toast(L("কিছু শোনা যায়নি, আবার চেষ্টা করুন", "Nothing heard, try again"));
         } else if (requestCode == REQ_VOICE) {
             toast(L("Voice বাতিল হয়েছে", "Voice cancelled"));
         }
@@ -3501,6 +3656,23 @@ public class MainActivity extends Activity {
     void cancelTimerAlarm() { TimerReceiver.cancel(this); }
     void startTimer(long ms) {
         if (ms <= 0) { toast("সময় বসান"); return; }
+        if (timerRunning || timerPaused) {
+            AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle(L("চলমান timer বদলাবেন?", "Replace running timer?"))
+                .setMessage(L("আগের timer বন্ধ হয়ে নতুনটা শুরু হবে।",
+                        "The current timer will stop and the new one will start."))
+                .setPositiveButton(L("হ্যাঁ, নতুন শুরু", "Yes, start new"), (dd, w) -> {
+                    timerRunning = false; timerPaused = false; startTimer(ms); })
+                .setNegativeButton(L("না", "No"), null).create();
+            d.show(); styleDialog(d); return;
+        }
+        if (!TimerReceiver.canScheduleExact(this))
+            toast(L("ঠিক সময়ে alarm-এর জন্য Settings-এ Alarms & reminders চালু করুন",
+                    "Allow Alarms & reminders in Settings for an exact timer"));
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 3);
         timerTotalMs = ms;
         timerEndAt = System.currentTimeMillis() + ms;
         timerRunning = true; timerPaused = false; timerPausedLeft = 0;
@@ -3558,7 +3730,7 @@ public class MainActivity extends Activity {
             int fastest = ExtraTools.fastestLap(durs);
             int slowest = ExtraTools.slowestLap(durs);
             swLapBox = col();
-            for (int i = swLaps.size() - 1; i >= 0; i--) {
+            for (int i = swLaps.size() - 1; i >= Math.max(0, swLaps.size() - 100); i--) {
                 LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
                 boolean isFast = i == fastest, isSlow = i == slowest && slowest != fastest;
                 r.setBackground(grad(isFast ? 0xFF14532D : isSlow ? 0xFF5C1F1F : th.card,
@@ -3629,6 +3801,12 @@ public class MainActivity extends Activity {
         EditText thIn = toolInput("Hour", false);
         EditText tmIn = toolInput("Minute", false);
         EditText tsIn = toolInput("Second", false);
+        thIn.setText(sp.getString("timer_h", ""));
+        tmIn.setText(sp.getString("timer_m", ""));
+        tsIn.setText(sp.getString("timer_s", ""));
+        preserveOnType(thIn, () -> sp.edit().putString("timer_h", thIn.getText().toString()).apply());
+        preserveOnType(tmIn, () -> sp.edit().putString("timer_m", tmIn.getText().toString()).apply());
+        preserveOnType(tsIn, () -> sp.edit().putString("timer_s", tsIn.getText().toString()).apply());
         LinearLayout.LayoutParams c1 = lpw(1); c1.height = dp(52);
         c1.setMargins(0, dp(6), dp(5), dp(4));
         LinearLayout.LayoutParams c2 = lpw(1); c2.height = dp(52);
@@ -3840,9 +4018,10 @@ public class MainActivity extends Activity {
                 String nm = pair[0].getText().toString().trim();
                 String pr = pair[1].getText().toString().trim();
                 if (nm.isEmpty() && pr.isEmpty()) continue;
-                double v = 0;
-                try { v = pr.isEmpty() ? 0 : CalcEngine.parseStrict(pr); }
-                catch (Exception ignored) {}
+                if (pr.isEmpty()) throw new IllegalStateException(
+                        (nm.isEmpty() ? "একটা জিনিস" : nm) + "-এর দাম বসান");
+                double v = CalcEngine.parseStrict(pr);
+                if (v < 0) throw new IllegalStateException("দাম ঋণাত্মক হতে পারে না");
                 total += v; n++;
                 sb.append(n).append(". ").append(nm.isEmpty() ? "জিনিস" : nm)
                   .append(" — ").append(fmt2(v)).append(" টাকা\n");
@@ -3850,10 +4029,13 @@ public class MainActivity extends Activity {
             sb.append("মোট: ").append(fmt2(total)).append(" টাকা");
             return sb.toString();
         };
-        copyB.setOnClickListener(v -> copy(listText.get()));
+        copyB.setOnClickListener(v -> { try { copy(listText.get()); }
+            catch (Exception e) { toast(e.getMessage()); } });
         shareB.setOnClickListener(v -> {
+            String txt; try { txt = listText.get(); }
+            catch (Exception e) { toast(e.getMessage()); return; }
             Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_TEXT, listText.get());
+            i.putExtra(Intent.EXTRA_TEXT, txt);
             try { startActivity(Intent.createChooser(i, "Share bazar list")); }
             catch (Exception e) { toast("No app found to share"); }
         });
@@ -3881,8 +4063,8 @@ public class MainActivity extends Activity {
         bazarAutoRef[0] = () -> {
             boolean any = !paid.getText().toString().trim().isEmpty();
             for (EditText[] pair : edits)
-                if (!pair[0].getText().toString().trim().isEmpty()
-                        || !pair[1].getText().toString().trim().isEmpty()) any = true;
+                if (!pair[1].getText().toString().trim().isEmpty()
+                        || !pair[2].getText().toString().trim().isEmpty()) any = true;
             if (!any) return;
             try {
                 double total = 0; int n = 0;
@@ -4020,7 +4202,7 @@ public class MainActivity extends Activity {
                         : "Internet পাওয়া যায়নি — rate আনা যায়নি, manual rate বসাতে পারেন";
             }
             fetchingRates = false;
-            handler.post(() -> { if (page.equals("tool:currency")) renderKeepScroll(); });
+            handler.post(() -> { if (page.equals("tool:currency") || page.equals("tool:gold") || page.equals("tool:liveprices")) renderKeepScroll(); });
         }).start();
     }
     void fetchCoins(boolean force) {
@@ -4140,12 +4322,12 @@ public class MainActivity extends Activity {
         toast(sym + " খোঁজা হচ্ছে…");
         new Thread(() -> {
             try {
-                String body = httpGet("https://data-api.binance.vision/api/v3/ticker/24hr?sym="
+                String body = httpGet("https://data-api.binance.vision/api/v3/ticker/24hr?symbol="
                         + sym + "USDT");
                 org.json.JSONObject t = new org.json.JSONObject(body);
                 org.json.JSONArray list = coinList();
                 org.json.JSONObject v = new org.json.JSONObject();
-                v.put("sym", sym);
+                v.put("symbol", sym);
                 v.put("name", sym);
                 v.put("price", t.getString("lastPrice"));
                 v.put("change", t.getString("priceChangePercent"));
@@ -4165,7 +4347,20 @@ public class MainActivity extends Activity {
     }
     java.math.BigDecimal fiatRate(String code) {
         org.json.JSONObject c = fiatCache();
-        if (c == null || !c.has(code)) return null;
+        if (c == null || !c.has(code)) {
+            // Bundled approximate offline rates (labelled save করা/
+            // approximate in UI, never live) so first offline use works.
+            java.util.Map<String,Double> off = new java.util.HashMap<>();
+            off.put("USD",1.0); off.put("BDT",119.5); off.put("EUR",0.92);
+            off.put("GBP",0.79); off.put("INR",83.5); off.put("PKR",278.0);
+            off.put("SAR",3.75); off.put("AED",3.67); off.put("JPY",155.0);
+            off.put("CNY",7.25); off.put("MYR",4.7); off.put("SGD",1.35);
+            off.put("AUD",1.52); off.put("CAD",1.36); off.put("KWD",0.31);
+            off.put("QAR",3.64); off.put("CHF",0.88); off.put("NZD",1.64);
+            off.put("THB",36.0); off.put("KRW",1370.0);
+            Double v = off.get(code);
+            return v == null ? null : java.math.BigDecimal.valueOf(v);
+        }
         try { return java.math.BigDecimal.valueOf(c.getDouble(code)); }
         catch (Exception e) { return null; }
     }
@@ -4195,6 +4390,7 @@ public class MainActivity extends Activity {
         return fiatName(code);
     }
     int pickerShown = 24;
+    final java.util.Map<String,Integer> pickerShownMap = new java.util.HashMap<>();
 
     /** ONE any-to-any converter: BDT→ETH, BDT→INR, USD→BTC, ETH→BDT…
      *  Fiat and crypto share the same From/To pickers. */
@@ -4259,7 +4455,11 @@ public class MainActivity extends Activity {
                 Button b = pillBtn(code, th.card, th.card2, th.text, 12, 999);
                 b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
                 b.setOnClickListener(v -> {
-                    sp.edit().putString("any_from", code).apply(); renderKeepScroll(); });
+                    sp.edit().putString("any_from", code).apply();
+                    toast(code + " → From"); renderKeepScroll(); });
+                b.setOnLongClickListener(v -> {
+                    sp.edit().putString("any_to", code).apply();
+                    toast(code + " → To"); renderKeepScroll(); return true; });
                 LinearLayout.LayoutParams p = lp(-2, dp(42));
                 p.setMargins(dp(3), dp(2), dp(3), dp(4));
                 favRow.addView(b, p);
@@ -4321,12 +4521,17 @@ public class MainActivity extends Activity {
                     selectorBox.addView(tv(groupNames[g], 11, th.muted, true, Gravity.START));
                     LinearLayout r = row();
                     int shown = 0, matched = 0;
-                    for (String[] unit : groups.get(g)) {
+                    final String pickerKey = side[0] + "|" + g;
+                    int pickerLimit = pickerShownMap.getOrDefault(pickerKey, 24);
+                    java.util.List<String[]> ordered = new ArrayList<>(groups.get(g));
+                    ordered.sort((x, y) -> Boolean.compare(
+                            !side[1].equals(x[0]), !side[1].equals(y[0])));
+                    for (String[] unit : ordered) {
                         if (!q.isEmpty() && !(unit[0].toLowerCase(Locale.US).contains(q)
                                 || unit[1].toLowerCase(Locale.US).contains(q)
                                 || unit[1].contains(qRaw))) continue;
                         matched++;
-                        if (shown >= pickerShown) continue;
+                        if (shown >= pickerLimit) continue;
                         shown++;
                         boolean sel = side[1].equals(unit[0]);
                         String label = g == 0
@@ -4362,7 +4567,8 @@ public class MainActivity extends Activity {
                                         + (matched - shown) + "\u099f\u09be)",
                                 th.card, th.card2, th.accent, 12, 999);
                         more.setOnClickListener(v -> {
-                            pickerShown += 80; buildRef[0].run(); });
+                            pickerShownMap.put(pickerKey, pickerLimit + 80);
+                            buildRef[0].run(); });
                         LinearLayout.LayoutParams mp = lp(-2, dp(40));
                         mp.topMargin = dp(2);
                         selectorBox.addView(more, mp);
@@ -4372,7 +4578,7 @@ public class MainActivity extends Activity {
         };
         buildRef[0] = buildSelectors;
         buildSelectors.run();
-        preserveOnType(search, () -> { pickerShown = 24; sp.edit().putString("picker_search", search.getText().toString()).apply(); buildSelectors.run(); });
+        preserveOnType(search, () -> { pickerShownMap.clear(); sp.edit().putString("picker_search", search.getText().toString()).apply(); buildSelectors.run(); });
         // swap + favourite + manual
         LinearLayout actions = row();
         Button swap = pillBtn("⇅  Swap", th.card, th.card2, th.text, 13, 999);
@@ -4552,7 +4758,9 @@ public class MainActivity extends Activity {
                 String text = CalcEngine.format(amt) + " " + f + " = "
                         + outS + " " + t + "\n" + rateNote
                         + "\n" + L("সর্বশেষ হালনাগাদ: ", "Last updated: ")
-                        + Lang.fmtDateTime(isBn() ? "bn" : "en", Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)));
+                        + (Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)) > 0
+                            ? Lang.fmtDateTime(isBn() ? "bn" : "en", Math.max(sp.getLong("fiat_at",0), sp.getLong("coin_at",0)))
+                            : L("offline approximate rate", "offline approximate rate"));
                 result.setText(text);
                 String pair = f + ">" + t;
                 java.util.List<String> ph = new ArrayList<>();
@@ -4652,13 +4860,23 @@ public class MainActivity extends Activity {
         hSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int d) {}
             public void onTextChanged(CharSequence a, int b, int c, int d) {
-                historySearch = a.toString(); historyShown = 30; saveState();
+                historySearch = a.toString(); historyShown = 30; focusHistorySearch = true; saveState();
                 handler.removeCallbacksAndMessages("histsearch");
                 handler.postDelayed(() -> { renderKeepScroll(); }, "histsearch", 600);
             }
             public void afterTextChanged(Editable a) {}
         });
         hSearchBox.addView(hSearch, lpw(1));
+        Button hClear = circleBtn("✕", th.card2, th.card2, th.muted, 13);
+        hClear.setContentDescription("Clear history search");
+        hClear.setOnClickListener(v -> { historySearch = ""; focusHistorySearch = true; renderKeepScroll(); });
+        hSearchBox.addView(hClear, lp(dp(48), dp(48)));
+        if (focusHistorySearch) { focusHistorySearch = false;
+            hSearch.post(() -> { hSearch.requestFocus();
+                hSearch.setSelection(hSearch.getText().length());
+                android.view.inputmethod.InputMethodManager imm =
+                    (android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                if (imm != null) imm.showSoftInput(hSearch, 0); }); }
         LinearLayout.LayoutParams hsp = lp(-1, dp(52));
         hsp.setMargins(0, dp(8), 0, dp(4));
         content.addView(hSearchBox, hsp);
@@ -4778,9 +4996,18 @@ public class MainActivity extends Activity {
     View settingRow(String icon, int[] cc, String title, String sub, String right, Runnable action) {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(6), dp(compact() ? 7 : 10), dp(6), dp(compact() ? 7 : 10));
-        TextView ic = tv(icon, 17, 0xFFFFFFFF, false, Gravity.CENTER);
-        ic.setBackground(ovalGrad(cc[0], cc[1], 0));
-        ic.setPadding(0, dp(10), 0, dp(10));
+        String ik = title.contains("Backup") ? "tape"
+                : title.contains("Privacy") ? "check"
+                : title.contains("Developer") ? "developer"
+                : title.contains("Feature") ? "features"
+                : title.contains("notification") ? "history"
+                : title.contains("Bug") ? "search"
+                : title.contains("favourite") ? "favourite"
+                : title.contains("history") ? "history"
+                : title.contains("update") || title.contains("Update")
+                        || title.contains("Refresh") ? "refresh" : "settings";
+        View ic = Icons.make(this, ik, 42, th.dark);
+        ic.setContentDescription(title + " icon");
         r.addView(ic, lp(dp(46), dp(46)));
         LinearLayout mid = col();
         TextView t1 = tv(title, 14, th.text, true, Gravity.START);
@@ -4888,11 +5115,11 @@ public class MainActivity extends Activity {
         LinearLayout rowsCard = card();
         rowsCard.setPadding(dp(10), dp(6), dp(10), dp(6));
         boolean auto = sp.getBoolean("auto_update", true);
-        rowsCard.addView(settingRow("🔄", catColors("🔄 Converter"), "Check update automatically",
+        rowsCard.addView(settingRow("🔄", catColors("📱 ডিজিটাল"), "Check update automatically",
                 "Look for a new version on open", auto ? "ON ●" : "○ OFF",
                 () -> { UpdateChecker.setAutoUpdate(this, !auto); renderKeepScroll(); }));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🔄", catColors("🔄 Converter"), "Refresh rate + update check",
+        rowsCard.addView(settingRow("🔄", catColors("📱 ডিজিটাল"), "Refresh rate + update check",
                 "Currency/crypto live rate আর app update একসঙ্গে", "›",
                 () -> { refreshRates(); checkUpdate(true); }));
         rowsCard.addView(divider());
@@ -4905,11 +5132,11 @@ public class MainActivity extends Activity {
         rowsCard.addView(settingRow("👨‍💻", catColors("❤️ শরীর"), "Developer Info",
                 "Md. Mashrafe Fardoush • আমার অন্য Appগুলো", "›", this::showDeveloper));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🔒", catColors("🔄 Converter"), "Privacy",
+        rowsCard.addView(settingRow("🔒", catColors("📱 ডিজিটাল"), "Privacy",
                 "Offline • your data stays on your phone", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                             .setTitle("🔒 Privacy")
-                            .setMessage("My Calculator Pro works offline. Your calculations, history, tape and favourites stay on your phone only. Internet is used to check for app updates on GitHub and to fetch live currency/crypto rates when you open those tools. Voice calculation uses your phone\u2019s own speech recognition, which on some phones may use the internet. No personal data is collected or sent anywhere by this app.")
+                            .setMessage(L("বেশিরভাগ হিসাব offline হয়। History, tape, bazar, favourite ফোনেই থাকে। Internet ব্যবহার হয়: GitHub থেকে update check, currency/crypto/gold/silver live দাম আনা। Voice হিসাব ফোনের নিজের speech recognition দিয়ে হয়, কোনো ফোনে internet লাগতে পারে। Timer/update notification ফোনেই তৈরি হয়। এই app আপনার ব্যক্তিগত তথ্য সংগ্রহ বা কোথাও পাঠায় না। Backup share করলে সেটা আপনি যেখানে পাঠাবেন সেখানেই যাবে।", "Most calculations work offline. History, tape, bazar and favourites stay on your phone. Internet is used for GitHub update checks and live currency/crypto/gold/silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer/update notifications are created on-device. This app does not collect or send personal data. A backup goes only where you share it."))
                             .setPositiveButton("OK", null).create();
                     d.show(); styleDialog(d);
                 }));
@@ -4954,7 +5181,7 @@ public class MainActivity extends Activity {
                     d.show(); styleDialog(d);
                 }));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("⭐", catColors("🔄 Converter"), "Clear favourites",
+        rowsCard.addView(settingRow("⭐", catColors("📱 ডিজিটাল"), "Clear favourites",
                 favSet().size() + " favourite tools", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                         .setTitle(L("Favourite মুছবেন?", "Clear favourites?"))
@@ -4967,16 +5194,65 @@ public class MainActivity extends Activity {
                 }));
         rowsCard.addView(divider());
         rowsCard.addView(settingRow("💾", catColors("🏠 জমি ও নির্মাণ"), "Backup / Export",
-                L("History, tape, bazar, favourite share করুন", "Share history, tape, bazar, favourites"), "›", () -> {
-                    StringBuilder sb = new StringBuilder("My Calculator Pro backup\n");
-                    sb.append("History:\n").append(sp.getString("history", "")).append("\nTape:\n")
-                      .append(sp.getString("tape", "")).append("\nBazar:\n")
-                      .append(sp.getString("bazar", "")).append("\nFavourites: ")
-                      .append(favSet()).append("\n");
-                    Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
-                    i.putExtra(Intent.EXTRA_TEXT, sb.toString());
-                    try { startActivity(Intent.createChooser(i, "Backup / Export")); }
-                    catch (Exception e) { toast("No app found to share"); }
+                L("History, tape, bazar, favourite backup share করুন", "Share a backup of history, tape, bazar, favourites"), "›", () -> {
+                    try {
+                        org.json.JSONObject o = new org.json.JSONObject();
+                        o.put("app", "MyCalculatorPro"); o.put("version", VERSION);
+                        o.put("history", sp.getString("history", ""));
+                        o.put("tape", sp.getString("tape", ""));
+                        o.put("bazar_rows", sp.getString("bazar_rows", ""));
+                        o.put("bazar_paid", sp.getString("bazar_paid", ""));
+                        o.put("gpa_rows", sp.getString("gpa_rows", ""));
+                        o.put("recent", sp.getString("recent", ""));
+                        o.put("favs", new org.json.JSONArray(favSet()));
+                        o.put("theme", themeMode); o.put("lang", langMode);
+                        saveState();
+                        o.put("ui_state", sp.getString("ui_state", ""));
+                        Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+                        i.putExtra(Intent.EXTRA_TEXT, "MCP-BACKUP:" + o.toString());
+                        startActivity(Intent.createChooser(i, "Backup / Export"));
+                    } catch (Exception e) { toast("Backup তৈরি করা যায়নি"); }
+                }));
+        rowsCard.addView(divider());
+        rowsCard.addView(settingRow("↩️", catColors("🏠 জমি ও নির্মাণ"), L("Restore backup", "Restore backup"),
+                L("Backup লেখা paste করে ফিরিয়ে আনুন", "Paste a backup to restore it"), "›", () -> {
+                    EditText in = toolInput("MCP-BACKUP:…", true);
+                    in.setMinLines(4);
+                    AlertDialog d = new AlertDialog.Builder(this)
+                        .setTitle(L("Restore backup", "Restore backup"))
+                        .setMessage(L("Backup লেখাটা paste করুন। বর্তমান history/tape/bazar বদলে যাবে।",
+                                "Paste the backup text. Current history/tape/bazar will be replaced."))
+                        .setView(in)
+                        .setPositiveButton(L("Restore করুন", "Restore"), (dd, w) -> {
+                            try {
+                                String raw = in.getText().toString().trim();
+                                if (raw.startsWith("MCP-BACKUP:")) raw = raw.substring(11);
+                                org.json.JSONObject o = new org.json.JSONObject(raw);
+                                if (!"MyCalculatorPro".equals(o.optString("app")))
+                                    throw new Exception("bad");
+                                SharedPreferences.Editor ed = sp.edit();
+                                ed.putString("history", o.optString("history", ""));
+                                ed.putString("tape", o.optString("tape", ""));
+                                ed.putString("bazar_rows", o.optString("bazar_rows", ""));
+                                ed.putString("bazar_paid", o.optString("bazar_paid", ""));
+                                ed.putString("gpa_rows", o.optString("gpa_rows", ""));
+                                ed.putString("recent", o.optString("recent", ""));
+                                java.util.Set<String> f = new HashSet<>();
+                                org.json.JSONArray fa = o.optJSONArray("favs");
+                                if (fa != null) for (int i = 0; i < fa.length(); i++) f.add(fa.optString(i));
+                                ed.putStringSet("favs", f);
+                                if (!o.optString("ui_state", "").isEmpty())
+                                    ed.putString("ui_state", o.optString("ui_state"));
+                                ed.apply();
+                                restoreState();
+                                toast(L("Restore হয়েছে ✓", "Restored ✓"));
+                                renderKeepScroll();
+                            } catch (Exception e) {
+                                toast(L("Backup লেখাটা ঠিক নেই", "That backup text is not valid"));
+                            }
+                        })
+                        .setNegativeButton(L("বাতিল", "Cancel"), null).create();
+                    d.show(); styleDialog(d);
                 }));
         content.addView(rowsCard);
         TextView foot = tv("My Calculator Pro • Version " + VERSION + " • © "
@@ -5019,8 +5295,9 @@ public class MainActivity extends Activity {
                     if (featuresDialog != null) featuresDialog.dismiss();
                     openTool(ft);
                 });
+                chipTv.setMaxLines(2);
                 LinearLayout.LayoutParams p = lpw(1);
-                p.height = dp(48);
+                p.height = -2; chipTv.setMinHeight(dp(48));
                 p.setMargins(dp(3), dp(3), dp(3), dp(3));
                 r.addView(chipTv, p);
                 inRow = (inRow + 1) % 2;
@@ -5040,6 +5317,13 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = col(); l.setPadding(dp(16), dp(14), dp(16), dp(8));
         l.addView(tv("☰  Menu — সব Feature", 18, th.text, true, Gravity.START));
+        EditText menuSearch = new EditText(this);
+        menuSearch.setHint(L("Menu-তে খুঁজুন…", "Search menu…"));
+        menuSearch.setTextColor(th.text); menuSearch.setHintTextColor(th.muted);
+        menuSearch.setBackground(grad(th.card2, th.card, 999, th.line));
+        menuSearch.setPadding(dp(16), dp(6), dp(16), dp(6)); menuSearch.setSingleLine(true);
+        LinearLayout.LayoutParams msp = lp(-1, dp(48)); msp.topMargin = dp(10);
+        l.addView(menuSearch, msp);
         final AlertDialog[] holder = new AlertDialog[1];
         java.util.function.BiConsumer<String, Runnable> addRow = (label, action) -> {
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
@@ -5061,6 +5345,7 @@ public class MainActivity extends Activity {
             r.addView(iv, ivp);
             r.addView(tv(text, 14, th.text, false, Gravity.START), lpw(1));
             r.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
+            r.setTag(text);
             r.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); action.run(); });
             pressFx(r);
             LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(3), 0, dp(3));
@@ -5081,6 +5366,23 @@ public class MainActivity extends Activity {
         addRow.accept("🌟  সব Feature", this::showFeatures);
         addRow.accept("⚙️  Settings", () -> showPage("settings"));
         addRow.accept("👨‍💻  Developer Info", this::showDeveloper);
+        menuSearch.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence a, int b, int c, int e) {}
+            public void onTextChanged(CharSequence a, int b, int c, int e) {
+                String q = a.toString().trim();
+                for (int i = 0; i < l.getChildCount(); i++) {
+                    View child = l.getChildAt(i);
+                    Object tag = child.getTag();
+                    if (tag instanceof String)
+                        child.setVisibility(q.isEmpty()
+                                || SearchEngine.matches(q, (String) tag)
+                                ? View.VISIBLE : View.GONE);
+                    else if (child instanceof TextView && i > 1)
+                        child.setVisibility(q.isEmpty() ? View.VISIBLE : View.GONE);
+                }
+            }
+            public void afterTextChanged(Editable e) {}
+        });
         sv.addView(l); dialogScroll("menu", sv);
         AlertDialog d = new AlertDialog.Builder(this).setView(sv)
                 .setNegativeButton("Close", null).create();
@@ -5211,7 +5513,7 @@ public class MainActivity extends Activity {
                 silverStatus = L("Internet পাওয়া যায়নি — save করা দাম", "No internet — saved price");
             }
             fetchingSilver = false;
-            handler.post(() -> { if (mainBuilt && page.equals("tool:liveprices")) renderKeepScroll(); });
+            handler.post(() -> { if (mainBuilt && (page.equals("tool:liveprices") || page.equals("tool:gold"))) renderKeepScroll(); });
         }).start();
     }
     void liveSection(String title, String body, long updated, String source) {
@@ -5369,6 +5671,7 @@ public class MainActivity extends Activity {
         return c;
     }
     void fetchGold(boolean force) {
+        fetchFiat(force);
         if (fetchingGold) return;
         if (!force && System.currentTimeMillis() - sp.getLong("gold_time", 0) < 3600_000L) return;
         fetchingGold = true;
@@ -5386,16 +5689,16 @@ public class MainActivity extends Activity {
                         "No internet — showing saved price");
             }
             fetchingGold = false;
-            handler.post(() -> { if (mainBuilt && page.equals("tool:gold")) renderKeepScroll(); });
+            handler.post(() -> { if (mainBuilt && (page.equals("tool:gold") || page.equals("tool:liveprices"))) renderKeepScroll(); });
         }).start();
     }
     // ---------- update ----------
     String updatePopupShownFor=null;
     void checkUpdateNow(){
         if(!sp.getBoolean("auto_update",true))return;
-        if(UpdateChecker.isSnoozed(this))return;
         UpdateChecker.check(this,(status,msg,version,changelog,url)->{
-            if(status.equals("update")) showUpdatePopup(version,changelog,url);
+            if(status.equals("update") && !UpdateChecker.isSnoozedFor(this,version))
+                showUpdatePopup(version,changelog,url);
         });
     }
     @Override protected void onNewIntent(Intent intent) {
@@ -5461,6 +5764,10 @@ UpdateChecker.snooze(this, 24L*3600*1000, version);
         }
     }
     @Override public void onBackPressed() {
+        if (splashShowing) {
+            handler.removeCallbacksAndMessages("splash");
+            splashShowing = false; buildMain(); return;
+        }
         // Back returns to the exact previous page — including from a
         // Home reached via a tab. The app exits only from Home when
         // the history stack is empty (dialogs dismiss themselves

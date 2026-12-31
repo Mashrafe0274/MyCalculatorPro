@@ -716,6 +716,135 @@ public class CalcEngineTest {
         approxD("auto convert BDT->INR sample",ExtraTools.convertAny(
             new BigDecimal("1000"),new BigDecimal("0.0085"),
             new BigDecimal("0.012")).doubleValue(),1000*0.0085/0.012,1e-6);
+        // ---- math/logic audit round 2 ----
+        // EMI totals match the paisa rows exactly
+        BigDecimal[] emiTot=ExtraTools.emiScheduleTotals(
+            ExtraTools.emiSchedule(100000,12,12));
+        isTrue("emi totals principal",emiTot[2].compareTo(new BigDecimal("100000.00"))==0);
+        isTrue("emi totals pay=int+princ",
+            emiTot[0].compareTo(emiTot[1].add(emiTot[2]))==0);
+        BigDecimal[] emiTot0=ExtraTools.emiScheduleTotals(
+            ExtraTools.emiSchedule(10000,0,3));
+        isTrue("emi totals 0% exact",emiTot0[0].compareTo(new BigDecimal("10000.00"))==0
+            &&emiTot0[1].signum()==0);
+        // age: never negative days, Feb 29 / month-end sane
+        long[] ageLeap=ExtraTools.ageYmd(java.time.LocalDate.of(2024,2,29),
+            java.time.LocalDate.of(2025,2,28));
+        isTrue("age feb29 no negative days",ageLeap[2]>=0&&ageLeap[3]==365);
+        long[] ageMe=ExtraTools.ageYmd(java.time.LocalDate.of(2020,1,31),
+            java.time.LocalDate.of(2020,3,30));
+        isTrue("age month-end no negative days",ageMe[0]==0&&ageMe[1]==1&&ageMe[2]==30);
+        // time fraction preserved, not truncated/rejected
+        isTrue("time 1.5h",ExtraTools.timeToSecondsDecimal(1.5,0,0)
+            .compareTo(new BigDecimal("5400"))==0);
+        isTrue("time 0.5m",ExtraTools.timeToSecondsDecimal(0,0.5,0)
+            .compareTo(new BigDecimal("30"))==0);
+        isTrue("duration frac",ExtraTools.formatDuration(new BigDecimal("5401.25"))
+            .equals("1h 30m 1.25s"));
+        try{ExtraTools.timeToSecondsDecimal(-1,0,0);isTrue("time decimal neg",false);}
+        catch(Exception e){isTrue("time decimal neg",true);}
+        // number to words: commas, decimal, huge, no crash
+        isTrue("words comma lakh",ExtraTools.numberToWords("1,00,000",true)
+            .equals("এক লক্ষ"));
+        isTrue("words comma western",ExtraTools.numberToWords("100,000",false)
+            .equals("one lakh"));
+        isTrue("words bn digits",ExtraTools.numberToWords("১২৫০",true)
+            .equals("এক হাজার দুই শত পঞ্চাশ"));
+        isTrue("words decimal",ExtraTools.numberToWords("1250.50",true)
+            .equals("এক হাজার দুই শত পঞ্চাশ দশমিক পাঁচ শূন্য"));
+        isTrue("words negative",ExtraTools.numberToWords("-5",false).equals("minus five"));
+        try{ExtraTools.numberToWords("1,2",true);isTrue("words bad comma",false);}
+        catch(Exception e){isTrue("words bad comma",true);}
+        try{ExtraTools.numberToWords("abc",true);isTrue("words garbage",false);}
+        catch(Exception e){isTrue("words garbage",true);}
+        isTrue("words Long.MIN no crash",
+            ExtraTools.numberToBangla(Long.MIN_VALUE).startsWith("ঋণাত্মক")
+            &&ExtraTools.numberToEnglish(Long.MIN_VALUE).startsWith("minus"));
+        isTrue("words big typed",ExtraTools.numberToWords("99999999999999999999",false)
+            .contains("crore"));
+        // bazar validation + paisa totals
+        isTrue("bazar line",ExtraTools.bazarLineTotal(2.5,60)
+            .compareTo(new BigDecimal("150.00"))==0);
+        isTrue("bazar total",ExtraTools.bazarTotal(new double[]{2,1.5},
+            new double[]{50,33.333}).compareTo(new BigDecimal("150.00"))==0);
+        isTrue("bazar remaining",ExtraTools.bazarRemaining(200,
+            new BigDecimal("150.00")).compareTo(new BigDecimal("50.00"))==0);
+        try{ExtraTools.validateBazarItem("",1,10);isTrue("bazar blank name",false);}
+        catch(Exception e){isTrue("bazar blank name",true);}
+        try{ExtraTools.validateBazarItem("চাল",0,10);isTrue("bazar qty 0",false);}
+        catch(Exception e){isTrue("bazar qty 0",true);}
+        try{ExtraTools.validateBazarItem("চাল",1,-10);isTrue("bazar price neg",false);}
+        catch(Exception e){isTrue("bazar price neg",true);}
+        // factorial large whole message + exact
+        try{CalcEngine.factorial(new BigDecimal("1E20"));isTrue("fact huge whole",false);}
+        catch(Exception e){isTrue("fact huge whole",e.getMessage().contains("Whole-number"));}
+        isTrue("fact 100 exact len",CalcEngine.factorialDisplay(new BigDecimal("100")).length()==158);
+        // BMI category = displayed value boundary
+        isTrue("bmi 24.996 overweight",CalcEngine.bmiCategory(24.996).equals("Overweight"));
+        isTrue("bmi 18.496 normal",CalcEngine.bmiCategory(18.496).equals("Normal"));
+        isTrue("bmi 29.996 obese",CalcEngine.bmiCategory(29.996).equals("Obese"));
+        isTrue("bmi 24.99 normal",CalcEngine.bmiCategory(24.99).equals("Normal"));
+        // ANS / append explicit multiply
+        isTrue("append ANS digit",CalcEngine.appendToken("ANS","2").equals("ANS×2"));
+        isTrue("append digit ANS",CalcEngine.appendToken("2","ANS").equals("2×ANS"));
+        isTrue("append ) digit",CalcEngine.appendToken("(2+3)","4").equals("(2+3)×4"));
+        // tape exact total
+        isTrue("tape thirds display 1",CalcEngine.format(
+            CalcEngine.tapeTotalExpressions(new String[]{"1÷3","1÷3","1÷3"},null)).equals("1"));
+        isTrue("tape sum exact",CalcEngine.tapeTotal(
+            new BigDecimal[]{new BigDecimal("0.1"),new BigDecimal("0.2")})
+            .compareTo(new BigDecimal("0.3"))==0);
+        // zakat cash-only, no metal price needed
+        approxD("zakat cash only",CalcEngine.zakatCashOnly(1000000,0,700000),25000,1e-9);
+        approxD("zakat cash below nisab",CalcEngine.zakatCashOnly(100000,0,700000),0,1e-12);
+        double[] zakCash=ExtraTools.zakatDetailedWithNisab(1000000,0,0,0,0,0,0,700000);
+        approxD("zakat detailed cash-only nisab",zakCash[2],25000,1e-9);
+        // salary part-time fractional days/hours
+        double[] salPt=ExtraTools.salary(30000,12.5,4.5,0,0);
+        approxD("salary part-time daily",salPt[0],2400,1e-9);
+        approxD("salary part-time hourly",salPt[1],2400/4.5,1e-9);
+        // discount paisa consistency final+saved=price, reverse roundtrip
+        BigDecimal dFin=CalcEngine.discountFinalPaisa(999,33);
+        isTrue("discount final paisa",dFin.compareTo(new BigDecimal("669.33"))==0);
+        isTrue("discount final+saved",dFin.add(CalcEngine.discountSavedPaisa(999,33))
+            .compareTo(new BigDecimal("999.00"))==0);
+        isTrue("discount reverse paisa",ExtraTools.discountOriginalPaisa(669.33,33)
+            .compareTo(new BigDecimal("999.00"))==0);
+        // ring: no negative US size
+        try{ExtraTools.ringSizes(30);isTrue("ring negative US refused",false);}
+        catch(Exception e){isTrue("ring negative US refused",true);}
+        approxD("ring US0 boundary",ExtraTools.ringSizes(36.54)[1],0,1e-9);
+        approxD("ring from diameter",ExtraTools.ringSizesFromDiameter(52/Math.PI)[1],
+            ExtraTools.ringSizes(52)[1],1e-9);
+        try{ExtraTools.ringSizesFromDiameter(-5);isTrue("ring diameter neg",false);}
+        catch(Exception e){isTrue("ring diameter neg",true);}
+        // planet age: Sun refused, planets fine
+        try{ExtraTools.planetAge(30,10);isTrue("planetAge sun refused",false);}
+        catch(Exception e){isTrue("planetAge sun refused",true);}
+        approxD("planetAge earth",ExtraTools.planetAge(30,0),30,1e-12);
+        // small/huge values never 0.00 / overflow
+        isTrue("moneySmart huge exact",CalcEngine.moneySmart(new BigDecimal("12345678901234567890.5"))
+            .equals("12,345,678,901,234,567,890.50"));
+        isTrue("money BigDecimal half up",CalcEngine.money(new BigDecimal("2.675")).equals("2.68"));
+        // copy precision: full, no parens, round-trips
+        isTrue("copyExact neg",CalcEngine.copyExact(new BigDecimal("-2.5")).equals("-2.5"));
+        isTrue("copyExact third roundtrip",CalcEngine.eval(
+            CalcEngine.copyExact(CalcEngine.eval("1÷3")))
+            .compareTo(CalcEngine.eval("1÷3"))==0);
+        isTrue("copyExact not display",CalcEngine.copyExact(CalcEngine.eval("1÷3")).length()>20);
+        // Roman friendly for negative/decimal
+        try{ExtraTools.romanConvert("-5");isTrue("roman negative friendly",false);}
+        catch(Exception e){isTrue("roman negative friendly",e.getMessage().contains("1-3999"));}
+        try{ExtraTools.romanConvert("3.5");isTrue("roman decimal friendly",false);}
+        catch(Exception e){isTrue("roman decimal friendly",e.getMessage().contains("whole"));}
+        // voice Bangla hundreds + negative
+        isTrue("voice দুইশো",ExtraTools.parseVoice("দুইশো").equals("200"));
+        isTrue("voice পাঁচশো পঞ্চাশ",ExtraTools.parseVoice("পাঁচশো পঞ্চাশ").equals("550"));
+        isTrue("voice এক হাজার দুইশো",ExtraTools.parseVoice("এক হাজার দুইশো").equals("1200"));
+        isTrue("voice ঋণাত্মক",ExtraTools.parseVoice("ঋণাত্মক পাঁচ").equals("-5"));
+        isTrue("voice negative en",ExtraTools.parseVoice("negative five").equals("-5"));
+        isTrue("voice ঋণাত্মক expr",ExtraTools.parseVoice("পাঁচ যোগ ঋণাত্মক তিন").equals("5+-3"));
+        eq(ExtraTools.parseVoice("পাঁচশো পঞ্চাশ যোগ পঞ্চাশ"),"600");
 System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }

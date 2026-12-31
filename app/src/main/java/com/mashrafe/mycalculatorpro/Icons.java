@@ -23,14 +23,47 @@ import java.util.Locale;
  * Hand-drawn, gradient-shaded icons for My Calculator Pro — no emoji.
  *
  *   View v = Icons.make(ctx, Icons.keyForTool(tool.id), 44, dark);
- *   View p = Icons.make(ctx, "planet:saturn", 40, dark);   // sun moon mercury
- *            // venus earth mars jupiter saturn uranus neptune pluto
- *   View c = Icons.make(ctx, "coin:btc", 40, dark);        // btc eth bnb usdt
- *            // sol xrp doge ada trx ton coin
- *   View k = Icons.make(ctx, Icons.keyForCategory(0), 40, dark);
- *   Drawable d = Icons.drawable("land", dark);
+ *   View p = Icons.make(ctx, Icons.keyForPlanet("শনি Saturn"), 40, dark);
+ *            // keyForPlanet accepts Bangla, English or "বাংলা English"
+ *            // names: সূর্য/Sun চাঁদ/Moon বুধ/Mercury শুক্র/Venus
+ *            // পৃথিবী/Earth মঙ্গল/Mars বৃহস্পতি/Jupiter শনি/Saturn
+ *            // ইউরেনাস/Uranus নেপচুন/Neptune প্লুটো/Pluto. Unknown names
+ *            // give "planet:unknown" (grey sphere + ?), never Pluto.
+ *   View c = Icons.make(ctx, Icons.keyForCoin("BTC"), 40, dark);
+ *            // btc eth bnb usdt sol xrp doge ada trx ton drawn as
+ *            // themselves; any other crypto symbol is a coin bearing
+ *            // that symbol's letters (never a ৳ coin). Fiat codes
+ *            // (BDT USD EUR GBP INR JPY CNY) draw their own symbol;
+ *            // Icons.keyForCurrency(code) is the same via "currency:".
+ *   View k = Icons.make(ctx, Icons.keyForCategory("weight"), 40, dark);
+ *   Drawable d = Icons.drawable("land", dark); // tool id, not category
  *
- * Every one of the 62 tool ids has its own distinct drawing. Icons are
+ * Category icon keys (14, in this order — CATEGORY_KEYS_14 /
+ * CATEGORY_ICON_KEYS_14, keyForCategory14(i), keyForCategory(name)):
+ *   money    -> cat_money       ৳ coin
+ *   land     -> cat_land        green hills, fence, sun
+ *   study    -> cat_study       graduation cap
+ *   body     -> cat_body        heart + ECG line
+ *   weight   -> cat_weight      bathroom scale with dial
+ *   length   -> cat_length      yellow tape measure
+ *   temperature -> cat_temperature thermometer + sun/snowflake
+ *   size     -> cat_size        parcel with dimension arrows
+ *   math     -> cat_math        board with pi / root / x-squared
+ *   time     -> cat_time        hourglass
+ *   ledger   -> cat_ledger      green ledger book with ৳
+ *   science  -> cat_science     atom
+ *   digital  -> cat_digital     circuit chip
+ *   liveprices -> cat_liveprices price tag + rising chart + live dot
+ * Legacy keys still draw: cat_home (house), cat_converter (swap
+ * arrows), cat_notebook (purple notebook). keyForCategory(int) keeps
+ * the OLD 8-category MainActivity.CATS order for existing callers;
+ * new code should use keyForCategory(name) / keyForCategory14(i).
+ * Note "land" and "liveprices" as raw drawIcon keys are TOOL ids;
+ * their categories are only reachable as cat_land / cat_liveprices
+ * (or via the keyForCategory helpers above).
+ *
+ * Every one of the 63 tool ids has its own distinct drawing (no tool
+ * reuses a category, planet or coin drawing unchanged). Icons are
  * drawn in a 100x100 unit space, scaled to the view, with cached paints.
  * The dark flag only adjusts outlines/shadows so pale icons stay visible
  * on both themes; the artwork itself is full colour in both.
@@ -53,20 +86,223 @@ public final class Icons {
         return make(ctx, key, sizeDp, true);
     }
 
-    /** Icon key for a tool id (each of the 62 tools draws distinctly). */
+    /** Icon key for a tool id (each of the 63 tools draws distinctly). */
     public static String keyForTool(String toolId) {
-        return toolId == null ? "calculator" : toolId.trim().toLowerCase(Locale.US);
+        String id = lower(toolId);
+        if (id.isEmpty()) return "calculator";
+        if (id.equals("conv")) return "cat_converter"; // bare converter
+        return id;
     }
 
-    /** Icon key for a category index 0-7 (MainActivity.CATS order). */
+    /** The 14 category names, in display order. */
+    public static final String[] CATEGORY_KEYS_14 = {
+        "money", "land", "study", "body", "weight", "length",
+        "temperature", "size", "math", "time", "ledger", "science",
+        "digital", "liveprices"};
+
+    /** Icon key for CATEGORY_KEYS_14[i] (same order). */
+    public static final String[] CATEGORY_ICON_KEYS_14 = {
+        "cat_money", "cat_land", "cat_study", "cat_body", "cat_weight",
+        "cat_length", "cat_temperature", "cat_size", "cat_math",
+        "cat_time", "cat_ledger", "cat_science", "cat_digital",
+        "cat_liveprices"};
+
+    public static int categoryCount14() { return CATEGORY_KEYS_14.length; }
+
+    /** Icon key for a 14-category index 0-13 (CATEGORY_KEYS_14 order). */
+    public static String keyForCategory14(int index) {
+        return (index >= 0 && index < CATEGORY_ICON_KEYS_14.length)
+            ? CATEGORY_ICON_KEYS_14[index] : "tools";
+    }
+
+    /**
+     * Icon key for a category index 0-7 in the OLD MainActivity.CATS
+     * order (money, land&construction, study, body, converter, math,
+     * time, notebook) — kept so existing callers keep working. The
+     * land&construction slot now draws cat_land and the notebook slot
+     * cat_ledger, matching their names. New code: keyForCategory14 /
+     * keyForCategory(String).
+     */
     public static String keyForCategory(int index) {
-        String[] k = {"cat_money","cat_home","cat_study","cat_body",
-                      "cat_converter","cat_math","cat_time","cat_notebook"};
-        return (index >= 0 && index < k.length) ? k[index] : "cat_converter";
+        String[] k = {"cat_money", "cat_land", "cat_study", "cat_body",
+                      "cat_converter", "cat_math", "cat_time", "cat_ledger"};
+        return (index >= 0 && index < k.length) ? k[index] : "tools";
     }
 
-    public static String keyForPlanet(String name) { return "planet:" + lower(name); }
-    public static String keyForCoin(String symbol) { return "coin:" + lower(symbol); }
+    /**
+     * Icon key for a category by name: any of the 14 names above, a
+     * legacy name (home/converter/notebook), a "cat_…" key, an English
+     * or Bangla category title, or a raw MainActivity.CATS string with
+     * emoji. Unknown names give the generic "tools" icon, never some
+     * other category's drawing.
+     */
+    public static String keyForCategory(String name) {
+        String k = lower(name);
+        if (k.startsWith("cat_")) k = k.substring(4);
+        for (int i = 0; i < CATEGORY_KEYS_14.length; i++)
+            if (k.equals(CATEGORY_KEYS_14[i])) return CATEGORY_ICON_KEYS_14[i];
+        if (k.equals("home") || k.equals("house")) return "cat_home";
+        if (k.equals("converter") || k.equals("convert")) return "cat_converter";
+        if (k.equals("notebook")) return "cat_notebook";
+        if (k.equals("live prices") || k.equals("live price")) return "cat_liveprices";
+        // Bangla / English titles and raw CATS strings (emoji included).
+        if (k.contains("লাইভ দাম")) return "cat_liveprices";
+        if (k.contains("টাকা") || k.contains("money")) return "cat_money";
+        if (k.contains("জমি") || k.contains("নির্মাণ") || k.contains("land"))
+            return "cat_land";
+        if (k.contains("পড়াশোনা") || k.contains("study")) return "cat_study";
+        if (k.contains("শরীর") || k.contains("body") || k.contains("health"))
+            return "cat_body";
+        if (k.contains("ওজন") || k.contains("weight")) return "cat_weight";
+        if (k.contains("দৈর্ঘ্য") || k.contains("length")) return "cat_length";
+        if (k.contains("তাপমাত্রা") || k.contains("temperature"))
+            return "cat_temperature";
+        if (k.contains("সাইজ") || k.contains("size")) return "cat_size";
+        if (k.contains("গণিত") || k.contains("math")) return "cat_math";
+        if (k.contains("সময়") || k.contains("time")) return "cat_time";
+        if (k.contains("হিসাবের খাতা") || k.contains("খাতা")
+                || k.contains("ledger") || k.contains("notebook"))
+            return "cat_ledger";
+        if (k.contains("বিজ্ঞান") || k.contains("science")) return "cat_science";
+        if (k.contains("ডিজিটাল") || k.contains("digital")) return "cat_digital";
+        if (k.contains("কনভার্টার") || k.contains("converter"))
+            return "cat_converter";
+        return "tools";
+    }
+
+    /**
+     * Canonical planet key for a Bangla, English or mixed
+     * "বাংলা English" name (e.g. "পৃথিবী Earth", "Pluto (বামন গ্রহ)"):
+     * sun moon mercury venus earth mars jupiter saturn uranus neptune
+     * pluto, or "unknown" when nothing matches.
+     */
+    public static String planetKey(String name) {
+        String k = lower(name);
+        if (k.isEmpty()) return "unknown";
+        // Bangla names first: they are unambiguous substrings.
+        if (k.contains("সূর্য") || k.contains("রবি")) return "sun";
+        if (k.contains("চাঁদ") || k.contains("চন্দ্র")) return "moon";
+        if (k.contains("বুধ")) return "mercury";
+        if (k.contains("শুক্র")) return "venus";
+        if (k.contains("পৃথিবী")) return "earth";
+        if (k.contains("মঙ্গল")) return "mars";
+        if (k.contains("বৃহস্পতি")) return "jupiter";
+        if (k.contains("শনি")) return "saturn";
+        if (k.contains("ইউরেনাস")) return "uranus";
+        if (k.contains("নেপচুন")) return "neptune";
+        if (k.contains("প্লুটো")) return "pluto";
+        // English: whole-token match so "earthquake" is not Earth.
+        for (String tok : k.split("[^a-z]+"))
+            for (String pl : PLANETS)
+                if (tok.equals(pl)) return pl;
+        return "unknown";
+    }
+
+    /** "planet:earth" etc. — see planetKey for accepted names. */
+    public static String keyForPlanet(String name) {
+        return "planet:" + planetKey(name);
+    }
+
+    /** Canonical coin symbol: aliases folded (bitcoin -> btc, …). */
+    public static String coinKey(String symbol) {
+        String k = lower(symbol).replaceAll("[^a-z0-9]", "");
+        if (k.isEmpty()) return "coin";
+        if (k.equals("bitcoin")) return "btc";
+        if (k.equals("ethereum")) return "eth";
+        if (k.equals("tether")) return "usdt";
+        if (k.equals("solana")) return "sol";
+        if (k.equals("ripple")) return "xrp";
+        if (k.equals("dogecoin")) return "doge";
+        if (k.equals("cardano")) return "ada";
+        if (k.equals("tron")) return "trx";
+        if (k.equals("toncoin")) return "ton";
+        if (k.equals("taka")) return "bdt";
+        if (k.equals("dollar")) return "usd";
+        return k;
+    }
+
+    /**
+     * Icon key for a crypto (or fiat) symbol. Known coins draw as
+     * themselves; an unknown symbol draws a coin bearing its own
+     * letters — never another coin's logo and never a ৳.
+     */
+    public static String keyForCoin(String symbol) {
+        return "coin:" + coinKey(symbol);
+    }
+
+    /** Same as keyForCoin, for callers that mean crypto specifically. */
+    public static String keyForCrypto(String symbol) { return keyForCoin(symbol); }
+
+    /** Icon key for a fiat currency code (BDT, USD, EUR, …). */
+    public static String keyForCurrency(String code) {
+        return "currency:" + coinKey(code);
+    }
+
+    /**
+     * Icon key for a unit name/symbol, matched to what the unit
+     * measures: kg/g/lb -> weight kettlebell, km/inch -> ruler,
+     * °C/°F -> thermometer, acre/কাঠা -> land plot, litre -> jug,
+     * km/h -> speed gauge, MB/GB -> database, cup/tbsp -> cooking pot,
+     * watt/kWh -> energy, psi/bar -> pressure gauge, ভরি/আনা/রতি ->
+     * gold. Anything unrecognised gets the generic converter arrows,
+     * not a wrong specific unit.
+     */
+    public static String keyForUnit(String unit) {
+        String k = lower(unit).replace(" ", "");
+        if (k.contains("ভরি") || k.contains("আনা") || k.contains("রতি")
+                || k.contains("karat") || k.contains("ক্যারাট")) return "gold";
+        if (k.contains("কাঠা") || k.contains("শতাংশ") || k.contains("বিঘা")
+                || k.contains("acre") || k.contains("hectare")
+                || k.contains("decimal") || k.contains("sqft")
+                || k.contains("sqm")) return "land";
+        if (k.equals("kg") || k.equals("g") || k.contains("gram")
+                || k.contains("pound") || k.equals("lb") || k.contains("ounce")
+                || k.equals("oz") || k.contains("ton") || k.contains("কেজি")
+                || k.contains("ওজন")) return "conv1";
+        if (k.contains("celsius") || k.contains("fahrenheit")
+                || k.contains("kelvin") || k.contains("°c") || k.contains("°f")
+                || k.contains("তাপমাত্রা")) return "conv2";
+        if (k.contains("litre") || k.contains("liter") || k.equals("ml")
+                || k.equals("l") || k.contains("gallon") || k.contains("লিটার"))
+            return "conv4";
+        if (k.contains("km/h") || k.contains("kmh") || k.contains("mph")
+                || k.contains("speed") || k.contains("গতি")) return "conv5";
+        if (k.equals("mb") || k.equals("gb") || k.equals("tb")
+                || k.equals("kb") || k.contains("byte") || k.contains("data")
+                || k.contains("ডেটা")) return "data";
+        if (k.contains("cup") || k.contains("tbsp") || k.contains("tsp")
+                || k.contains("spoon")) return "cooking";
+        if (k.contains("watt") || k.contains("kwh") || k.contains("joule")
+                || k.contains("calorie") || k.contains("energy")) return "energy";
+        if (k.contains("psi") || k.contains("bar") || k.contains("pascal")
+                || k.contains("pressure") || k.contains("চাপ")) return "pressure";
+        if (k.equals("km") || k.equals("m") || k.equals("cm") || k.equals("mm")
+                || k.contains("inch") || k.contains("feet") || k.equals("ft")
+                || k.contains("mile") || k.contains("গজ") || k.contains("হাত")
+                || k.contains("length") || k.contains("দৈর্ঘ্য")) return "conv0";
+        if (k.contains("second") || k.contains("minute") || k.contains("hour")
+                || k.equals("sec") || k.equals("min") || k.contains("সময়"))
+            return "conv6";
+        return "cat_converter";
+    }
+
+    /**
+     * Icon key for a size kind: shoe/foot -> sneaker, clothing/shirt/
+     * chest -> shirt, ring/finger -> ring, screen/display/tv ->
+     * monitor; anything else the generic size parcel (cat_size).
+     */
+    public static String keyForSize(String kind) {
+        String k = lower(kind);
+        if (k.contains("shoe") || k.contains("foot") || k.contains("জুতা"))
+            return "shoe";
+        if (k.contains("cloth") || k.contains("shirt") || k.contains("chest")
+                || k.contains("জামা") || k.contains("পোশাক")) return "clothing";
+        if (k.contains("ring") || k.contains("finger") || k.contains("আংটি"))
+            return "ring";
+        if (k.contains("screen") || k.contains("display") || k.contains("tv")
+                || k.contains("স্ক্রিন")) return "screen";
+        return "cat_size";
+    }
 
     /** Same artwork as a Drawable (for compound drawables, menus, …). */
     public static Drawable drawable(final String key, final boolean dark) {
@@ -337,6 +573,25 @@ public final class Icons {
         rr(g, 12, 62, 17, 68, 2, 0xFFEF5350);
     }
 
+    /** Generic fallback: grey disc + "?" — never another icon's drawing. */
+    private static void genericIcon(Canvas g, boolean dark) {
+        shadow(g, dark);
+        gc(g, 50, 50, 36, 0xFFB0BEC5, 0xFF607D8B);
+        tx(g, "?", 50, 51, 44, 0xFFFFFFFF);
+    }
+
+    /** The calculator itself (UI "calculator" key; cat_math is a board). */
+    private static void calculatorIcon(Canvas g, boolean dark) {
+        shadow(g, dark);
+        grr(g, 18, 14, 82, 88, 9, 0xFF37474F, 0xFF1C262C);
+        grr(g, 27, 23, 73, 40, 4, 0xFFDFF5D2, 0xFFAED581);
+        tx(g, "123", 50, 32, 15, 0xFF33691E);
+        int[] cols = {0xFFECEFF1, 0xFFECEFF1, 0xFFFFCA28, 0xFFECEFF1,
+                      0xFFECEFF1, 0xFFEF5350, 0xFFECEFF1, 0xFFECEFF1, 0xFF66BB6A};
+        for (int i = 0; i < 9; i++)
+            rr(g, 27 + (i % 3) * 17, 47 + (i / 3) * 13, 41 + (i % 3) * 17, 57 + (i / 3) * 13, 3, cols[i]);
+    }
+
     // --------------------------------------------------------------- planets
 
 
@@ -433,11 +688,15 @@ public final class Icons {
             arc(g, 50, 60, 25, 210, 120, 5, 0x88BBDEFB);
             e(g, 60, 44, 8, 4.5f, 0xFF0D2B73); // dark storm
             e(g, 38, 64, 7, 3, 0xCCFFFFFF);
-        } else { // pluto
+        } else if (name.equals("pluto")) {
             gc(g, 50, 50, 29, 0xFFFFE3C2, 0xFFB08968);
             heart(g, 50, 52, 13, 0xFFFFF3E0, 0xFFE8C39A); // heart-shaped plain
             c(g, 34, 34, 4, 0xFF8A6A4F); c(g, 66, 68, 5, 0xFF8A6A4F);
             star(g, 82, 20, 5, 0xFFFFD54F);
+        } else { // unknown body: plain grey sphere + ?, never Pluto
+            gc(g, 50, 50, 32, 0xFFCFD8DC, 0xFF78909C);
+            c(g, 38, 42, 5, 0xFF607D8B); c(g, 62, 60, 6, 0xFF607D8B);
+            tx(g, "?", 50, 51, 36, 0xFFFFFFFF);
         }
 
         // ---- realism pass: surface detail + terminator shading ----
@@ -485,9 +744,11 @@ public final class Icons {
             arc(g, 50, 52, 27, 180, 100, 3.5f, 0x88E3F2FD);
             e(g, 42, 36, 6, 2.4f, 0xDDFFFFFF);
             shadeSphere(g, 33);
-        } else {
+        } else if (name.equals("pluto")) {
             e(g, 38, 62, 8, 6, 0x558A6A4F);
             shadeSphere(g, 29);
+        } else {
+            shadeSphere(g, 32);
         }
     }
 
@@ -555,9 +816,41 @@ public final class Icons {
             coinBase(g, 0xFF5AC8FA, 0xFF0098EA, dark);
             pl(g, 0xFFFFFFFF, 30, 38, 70, 38, 50, 72);
             pl(g, 0xFFBDE9FF, 30, 38, 50, 50, 70, 38, 50, 72);
-        } else { // generic coin
+        } else if (sym.equals("bdt")) { // taka, green like the notes
+            coinBase(g, 0xFFA5D6A7, 0xFF2E7D32, dark);
+            tx(g, "৳", 50, 51, 44, 0xFFFFFFFF);
+        } else if (sym.equals("usd")) {
+            coinBase(g, 0xFF90CAF9, 0xFF1565C0, dark);
+            tx(g, "$", 50, 51, 44, 0xFFFFFFFF);
+        } else if (sym.equals("eur")) {
+            coinBase(g, 0xFF9FA8DA, 0xFF283593, dark);
+            tx(g, "€", 50, 51, 42, 0xFFFFFFFF);
+        } else if (sym.equals("gbp")) {
+            coinBase(g, 0xFFCE93D8, 0xFF6A1B9A, dark);
+            tx(g, "£", 50, 51, 42, 0xFFFFFFFF);
+        } else if (sym.equals("inr")) {
+            coinBase(g, 0xFFFFCC80, 0xFFEF6C00, dark);
+            tx(g, "₹", 50, 51, 42, 0xFFFFFFFF);
+        } else if (sym.equals("jpy")) {
+            coinBase(g, 0xFFFFAB91, 0xFFC62828, dark);
+            tx(g, "¥", 50, 51, 42, 0xFFFFFFFF);
+        } else if (sym.equals("cny")) {
+            coinBase(g, 0xFFFFCDD2, 0xFFAD1457, dark);
+            tx(g, "¥", 50, 51, 42, 0xFFFFFFFF);
+        } else if (sym.equals("coin") || sym.equals("generic") || sym.isEmpty()) {
+            // The plain money coin (cat_money). Only reached when the
+            // caller asked for a generic coin, not for a real symbol.
             coinBase(g, 0xFFFFE082, 0xFFF9A825, dark);
             tx(g, "৳", 50, 51, 44, 0xFF7A4A00);
+        } else {
+            // Unknown crypto/fiat symbol: a coin bearing its own
+            // letters, so 250 listed coins never all look like taka
+            // or like each other.
+            coinBase(g, 0xFFB39DDB, 0xFF5E35B1, dark);
+            String label = sym.toUpperCase(Locale.US);
+            if (label.length() > 4) label = label.substring(0, 4);
+            tx(g, label, 50, 51, label.length() <= 2 ? 34
+                    : label.length() == 3 ? 27 : 21, 0xFFFFFFFF);
         }
     }
 
@@ -600,19 +893,166 @@ public final class Icons {
             arc(g, 50, 50, 30, 20, 190, 11, 0xFF5E35B1);
             pl(g, 0xFF26A69A, 78, 22, 86, 40, 66, 38);
             pl(g, 0xFF5E35B1, 22, 78, 14, 60, 34, 62);
-        } else if (key.equals("cat_math")) {
+        } else if (key.equals("cat_math")) { // board: pi, root, x-squared
             shadow(g, dark);
-            grr(g, 18, 14, 82, 88, 9, 0xFF37474F, 0xFF1C262C);
-            grr(g, 27, 23, 73, 40, 4, 0xFFDFF5D2, 0xFFAED581);
-            tx(g, "123", 50, 32, 15, 0xFF33691E);
-            int[] cols = {0xFFECEFF1, 0xFFECEFF1, 0xFFFFCA28, 0xFFECEFF1,
-                          0xFFECEFF1, 0xFFEF5350, 0xFFECEFF1, 0xFFECEFF1, 0xFF66BB6A};
-            for (int i = 0; i < 9; i++)
-                rr(g, 27 + (i % 3) * 17, 47 + (i / 3) * 13, 41 + (i % 3) * 17, 57 + (i / 3) * 13, 3, cols[i]);
-        } else if (key.equals("cat_time")) {
+            grr(g, 12, 16, 88, 80, 7, 0xFF2E5E4E, 0xFF17453A);
+            S.setShader(null); S.setColor(0xFF8D5A2B); S.setStrokeWidth(6);
+            g.drawRoundRect(new RectF(12, 16, 88, 80), 7, 7, S); // frame
+            tx(g, "π", 34, 42, 34, 0xFFFFFFFF);
+            tx(g, "√x", 66, 42, 26, 0xFFFFF59D);
+            tx(g, "x²", 34, 68, 26, 0xFFA5D6A7);
+            tx(g, "÷", 66, 68, 32, 0xFFFFAB91);
+            ln(g, 30, 80, 24, 92, 6, 0xFF8D5A2B);
+            ln(g, 70, 80, 76, 92, 6, 0xFF8D5A2B);
+        } else if (key.equals("cat_time")) { // hourglass
             shadow(g, dark);
-            clockFace(g, 50, 52, 36, 0xFF5E35B1, dark);
-        } else { // cat_notebook
+            rr(g, 28, 10, 72, 19, 4, 0xFF5E35B1);
+            rr(g, 28, 81, 72, 90, 4, 0xFF5E35B1);
+            Path glass = new Path();
+            glass.moveTo(34, 19); glass.lineTo(66, 19);
+            glass.cubicTo(66, 38, 54, 44, 50, 50);
+            glass.cubicTo(54, 56, 66, 62, 66, 81);
+            glass.lineTo(34, 81);
+            glass.cubicTo(34, 62, 46, 56, 50, 50);
+            glass.cubicTo(46, 44, 34, 38, 34, 19);
+            glass.close();
+            F.setShader(new LinearGradient(0, 18, 0, 82,
+                0xFFE3F2FD, 0xFFBBDEFB, Shader.TileMode.CLAMP));
+            g.drawPath(glass, F); F.setShader(null);
+            pl(g, 0xFFFFB300, 40, 26, 60, 26, 50, 46); // top sand
+            ln(g, 50, 48, 50, 70, 3.5f, 0xFFFFB300);   // falling stream
+            pl(g, 0xFFFF8F00, 38, 81, 62, 81, 50, 66); // bottom sand
+            ln(g, 32, 19, 32, 81, 5, 0xFF7E57C2);
+            ln(g, 68, 19, 68, 81, 5, 0xFF7E57C2);
+        } else if (key.equals("cat_land")) { // hills, fence, sun
+            shadow(g, dark);
+            gc(g, 76, 24, 11, 0xFFFFF59D, 0xFFFFB300);
+            Path hill = new Path();
+            hill.moveTo(6, 86); hill.cubicTo(20, 48, 44, 40, 60, 56);
+            hill.cubicTo(74, 68, 86, 66, 94, 86); hill.close();
+            F.setShader(new LinearGradient(0, 40, 0, 88,
+                0xFF81C784, 0xFF2E7D32, Shader.TileMode.CLAMP));
+            g.drawPath(hill, F); F.setShader(null);
+            Path hill2 = new Path();
+            hill2.moveTo(6, 86); hill2.cubicTo(26, 62, 52, 60, 70, 74);
+            hill2.cubicTo(82, 82, 90, 82, 94, 86); hill2.close();
+            F.setColor(0xFF43A047); g.drawPath(hill2, F);
+            for (int i = 0; i < 4; i++) { // fence posts
+                float x = 24 + i * 16;
+                rr(g, x, 58 - (i % 2) * 4, x + 5, 76 - (i % 2) * 4, 2, 0xFF8D5A2B);
+            }
+            ln(g, 20, 64, 78, 60, 4, 0xFFA9713F);
+            gc(g, 22, 34, 10, 0xFF66BB6A, 0xFF2E7D32); // tree
+            rr(g, 20, 40, 25, 54, 2, 0xFF6D3B1E);
+        } else if (key.equals("cat_weight")) { // bathroom scale + dial
+            shadow(g, dark);
+            grr(g, 18, 22, 82, 86, 12, 0xFFECEFF1, 0xFFB0BEC5);
+            grr(g, 24, 28, 76, 80, 9, 0xFF4DB6AC, 0xFF00796B);
+            gc(g, 50, 46, 15, 0xFFFFFFFF, 0xFFDCE3EE);
+            arc(g, 50, 46, 10, 180, 180, 4, 0xFFEF5350);
+            ln(g, 50, 46, 57, 39, 3.5f, 0xFF37474F);
+            c(g, 50, 46, 3, 0xFF37474F);
+            e(g, 38, 72, 8, 5, 0x66000000);
+            e(g, 62, 72, 8, 5, 0x66000000);
+            tx(g, "kg", 50, 66, 13, 0xFFFFFFFF);
+        } else if (key.equals("cat_length")) { // tape measure
+            shadow(g, dark);
+            grr(g, 12, 34, 52, 82, 12, 0xFFFFCA28, 0xFFFF8F00);
+            gc(g, 32, 58, 13, 0xFF37474F, 0xFF102027);
+            gc(g, 32, 58, 6, 0xFFFFE082, 0xFFFFB300);
+            grr(g, 48, 50, 94, 66, 3, 0xFFFFF8E1, 0xFFFFE082); // extended tape
+            for (int i = 0; i < 5; i++) {
+                float x = 56 + i * 8.5f;
+                ln(g, x, 50, x, i % 2 == 0 ? 60 : 56, 2.5f, 0xFF6D4C00);
+            }
+            rr(g, 90, 46, 96, 70, 2, 0xFF546E7A); // end hook
+        } else if (key.equals("cat_temperature")) { // thermometer, sun+snow
+            shadow(g, dark);
+            gc(g, 24, 26, 12, 0xFFFFF59D, 0xFFFFB300);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                ln(g, 24 + (float) (15 * Math.cos(a)), 26 + (float) (15 * Math.sin(a)),
+                      24 + (float) (19 * Math.cos(a)), 26 + (float) (19 * Math.sin(a)),
+                      3.5f, 0xFFFFA726);
+            }
+            grr(g, 52, 10, 68, 66, 8, 0xFFFFFFFF, dark ? 0xFFC9D2E0 : 0xFFDCE3EE);
+            rr(g, 56, 34, 64, 66, 4, 0xFFEF5350);
+            gc(g, 60, 76, 15, 0xFFFF8A80, 0xFFC62828);
+            int snow = dark ? 0xFFBBDEFB : 0xFF42A5F5;
+            for (int i = 0; i < 3; i++) {
+                double a = i * Math.PI / 3;
+                ln(g, 24 - (float) (11 * Math.cos(a)), 72 - (float) (11 * Math.sin(a)),
+                      24 + (float) (11 * Math.cos(a)), 72 + (float) (11 * Math.sin(a)),
+                      4, snow);
+            }
+            c(g, 24, 72, 3.5f, snow);
+        } else if (key.equals("cat_size")) { // parcel + dimension arrows
+            shadow(g, dark);
+            grr(g, 26, 34, 78, 82, 5, 0xFFD7A86E, 0xFFB07B4F);
+            rr(g, 26, 34, 78, 48, 5, 0xFFC08A52);
+            ln(g, 52, 34, 52, 82, 5, 0xFF8D5A2B);
+            ln(g, 26, 48, 78, 48, 4, 0xFF8D5A2B);
+            int ar = 0xFF1565C0;
+            ln(g, 26, 24, 78, 24, 5, ar);
+            pl(g, ar, 26, 24, 36, 18, 36, 30);
+            pl(g, ar, 78, 24, 68, 18, 68, 30);
+            ln(g, 88, 34, 88, 82, 5, ar);
+            pl(g, ar, 88, 34, 82, 44, 94, 44);
+            pl(g, ar, 88, 82, 82, 72, 94, 72);
+        } else if (key.equals("cat_ledger")) { // green ledger, ৳ + lines
+            shadow(g, dark);
+            grr(g, 24, 10, 82, 90, 6, 0xFF2E7D32, 0xFF1B5E20);
+            rr(g, 24, 10, 35, 90, 5, 0xFF14401A);
+            grr(g, 42, 20, 74, 46, 4, 0xFFFFF8E1, 0xFFFFECB3);
+            tx(g, "৳", 58, 34, 22, 0xFF2E7D32);
+            rr(g, 42, 56, 74, 61, 2.5f, 0xFFA5D6A7);
+            rr(g, 42, 66, 68, 71, 2.5f, 0xFF81C784);
+            rr(g, 42, 76, 72, 81, 2.5f, 0xFFA5D6A7);
+            ln(g, 78, 62, 90, 50, 6, 0xFFFFB300); // pencil
+            pl(g, 0xFFFFE0B2, 90, 50, 94, 44, 84, 46);
+        } else if (key.equals("cat_science")) { // atom
+            shadow(g, dark);
+            int[] cols = {0xFF42A5F5, 0xFF66BB6A, 0xFFFFA726};
+            for (int i = 0; i < 3; i++) {
+                g.save(); g.rotate(i * 60, 50, 50);
+                S.setShader(null); S.setColor(cols[i]); S.setStrokeWidth(5);
+                g.drawOval(new RectF(10, 32, 90, 68), S);
+                c(g, 90, 50, 6, cols[i]); // electron
+                g.restore();
+            }
+            gc(g, 50, 50, 12, 0xFFFF8A80, 0xFFC62828); // nucleus
+            c(g, 46, 46, 3.5f, 0x66FFFFFF);
+        } else if (key.equals("cat_digital")) { // circuit chip
+            shadow(g, dark);
+            for (int i = 0; i < 4; i++) {
+                float t = 30 + i * 13.5f;
+                rr(g, t, 12, t + 6, 24, 2, 0xFF90A4AE);
+                rr(g, t, 76, t + 6, 88, 2, 0xFF90A4AE);
+                rr(g, 12, t, 24, t + 6, 2, 0xFF90A4AE);
+                rr(g, 76, t, 88, t + 6, 2, 0xFF90A4AE);
+            }
+            grr(g, 24, 24, 76, 76, 8, 0xFF37474F, 0xFF102027);
+            grr(g, 36, 36, 64, 64, 5, 0xFF26A69A, 0xFF00695C);
+            tx(g, "01", 50, 51, 20, 0xFFFFFFFF);
+            c(g, 31, 31, 3, 0xFFFFD54F);
+        } else if (key.equals("cat_liveprices")) { // tag + chart + live dot
+            shadow(g, dark);
+            Path tag = new Path();
+            tag.moveTo(14, 26); tag.lineTo(58, 12); tag.lineTo(88, 42);
+            tag.lineTo(56, 88); tag.lineTo(14, 62); tag.close();
+            F.setShader(new LinearGradient(0, 10, 0, 90,
+                0xFF26A69A, 0xFF00695C, Shader.TileMode.CLAMP));
+            g.drawPath(tag, F); F.setShader(null);
+            c(g, 30, 32, 6, dark ? 0xFF20242C : 0xFFFFFFFF);
+            ring(g, 30, 32, 6, 3, 0xFFB2DFDB);
+            Path lp = new Path();
+            lp.moveTo(30, 68); lp.lineTo(44, 54); lp.lineTo(54, 62);
+            lp.lineTo(70, 42);
+            S.setShader(null); S.setColor(0xFFFFFFFF); S.setStrokeWidth(5.5f);
+            g.drawPath(lp, S);
+            c(g, 70, 42, 6, 0xFFFF5252);
+            ring(g, 70, 42, 11, 3.5f, 0xAAFF5252);
+        } else if (key.equals("cat_notebook")) {
             shadow(g, dark);
             grr(g, 26, 12, 80, 88, 6, 0xFF7E57C2, 0xFF4527A0);
             rr(g, 26, 12, 36, 88, 5, 0xFF311B92);
@@ -621,6 +1061,8 @@ public final class Icons {
             rr(g, 44, 42, 72, 47, 2.5f, 0xFFB39DDB);
             rr(g, 44, 54, 66, 59, 2.5f, 0xFFB39DDB);
             rr(g, 44, 66, 70, 71, 2.5f, 0xFFB39DDB);
+        } else {
+            genericIcon(g, dark); // unknown category, not the notebook
         }
     }
 
@@ -792,9 +1234,13 @@ public final class Icons {
             c(g, 50, 58, 7, 0xFF37474F); c(g, 50, 58, 3, 0xFFFFFFFF);
             tx(g, "km/h", 50, 80, 15, dark ? 0xFFCFD8DC : 0xFF546E7A);
             break;
-        case "conv6":
+        case "conv6": // time converter: clock + swap arrows
             shadow(g, dark);
-            clockFace(g, 50, 50, 37, 0xFF00897B, dark);
+            clockFace(g, 44, 48, 31, 0xFF00897B, dark);
+            arc(g, 72, 72, 17, -150, 190, 7, 0xFFFFA726);
+            pl(g, 0xFFFFA726, 88, 56, 92, 70, 78, 70);
+            arc(g, 72, 72, 17, 30, 190, 7, 0xFF5E35B1);
+            pl(g, 0xFF5E35B1, 56, 88, 52, 74, 66, 74);
             break;
         case "percent":
             shadow(g, dark);
@@ -895,8 +1341,14 @@ public final class Icons {
             gc(g, 34, 58, 12, 0xFFA5D6A7, 0xFF2E7D32);
             tx(g, "৳", 34, 59, 15, 0xFFFFFFFF);
             break;
-        case "gpa":
-            category(g, "cat_study", dark);
+        case "gpa": // report card with GPA + stars (not the study cap)
+            shadow(g, dark);
+            doc(g, 22, 10, 78, 90, dark);
+            tx(g, "GPA", 50, 34, 24, 0xFF4527A0);
+            tx(g, "4.00", 50, 58, 26, 0xFF2E7D32);
+            star(g, 36, 78, 8, 0xFFFFB300);
+            star(g, 50, 78, 8, 0xFFFFB300);
+            star(g, 64, 78, 8, 0xFFFFB300);
             break;
         case "marks": // paper A+
             shadow(g, dark);
@@ -1031,8 +1483,10 @@ public final class Icons {
             pl(g, 0xFF80CBC4, 14, 46, 86, 46, 83, 58, 17, 58);
             for (int i = 0; i < 4; i++) ln(g, 30 + i * 13, 50, 33 + i * 11, 82, 4, 0xFF00796B);
             break;
-        case "planet":
+        case "planet": // planet weight: Saturn + kg badge
             planet(g, "saturn", dark);
+            gc(g, 76, 76, 17, 0xFFFF8A65, 0xFFD84315);
+            tx(g, "kg", 76, 77, 16, 0xFFFFFFFF);
             break;
         case "shoe": // sneaker
             shadow(g, dark);
@@ -1168,7 +1622,7 @@ public final class Icons {
             tx(g, "৳", 30, 35, 14, 0xFF7A4A00);
             break;
         default:
-            category(g, "cat_math", dark);
+            genericIcon(g, dark); // unknown tool id
             break;
         }
     }
@@ -1220,9 +1674,12 @@ public final class Icons {
             star(g, 50, 52, 36, 0xFFFFB300);
             star(g, 50, 50, 30, 0xFFFFCA28);
             break;
-        case "recent":
+        case "recent": // clock + small back-arrow badge
             shadow(g, dark);
-            clockFace(g, 50, 50, 36, 0xFF00897B, dark);
+            clockFace(g, 46, 52, 34, 0xFF00897B, dark);
+            gc(g, 78, 26, 16, 0xFFFFB74D, 0xFFEF6C00);
+            arc(g, 78, 26, 8, -40, 260, 4, 0xFFFFFFFF);
+            pl(g, 0xFFFFFFFF, 86, 14, 90, 24, 80, 24);
             break;
         case "menu":
             ln(g, 22, 32, 78, 32, 9, ink);
@@ -1234,7 +1691,7 @@ public final class Icons {
             ln(g, 36, 50, 66, 78, 11, ink);
             break;
         case "calculator":
-            category(g, "cat_math", dark); break;
+            calculatorIcon(g, dark); break;
         case "language": // globe with অ
             shadow(g, dark);
             gc(g, 50, 50, 36, 0xFF81D4FA, 0xFF1565C0);
@@ -1316,7 +1773,7 @@ public final class Icons {
             ln(g, 64, 36, 36, 64, 9, 0xFFFFFFFF);
             break;
         default:
-            category(g, "cat_math", dark);
+            genericIcon(g, dark); // unknown UI key
             break;
         }
     }
@@ -1327,7 +1784,8 @@ public final class Icons {
         "mars","jupiter","saturn","uranus","neptune","pluto"};
     private static final String[] COINS = {"btc","eth","bnb","usdt","sol","xrp",
         "doge","ada","trx","ton","coin","bitcoin","ethereum","tether","solana",
-        "ripple","dogecoin","cardano","tron","toncoin"};
+        "ripple","dogecoin","cardano","tron","toncoin",
+        "bdt","usd","eur","gbp","inr","jpy","cny","taka","dollar"};
     private static final String[] TOOL_IDS = {
         "emi","sinterest","cinterest","discount","profit","zakat","tax","currency",
         "split","bmi","bmr","age","conv0","conv1","conv2","conv3","conv4","conv5",
@@ -1340,25 +1798,27 @@ public final class Icons {
 
     public static int toolIconCount() { return TOOL_IDS.length; }
     public static int planetCount() { return PLANETS.length; }
-    public static int coinCount() { return 11; } // 10 named + generic
+    /** 10 named crypto + 7 fiat symbols + generic; unknown symbols
+     *  additionally draw their own letters, so this is a floor. */
+    public static int coinCount() { return 18; }
 
     private static boolean in(String[] arr, String v) {
         for (String s : arr) if (s.equals(v)) return true;
         return false;
     }
 
-    /** Draw any key into bounds (used by IconView and drawable()). */
+    /**
+     * Draw any key into bounds (used by IconView and drawable()).
+     * Accepted keys: tool ids, UI keys, "planet:<name>" / a planet name
+     * in Bangla, English or "বাংলা English", "coin:<symbol>" /
+     * "crypto:<symbol>" / "currency:<code>", "cat:<name>" / "cat_<name>"
+     * / a category name or raw CATS title, "tool:<id>", "unit:<unit>",
+     * "size:<kind>". Tool ids win over same-named categories ("land",
+     * "liveprices", "currency", "planet" are tools as raw keys).
+     */
     public static void drawIcon(Canvas canvas, String key, RectF bounds, boolean dark) {
         if (canvas == null || bounds == null || bounds.width() <= 0) return;
         String k = lower(key);
-        // category passed as raw MainActivity.CATS string (with emoji)
-        if (k.contains("টাকা")) k = "cat_money";
-        else if (k.contains("জমি ও নির্মাণ")) k = "cat_home";
-        else if (k.contains("পড়াশোনা")) k = "cat_study";
-        else if (k.contains("শরীর")) k = "cat_body";
-        else if (k.contains("গণিত")) k = "cat_math";
-        else if (k.contains("হিসাবের খাতা")) k = "cat_notebook";
-        else if (k.equals("💰") || k.equals("money")) k = "cat_money";
 
         String prefix = null;
         int colon = k.indexOf(':');
@@ -1370,19 +1830,50 @@ public final class Icons {
         canvas.translate((bounds.width() - s * 100f) / 2f, (bounds.height() - s * 100f) / 2f);
         canvas.scale(s, s);
 
-        if ("planet".equals(prefix) || (prefix == null && in(PLANETS, k))) {
-            planet(canvas, k, dark);
-        } else if ("coin".equals(prefix) || (prefix == null && in(COINS, k))) {
-            coin(canvas, k, dark);
+        if ("planet".equals(prefix)) {
+            planet(canvas, planetKey(k), dark);
+        } else if ("coin".equals(prefix) || "crypto".equals(prefix)
+                || "currency".equals(prefix)) {
+            coin(canvas, coinKey(k), dark);
         } else if ("cat".equals(prefix)) {
-            category(canvas, "cat_" + k, dark);
+            category(canvas, keyForCategory(k), dark);
+        } else if ("tool".equals(prefix)) {
+            tool(canvas, k, dark);
+        } else if ("unit".equals(prefix)) {
+            drawIcon(canvas, keyForUnit(k), new RectF(0, 0, 100, 100), dark);
+        } else if ("size".equals(prefix)) {
+            drawIcon(canvas, keyForSize(k), new RectF(0, 0, 100, 100), dark);
+        } else if (k.equals("conv")) {
+            category(canvas, "cat_converter", dark);
+        } else if (in(TOOL_IDS, k)) {
+            tool(canvas, k, dark);
         } else if (k.startsWith("cat_")) {
             category(canvas, k, dark);
-        } else if ("tool".equals(prefix) || in(TOOL_IDS, k)) {
-            tool(canvas, k, dark);
+        } else if (!keyForCategory(k).equals("tools")
+                && (k.contains(" ") || hasBangla(k) || isCategoryName(k))) {
+            // Category title / raw CATS string / bare category name.
+            // (Bare "land"/"liveprices" never reach here: tool ids above.)
+            category(canvas, keyForCategory(k), dark);
+        } else if (!planetKey(k).equals("unknown")) {
+            planet(canvas, planetKey(k), dark);
+        } else if (in(COINS, k)) {
+            coin(canvas, coinKey(k), dark);
         } else {
             ui(canvas, k, dark);
         }
         canvas.restore();
+    }
+
+    private static boolean hasBangla(String k) {
+        for (int i = 0; i < k.length(); i++) {
+            char c = k.charAt(i);
+            if (c >= '\u0980' && c <= '\u09ff') return true;
+        }
+        return false;
+    }
+
+    private static boolean isCategoryName(String k) {
+        for (String n : CATEGORY_KEYS_14) if (n.equals(k)) return true;
+        return k.equals("home") || k.equals("converter") || k.equals("notebook");
     }
 }

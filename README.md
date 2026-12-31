@@ -2,27 +2,27 @@
 
 Basic calculator with big real-calculator keys (brackets, %, ANS,
 memory MC/MR/M+/M−, exact BigDecimal arithmetic) plus 63 everyday
-tools in 8 categories:
+tools in 14 categories:
 
-- 💰 টাকা ও বাজার (14) — Loan/EMI with month-by-month schedule,
-  interest, discount (with reverse), profit/loss, detailed Zakat,
-  tax/VAT, any-to-any currency+crypto converter (all world currencies 150+ and top 250 crypto, live rates, custom coin lookup), tip & split, salary, unit-price compare,
-  electricity bill estimate, fuel cost, gold (ভরি/আনা/রতি, karat purity)
-- 🏠 জমি ও নির্মাণ (2) — land (শতাংশ/কাঠা/বিঘা/একর/ছটাক/গণ্ডা),
-  wall construction estimate
-- 🎓 পড়াশোনা (5) — GPA/CGPA, marks & grade, percentage, average, ratio
-- ❤️ শরীর (8) — BMI, BMR, age, water intake, sleep cycles,
-  birthday countdown, dog/cat age, steps to km + calories
-- 🔄 Converter (20) — length, weight, temperature, area, volume,
-  speed, time, data + download time, cooking measures, planet weight
-  (Sun, all planets, Moon, Pluto), shoe/clothing/ring/screen size,
-  energy/power, pressure, thunder distance, earthquake energy,
-  planet age, speed + travel time
+- 💰 টাকা ও বাজার (12) — Loan/EMI, interest, discount, profit/loss,
+  detailed Zakat, tax/VAT, tip & split, electricity, fuel, salary,
+  unit-price compare
+- 🏠 জমি ও নির্মাণ (2) — land, wall construction estimate
+- 🎓 পড়াশোনা (5) — percentage, average, ratio, GPA/CGPA, marks & grade
+- ❤️ শরীর (8) — BMI, BMR, age, water, birthday, sleep, dog/cat age, steps
+- ⚖️ ওজন (4) — weight converter, planet weight, cooking measures, gold
+- 📏 দৈর্ঘ্য (3) — length, area, volume converters
+- 🌡️ তাপমাত্রা ও শক্তি (3) — temperature, energy/power, pressure
+- 👕 Size (4) — shoe, clothing, ring, screen size
 - 🧮 গণিত (7) — GCD/LCM, prime, fraction, power & root, factorial,
-  number to words (Bangla + English), Roman numerals
-- ⏱️ সময় (3) — stopwatch with laps + timer with presets and alarm,
-  date difference, time add/subtract
-- 📝 হিসাবের খাতা (3) — calculation tape, bazar list, voice হিসাব
+  number to words, Roman numerals
+- ⏱️ সময় (6) — date, time, stopwatch & timer, time/speed converters,
+  speed & travel time
+- 📝 হিসাবের খাতা (3) — calculation tape, voice হিসাব, bazar list
+- 🔬 বিজ্ঞান (3) — thunder distance, earthquake energy, planet age
+- 📱 ডিজিটাল (2) — any-to-any currency+crypto converter, data converter
+- 📈 Live দাম (1) — gold/silver/remittance live; fuel, electricity,
+  LPG, DSE, essentials, cement/rod honest manual last-known prices
 
 Search (Bangla + English, searches all categories), Favourite,
 Recent, History, Dark/Mid/Light/System themes. Back returns to the
@@ -43,5 +43,5 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 457 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 520 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.

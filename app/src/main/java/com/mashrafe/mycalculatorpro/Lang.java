@@ -19,8 +19,15 @@ import java.util.TimeZone;
  *   Lang.setMode("bn"|"en"|"system");// when the user changes the setting
  *   Lang.t("হোম", "Home")            // pick by current language
  *   Lang.s("home")                   // dictionary lookup by key
- *   Lang.toolName("land")            // translated tool name (all 62 tools)
- *   Lang.catName(0) / Lang.catName("💰 টাকা ও বাজার")
+ *   Lang.toolName("land")            // translated tool name (all 63 tools)
+ *   Lang.catName(0) / Lang.catName("💰 টাকা ও বাজার")  // old 8 categories
+ *   Lang.catName14(4) / Lang.catName("weight")          // new 14 categories
+ * Default mode is "system": Bangla when the device language is Bangla,
+ * English otherwise, until the user picks বাংলা/English explicitly.
+ * Terms that read better in English stay English even in Bangla mode
+ * (Loan / EMI, Currency Converter, BMI, GPA / CGPA, Stopwatch & Timer,
+ * Length/Weight/Temperature Converter, …) — that is deliberate, do not
+ * "translate" them.
  *   Lang.num("123")                  // digits in current language
  *   Lang.fmtDateTime(millis)         // Asia/Dhaka, 12-hour, bn/en
  *   Lang.lastUpdated(millis)
@@ -72,18 +79,43 @@ public final class Lang {
     public static String normaliseMode(String m) {
         if (m == null) return MODE_SYSTEM;
         m = m.trim().toLowerCase(Locale.US);
-        if (m.equals("bn") || m.equals("bangla") || m.equals("bengali")) return MODE_BN;
-        if (m.equals("en") || m.equals("english")) return MODE_EN;
+        if (m.equals("bn") || m.startsWith("bn-") || m.startsWith("bn_")
+                || m.equals("bangla") || m.equals("bengali")
+                || m.equals("বাংলা")) return MODE_BN;
+        if (m.equals("en") || m.startsWith("en-") || m.startsWith("en_")
+                || m.equals("english")) return MODE_EN;
+        // "system", "auto", "default" and anything unknown: follow device.
         return MODE_SYSTEM;
+    }
+
+    /**
+     * Device language: "bn" when the system locale is Bangla, else "en".
+     * Reads the system configuration (not the app locale, which the app
+     * itself may have overridden), falling back to Locale.getDefault().
+     */
+    public static String systemLang() {
+        try {
+            android.content.res.Configuration cfg =
+                android.content.res.Resources.getSystem().getConfiguration();
+            Locale loc = cfg.getLocales().isEmpty()
+                ? Locale.getDefault() : cfg.getLocales().get(0);
+            if (loc != null && "bn".equals(loc.getLanguage())) return MODE_BN;
+            if (loc != null) return MODE_EN;
+        } catch (Throwable ignored) {
+            // Non-Android / unit-test environment: fall through.
+        }
+        return "bn".equals(Locale.getDefault().getLanguage()) ? MODE_BN : MODE_EN;
     }
 
     /** Resolve a mode to a concrete language: "bn" or "en". */
     public static String resolve(String m) {
         m = normaliseMode(m);
         if (m.equals(MODE_BN) || m.equals(MODE_EN)) return m;
-        String sys = Locale.getDefault().getLanguage();
-        return "bn".equals(sys) ? MODE_BN : MODE_EN;
+        return systemLang();
     }
+
+    /** True when the current mode follows the device language. */
+    public static boolean isSystemMode() { return MODE_SYSTEM.equals(mode); }
 
     /** Current concrete language: "bn" or "en". */
     public static String lang() { return resolve(mode); }
@@ -150,18 +182,40 @@ public final class Lang {
     public static String fmtNum(double v, int decimals) {
         DecimalFormatSymbols sym = new DecimalFormatSymbols(Locale.US);
         String pattern;
-        if (decimals < 0) pattern = "#,##,##0.########";
-        else if (decimals == 0) pattern = "#,##,##0";
+        if (decimals < 0) pattern = "0.########";
+        else if (decimals == 0) pattern = "0";
         else {
-            StringBuilder p = new StringBuilder("#,##,##0.");
+            StringBuilder p = new StringBuilder("0.");
             for (int i = 0; i < decimals; i++) p.append('0');
             pattern = p.toString();
         }
         DecimalFormat df = new DecimalFormat(pattern, sym);
-        // The "#,##,##0" pattern itself encodes Bangladeshi grouping
-        // (last group 3, then groups of 2) in Android's DecimalFormat.
-        df.setGroupingSize(3);
-        return num(df.format(v));
+        df.setGroupingUsed(false);
+        // Group by hand: a "#,##,##0" pattern alone still produces
+        // western grouping (12,345,678) on the JVM/Android, whereas
+        // Bangladesh uses lakh grouping (1,23,45,678).
+        return num(lakhGroup(df.format(v)));
+    }
+
+    /** "12345678.5" -> "1,23,45,678.5"; "-1234" -> "-1,234". */
+    static String lakhGroup(String plain) {
+        String sign = "";
+        if (plain.startsWith("-") || plain.startsWith("+")) {
+            sign = plain.substring(0, 1);
+            plain = plain.substring(1);
+        }
+        int dot = plain.indexOf('.');
+        String ip = dot >= 0 ? plain.substring(0, dot) : plain;
+        String fp = dot >= 0 ? plain.substring(dot) : "";
+        if (ip.length() <= 3) return sign + ip + fp;
+        StringBuilder b = new StringBuilder(sign);
+        int head = ip.length() - 3;          // part before last 3 digits
+        int first = head % 2 == 0 ? 2 : 1;   // then groups of 2
+        b.append(ip, 0, first);
+        for (int i = first; i < head; i += 2)
+            b.append(',').append(ip, i, i + 2);
+        b.append(',').append(ip.substring(head)).append(fp);
+        return b.toString();
     }
 
     public static String fmtNum(double v) { return fmtNum(v, -1); }
@@ -399,6 +453,55 @@ public final class Lang {
         put("no_internet", "ইন্টারনেট সংযোগ নেই", "No internet connection");
         put("live_rate", "লাইভ রেট", "Live rate");
         put("manual_rate", "নিজে রেট বসান", "Manual rate");
+
+        // categories / converters / units (English kept where it reads
+        // better: Converter, Currency, Crypto, BMI, GPA, EMI, …)
+        put("converter", "Converter", "Converter");
+        put("currency", "Currency", "Currency");
+        put("crypto", "Crypto", "Crypto");
+        put("live_prices", "লাইভ দাম", "Live Prices");
+        put("land", "জমি", "Land");
+        put("weight", "ওজন", "Weight");
+        put("length", "দৈর্ঘ্য", "Length");
+        put("temperature", "তাপমাত্রা", "Temperature");
+        put("size", "সাইজ", "Size");
+        put("ledger", "হিসাবের খাতা", "Ledger");
+        put("science", "বিজ্ঞান", "Science");
+        put("digital", "ডিজিটাল", "Digital");
+        put("study", "পড়াশোনা", "Study");
+        put("body", "শরীর", "Body & Health");
+        put("math", "গণিত", "Math");
+        put("money_market", "টাকা ও বাজার", "Money & Market");
+        put("unit", "একক", "Unit");
+        put("gold", "সোনা", "Gold");
+        put("silver", "রুপা", "Silver");
+        put("gold_price", "সোনার দাম", "Gold price");
+        put("per_gram", "প্রতি গ্রাম", "per gram");
+        put("per_bhori", "প্রতি ভরি", "per bhori");
+        put("exchange_rate", "বিনিময় হার", "Exchange rate");
+        put("buy", "কিনুন", "Buy");
+        put("sell", "বিক্রি করুন", "Sell");
+        put("profit", "লাভ", "Profit");
+        put("loss", "ক্ষতি", "Loss");
+        put("interest", "সুদ", "Interest");
+        put("loan", "ঋণ", "Loan");
+        put("emi", "EMI", "EMI");
+        put("discount", "ছাড়", "Discount");
+        put("age", "বয়স", "Age");
+        put("height", "উচ্চতা", "Height");
+        put("distance", "দূরত্ব", "Distance");
+        put("speed", "গতি", "Speed");
+        put("area", "ক্ষেত্রফল", "Area");
+        put("volume", "আয়তন", "Volume");
+        put("pressure", "চাপ", "Pressure");
+        put("energy", "শক্তি", "Energy");
+        put("planet", "গ্রহ", "Planet");
+        put("unknown", "অজানা", "Unknown");
+        put("see_all", "সব দেখুন", "See all");
+        put("tap_to_change", "বদলাতে চাপুন", "tap to change");
+        put("selected", "নির্বাচিত", "selected");
+        put("invalid_amount", "সঠিক পরিমাণ লিখুন", "Please enter a valid amount");
+        put("copied_result", "ফলাফল কপি হয়েছে", "Result copied");
     }
 
     /** Dictionary lookup by key, current language. Unknown key -> the key itself. */
@@ -412,6 +515,19 @@ public final class Lang {
 
     public static boolean has(String key) { return key != null && STR.containsKey(key); }
     public static int stringCount() { return STR.size(); }
+
+    /**
+     * Dictionary lookup with an inline fallback pair, for call sites
+     * that have their own wording: known key -> dictionary, unknown
+     * key -> t(bn, en). Never returns the raw key.
+     */
+    public static String s(String key, String bn, String en) {
+        return has(key) ? s(key) : t(bn, en);
+    }
+
+    public static String s(String modeOrLang, String key, String bn, String en) {
+        return has(key) ? s(modeOrLang, key) : t(modeOrLang, bn, en);
+    }
 
     /** "৬২টি টুলস" / "62 tools". */
     public static String toolsCount(int n) {
@@ -452,7 +568,10 @@ public final class Lang {
 
     public static String catName(String modeOrLang, String cat) {
         int i = catIndex(cat);
-        return i >= 0 ? catName(modeOrLang, i) : (cat == null ? "" : cat);
+        if (i >= 0) return catName(modeOrLang, i);
+        int j = catIndex14(cat); // weight/length/size/ledger/science/…
+        if (j >= 0) return catName14(modeOrLang, j);
+        return cat == null ? "" : cat;
     }
 
     /** Index of a category key/name/CATS string, or -1. */
@@ -468,6 +587,56 @@ public final class Lang {
     }
 
     public static int categoryCount() { return CAT_NAMES.length; }
+
+    // --------------------------------------------------- 14 categories
+
+    /** New 14 category keys, in display order (Icons.CATEGORY_KEYS_14). */
+    public static final String[] CAT_KEYS_14 = {
+        "money", "land", "study", "body", "weight", "length",
+        "temperature", "size", "math", "time", "ledger", "science",
+        "digital", "liveprices"};
+
+    private static final String[][] CAT_NAMES_14 = {
+        {"টাকা ও বাজার", "Money & Market"},
+        {"জমি ও নির্মাণ", "Land & Construction"},
+        {"পড়াশোনা", "Study"},
+        {"শরীর", "Body & Health"},
+        {"ওজন", "Weight"},
+        {"দৈর্ঘ্য", "Length"},
+        {"তাপমাত্রা", "Temperature"},
+        {"সাইজ", "Size"},
+        {"গণিত", "Math"},
+        {"সময়", "Time"},
+        {"হিসাবের খাতা", "Ledger"},
+        {"বিজ্ঞান", "Science"},
+        {"ডিজিটাল", "Digital"},
+        {"লাইভ দাম", "Live Prices"},
+    };
+
+    public static int categoryCount14() { return CAT_NAMES_14.length; }
+
+    /** 14-category name by index 0-13 (CAT_KEYS_14 order), no emoji. */
+    public static String catName14(int index) { return catName14(mode, index); }
+
+    public static String catName14(String modeOrLang, int index) {
+        if (index < 0 || index >= CAT_NAMES_14.length) return "";
+        return isBn(modeOrLang) ? CAT_NAMES_14[index][0] : CAT_NAMES_14[index][1];
+    }
+
+    /** Index of a 14-category key/name/title, or -1. */
+    public static int catIndex14(String cat) {
+        if (cat == null) return -1;
+        String c = cat.trim().toLowerCase(Locale.US);
+        if (c.startsWith("cat_")) c = c.substring(4);
+        for (int i = 0; i < CAT_KEYS_14.length; i++) {
+            if (c.equals(CAT_KEYS_14[i])
+                    || c.contains(CAT_NAMES_14[i][0])
+                    || c.equals(CAT_NAMES_14[i][1].toLowerCase(Locale.US)))
+                return i;
+        }
+        if (c.equals("live prices") || c.equals("live price")) return 13;
+        return -1;
+    }
 
     // ------------------------------------------------------------------ tools
 
