@@ -684,11 +684,13 @@ public class MainActivity extends Activity {
      * so the key reads as moulded plastic, not a flat rectangle.
      */
     Drawable keyFace(int c1, int c2, int radius) {
-        GradientDrawable base = grad(shade(c2, 0.45f), shade(c2, 0.30f), radius, 0);
-        GradientDrawable face = grad(shade(c1, 1.18f), c2, radius, 0x66FFFFFF);
-        face.setStroke(Math.max(1, dp(1)), 0x59FFFFFF);
-        LayerDrawable layer = new LayerDrawable(new Drawable[]{base, face});
-        layer.setLayerInset(1, 0, 0, 0, dp(5));
+        GradientDrawable base = grad(shade(c2, 0.38f), shade(c2, 0.22f), radius, 0);
+        GradientDrawable bevel = grad(shade(c1, 0.82f), shade(c2, 0.55f), radius, 0);
+        GradientDrawable face = grad(shade(c1, 1.28f), c2, radius, 0x66FFFFFF);
+        face.setStroke(Math.max(1, dp(1)), 0x73FFFFFF);
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{base, bevel, face});
+        layer.setLayerInset(1, dp(1), dp(1), dp(1), dp(4));
+        layer.setLayerInset(2, dp(2), dp(2), dp(2), dp(7));
         GradientDrawable mask = new GradientDrawable();
         mask.setColor(Color.WHITE); mask.setCornerRadius(dp(radius));
         return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), layer, mask);
@@ -699,12 +701,24 @@ public class MainActivity extends Activity {
                 compact() ? size - 2 : size);
         b.setAllCaps(false);
         b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        b.setBackground(keyFace(c1, c2, 18));
+        b.setBackground(keyFace(c1, c2, 20));
         b.setPadding(dp(2), 0, dp(2), dp(5));
         b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
-        b.setElevation(dp(6)); b.setStateListAnimator(null);
+        b.setElevation(dp(8)); b.setStateListAnimator(null);
         b.setShadowLayer(dp(1), 0, dp(1), 0x66000000);
-        pressFx(b);
+        b.setOnTouchListener((view, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.94f).scaleY(0.94f)
+                        .translationY(dp(3)).setDuration(60).start();
+                view.setElevation(dp(2));
+            } else if (ev.getAction() == MotionEvent.ACTION_UP
+                    || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f)
+                        .translationY(0).setDuration(130).start();
+                view.setElevation(dp(8));
+            }
+            return false;
+        });
         return b;
     }
     /** Elevated gradient card container. */
@@ -1045,13 +1059,13 @@ public class MainActivity extends Activity {
     View calculatorBody() {
         // outer casing — light catches the top-left, deep shadow bottom-right
         LinearLayout casing = col();
-        int case1 = th.dark ? 0xFF1B4A33 : 0xFFFFFFFF;
-        int case2 = th.dark ? 0xFF0C2E1F : 0xFFE6EFE0;
-        int case3 = th.dark ? 0xFF051A11 : 0xFFC9DCC2;
-        GradientDrawable caseBg = grad3(case1, case2, case3, 38, th.dark ? 0xFF2E7D52 : 0xFFB9D2AC);
-        caseBg.setStroke(dp(2), th.dark ? 0xFF2E7D52 : 0xFFB9D2AC);
+        int case1 = th.dark ? 0xFF256B47 : 0xFFFFFFFF;
+        int case2 = th.dark ? 0xFF0E3B27 : 0xFFEAF3DF;
+        int case3 = th.dark ? 0xFF03150D : 0xFFBCD6AE;
+        GradientDrawable caseBg = grad3(case1, case2, case3, 40, 0);
+        caseBg.setStroke(dp(2), th.dark ? 0xFFC9A227 : 0xFF9DBE8C);
         casing.setBackground(caseBg);
-        casing.setElevation(dp(18));
+        casing.setElevation(dp(22));
         casing.setGravity(Gravity.TOP);
         // ---- deterministic height math (dp) ----
         float density = getResources().getDisplayMetrics().density;
@@ -1070,32 +1084,34 @@ public class MainActivity extends Activity {
         // On a short screen brand/foot give their space to the keys
         // so nothing is ever cut off the page.
         boolean hideBrand = veryShort;
-        float brandH = hideBrand ? 0 : 42;
-        float footH = hideBrand ? 0 : 20;
-        lcdDisplayH = veryShort ? 34 : (compact() ? 40 : 46);
+        float brandH = hideBrand ? 0 : 48;
+        float footH = 0; // no model/history line under the keypad
+        lcdDisplayH = veryShort ? 36 : (compact() ? 48 : 56);
         float lcdH = 14 + 11 + (veryShort ? 14 : 16) + lcdDisplayH
                 + (veryShort ? 14 : 20);
         float modeH = veryShort ? 40 : 52;
-        float stripH = veryShort ? 0 : 36; // last-history strip
+        float stripH = 0; // history lives in its own tab, never under keys
         float fixed = brandH + lcdH + modeH + footH + stripH
                 + 2 * casePad + 2 * deckPad;
         float padAvail = Math.max(120, avail - fixed);
         float rowH = padAvail / 5f;
-        rowH = Math.max(30, Math.min(82, rowH));
+        rowH = Math.max(30, Math.min(92, rowH));
         float used = 5 * rowH;
         float extra = padAvail - used;
         if (extra > 0) {
             // Tall phone: give a little extra to the LCD, keep the
             // casing its natural size (centred) instead of stretching
             // keys or leaving a huge empty box.
-            int lcdExtra = (int) Math.min(24, extra * 0.4f);
+            int lcdExtra = (int) Math.min(30, extra * 0.4f);
             lcdDisplayH += lcdExtra;
         }
         // inner deck, slightly recessed into the casing
         LinearLayout deck = col();
         deck.setGravity(Gravity.TOP);
-        GradientDrawable deckBg = grad(th.dark ? 0xFF082419 : 0xFFF2F7EA,
-                th.dark ? 0xFF0E3826 : 0xFFDFEDD2, 30, th.dark ? 0xFF1E5B3B : 0xFFC4DDB4);
+        GradientDrawable deckBg = grad3(th.dark ? 0xFF123D29 : 0xFFFBFDF4,
+                th.dark ? 0xFF082419 : 0xFFF2F7EA,
+                th.dark ? 0xFF041A10 : 0xFFD9EACB, 32, 0);
+        deckBg.setStroke(dp(1), th.dark ? 0xFF8A6D2F : 0xFFC4DDB4);
         deck.setBackground(deckBg);
         deck.setPadding(dp(9), dp(deckPad), dp(9), dp(deckPad));
         if (!hideBrand) deck.addView(brandPlate());
@@ -1109,15 +1125,8 @@ public class MainActivity extends Activity {
         for (String[] r : keys)
             pad.addView(keyRow(r), new LinearLayout.LayoutParams(-1, 0, 1));
         deck.addView(pad, lp(-1, dp(5 * rowH)));
-        if (!veryShort) deck.addView(lastHistoryStrip(), lp(-1, dp(36)));
-        if (!hideBrand) {
-            // moulded foot line + model engraving (fixed model name)
-            TextView foot = tv("MODEL MCP-PRO  •  TWO-WAY POWER  •  34-DIGIT PRECISION",
-                    8, th.muted, true, Gravity.CENTER);
-            foot.setLetterSpacing(0.18f);
-            foot.setPadding(0, dp(4), 0, 0);
-            deck.addView(foot);
-        }
+        // Nothing below the keypad: no history strip, no model line.
+        // The freed space goes to the LCD and taller keys above.
         casing.addView(deck, lp(-1, -2));
         return casing;
     }
@@ -1127,8 +1136,8 @@ public class MainActivity extends Activity {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(4), 0, dp(4), dp(5));
         LinearLayout brand = col();
-        TextView name = tv("MASHRAFE", 15, th.dark ? 0xFFF2D98C : 0xFF0A5C36, true, Gravity.START);
-        name.setLetterSpacing(0.32f); name.setPadding(0, 0, 0, 0);
+        TextView name = tv("MASHRAFE", 17, th.dark ? 0xFFF2D98C : 0xFF0A5C36, true, Gravity.START);
+        name.setLetterSpacing(0.36f); name.setShadowLayer(dp(1), 0, dp(1), 0x66000000); name.setPadding(0, 0, 0, 0);
         brand.addView(name);
         TextView model = tv("MY CALCULATOR PRO  •  ✦ PRO ✦", 8, th.muted, true, Gravity.START);
         model.setLetterSpacing(0.14f); model.setPadding(0, dp(1), 0, 0);
@@ -1142,7 +1151,7 @@ public class MainActivity extends Activity {
         solar.setPadding(dp(3), dp(3), dp(3), dp(3));
         for (int i = 0; i < 4; i++) {
             View cell = new View(this);
-            cell.setBackground(grad3(0xFF4A2E1B, 0xFF6B4423, 0xFF33200F, 4, 0xFF1A120A));
+            GradientDrawable cellBg = grad3(0xFF8A5A2B, 0xFF5C3A1E, 0xFF2A1A0C, 4, 0); cellBg.setStroke(dp(1), 0xFFC9A227); cell.setBackground(cellBg);
             LinearLayout.LayoutParams p = lp(dp(20), dp(20));
             p.setMargins(dp(1), 0, dp(1), 0);
             solar.addView(cell, p);
@@ -1165,7 +1174,7 @@ public class MainActivity extends Activity {
         bezel.setPadding(dp(7), dp(7), dp(7), dp(7));
         LinearLayout lcd = col();
         // glass: pale at top, deeper at bottom, dark inner edge = inset shadow
-        GradientDrawable glass = grad3(0xFFE3EFD2, 0xFFC9DCAE, 0xFFACC48E, 14, 0xFF5A6E4A);
+        GradientDrawable glass = grad3(0xFFF2F8DF, 0xFFD7E8B8, 0xFFA9C48C, 14, 0xFF5A6E4A);
         glass.setStroke(dp(2), 0xFF5A6E4A);
         lcd.setBackground(glass);
         lcd.setPadding(dp(12), dp(5), dp(12), dp(6));
@@ -1188,7 +1197,7 @@ public class MainActivity extends Activity {
         lcd.addView(ind, lp(-1, dp(veryShort ? 14 : 16)));
         // Fixed-height LCD: a long expression shrinks and ellipsizes
         // from the left — it never grows the panel or pushes keys off.
-        display = lcdText(expr.isEmpty() ? "0" : expr, 31, true);
+        display = lcdText(expr.isEmpty() ? "0" : expr, 36, true);
         display.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         display.setSingleLine(true);
         display.setPadding(0, 0, 0, 0);
@@ -1211,7 +1220,7 @@ public class MainActivity extends Activity {
         dScroll.addView(display);
         dScroll.post(() -> dScroll.fullScroll(View.FOCUS_RIGHT));
         lcd.addView(dScroll, lp(-1, dp(lcdDisplayH)));
-        preview = lcdText(previewText(), 14, true);
+        preview = lcdText(previewText(), 15, true);
         preview.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         preview.setSingleLine(true);
         preview.setTextColor(0xFF3E5A34);
@@ -1284,29 +1293,6 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    /** Last calculation strip under the keypad — tap opens History. */
-    View lastHistoryStrip() {
-        LinearLayout strip = row(); strip.setGravity(Gravity.CENTER_VERTICAL);
-        strip.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
-        strip.setPadding(dp(14), 0, dp(14), 0);
-        java.util.List<String> h = historyList();
-        String text = h.isEmpty() ? "🕘  No calculation yet — your last result will show here"
-                : "🕘  " + histEntryText(h.get(0));
-        TextView t = tv(text, 12, th.muted, false, Gravity.START);
-        t.setSingleLine(true);
-        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        t.setPadding(0, 0, 0, 0);
-        strip.addView(t, lpw(1));
-        strip.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
-        strip.setContentDescription("History — last calculation");
-        strip.setOnClickListener(v -> showPage("history"));
-        pressFx(strip);
-        LinearLayout.LayoutParams p = lp(-1, dp(36));
-        p.topMargin = dp(6);
-        strip.setLayoutParams(p);
-        return strip;
-    }
-
     View allToolsBanner() {
         LinearLayout banner = row(); banner.setGravity(Gravity.CENTER_VERTICAL);
         banner.setBackground(grad3(0xFF0E5A63, 0xFF116B42, 0xFF0A3D28, 26, 0xFFD9A62E));
@@ -1369,8 +1355,8 @@ public class MainActivity extends Activity {
             } else {
                 // number keys: pale moulded plastic on dark casing,
                 // white plastic on light casing — like a real keypad
-                b = keyBtn(k, th.dark ? 0xFF356B4E : 0xFFFFFFFF,
-                        th.dark ? 0xFF1E4A34 : 0xFFDCE8D2, th.text, 22);
+                b = keyBtn(k, th.dark ? 0xFF3E7D5A : 0xFFFFFFFF,
+                        th.dark ? 0xFF1E4A34 : 0xFFD3E4C4, th.text, 23);
                 b.setElevation(dp(7));
             }
             b.setContentDescription(k.equals("⌫") ? "Backspace" : k);
@@ -1384,17 +1370,22 @@ public class MainActivity extends Activity {
                 b.setOnLongClickListener(v -> { repeating[0] = true;
                         handler.postDelayed(rep[0], "backspace", 250); return true; });
                 b.setOnTouchListener((v, ev) -> {
-                    if (ev.getAction() == MotionEvent.ACTION_UP
+                    if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                        v.animate().scaleX(0.94f).scaleY(0.94f)
+                                .translationY(dp(3)).setDuration(60).start();
+                    } else if (ev.getAction() == MotionEvent.ACTION_UP
                             || ev.getAction() == MotionEvent.ACTION_CANCEL) {
                         repeating[0] = false;
                         handler.removeCallbacksAndMessages("backspace");
+                        v.animate().scaleX(1f).scaleY(1f)
+                                .translationY(0).setDuration(130).start();
                     }
                     return false;
                 });
             }
             LinearLayout.LayoutParams p = lpw(1);
             p.height = -1; // fill the weighted row: one-page fit
-            p.setMargins(dp(3), dp(3), dp(3), dp(3));
+            p.setMargins(dp(4), dp(4), dp(4), dp(4));
             r.addView(b, p);
         }
         return r;
@@ -1409,7 +1400,7 @@ public class MainActivity extends Activity {
         if (display == null) return;
         int n = expr.length();
         display.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP,
-                n <= 12 ? 31 : n <= 18 ? 26 : n <= 26 ? 21 : n <= 40 ? 17 : 14);
+                n <= 12 ? 36 : n <= 18 ? 29 : n <= 26 ? 23 : n <= 40 ? 18 : 14);
     }
     void press(String k) {
         if (expr.length() > 120 && !k.equals("C") && !k.equals("⌫")
