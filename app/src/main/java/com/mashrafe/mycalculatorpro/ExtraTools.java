@@ -2,7 +2,9 @@ package com.mashrafe.mycalculatorpro;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.Period;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -250,6 +252,67 @@ public final class ExtraTools {
         if(birth==null||today==null)throw err("Write birth date");
         if(birth.isAfter(today))throw err("Birth date is in the future");
         return dateDiff(birth,today);
+    }
+    /** Observed birthday date in a year: a 29 Feb birthday is
+     *  observed on 28 Feb in non-leap years (same convention as
+     *  daysToBirthday), and on 29 Feb again in leap years. */
+    public static LocalDate birthdayInYear(LocalDate birth,int year){
+        if(birth==null)throw err("Write birth date");
+        if(birth.getMonthValue()==2&&birth.getDayOfMonth()==29
+                &&!java.time.Year.isLeap(year))
+            return LocalDate.of(year,2,28);
+        return LocalDate.of(year,birth.getMonthValue(),birth.getDayOfMonth());
+    }
+    /** Next birthday moment at the birth time. At the exact
+     *  birthday second this is "now" (countdown 0); one second
+     *  later it rolls to next year's birthday. */
+    public static LocalDateTime nextBirthdayDateTime(LocalDateTime birth,
+            LocalDateTime now){
+        if(birth==null||now==null)throw err("Write birth date");
+        LocalDateTime next=LocalDateTime.of(
+                birthdayInYear(birth.toLocalDate(),now.getYear()),
+                birth.toLocalTime());
+        if(next.isBefore(now))
+            next=LocalDateTime.of(
+                    birthdayInYear(birth.toLocalDate(),now.getYear()+1),
+                    birth.toLocalTime());
+        return next;
+    }
+    /** Exact live age to the second, fixed-clock testable.
+     *  Calendar part uses anniversary arithmetic: whole years,
+     *  then whole months (month-end clamps, so 31 Jan -> 28 Feb
+     *  is 1 month and 29 Feb -> 28 Feb next year is 1 year),
+     *  then the remaining days/hours/minutes/seconds. Leap
+     *  years are therefore exact, never 365-day approximations.
+     *  Returns {years, months, days, hours, minutes, seconds,
+     *  totalDays, totalHours, totalMinutes, totalSeconds,
+     *  secondsToNextBirthday, turningAgeAtNextBirthday}.
+     *  Totals are whole elapsed units (floor). */
+    public static long[] ageExact(LocalDateTime birth,LocalDateTime now){
+        if(birth==null||now==null)throw err("Write birth date");
+        LocalDateTime b=birth.withNano(0), n=now.withNano(0);
+        if(b.isAfter(n))throw err("Birth date/time is in the future");
+        // Estimate then adjust by at most one — this runs every
+        // second on the Age page, never a thousand-year loop.
+        long years=Math.max(0,(long)n.getYear()-b.getYear());
+        if(b.plusYears(years).isAfter(n))years--;
+        LocalDateTime cursor=b.plusYears(years);
+        long months=0;
+        while(months<11&&!cursor.plusMonths(months+1).isAfter(n))months++;
+        cursor=cursor.plusMonths(months);
+        Duration rem=Duration.between(cursor,n);
+        long days=rem.toDays();
+        long hours=rem.minusDays(days).toHours();
+        long minutes=rem.minusDays(days).minusHours(hours).toMinutes();
+        long seconds=rem.minusDays(days).minusHours(hours)
+                .minusMinutes(minutes).getSeconds();
+        long totalSeconds=Duration.between(b,n).getSeconds();
+        LocalDateTime next=nextBirthdayDateTime(b,n);
+        long toNext=Duration.between(n,next).getSeconds();
+        return new long[]{years,months,days,hours,minutes,seconds,
+                totalSeconds/86400L,totalSeconds/3600L,
+                totalSeconds/60L,totalSeconds,toNext,
+                (long)next.getYear()-b.getYear()};
     }
 
     // ---------- 9. Time add/subtract ----------
@@ -602,6 +665,40 @@ public final class ExtraTools {
             return h*60+m;
         }catch(Exception e){
             throw err("সময় লিখুন যেমন 10:30 pm");
+        }
+    }
+    /** "10:30:45 am" / "22:30:45" / "10:30 pm" / "6 am" ->
+     *  seconds since midnight. Same strict am/pm rules as
+     *  parseClockMinutes; seconds are optional. Bangla digits
+     *  accepted. */
+    public static int parseClockSeconds(String raw){
+        if(raw==null)throw err("সময় লিখুন যেমন 10:30:45 am");
+        String t=CalcEngine.normalizeDigits(raw.trim().toLowerCase(Locale.US));
+        boolean pm=t.endsWith("pm"),am=t.endsWith("am");
+        if(pm||am)t=t.substring(0,t.length()-2).trim();
+        String[] parts=t.split(":",-1);
+        if(parts.length>3)throw err("সময় লিখুন যেমন 10:30:45 am");
+        try{
+            if(!parts[0].trim().matches("\\d{1,2}"))throw new Exception();
+            int h=Integer.parseInt(parts[0].trim());
+            int m=0,s=0;
+            if(parts.length>1){
+                if(!parts[1].trim().matches("\\d{1,2}"))throw new Exception();
+                m=Integer.parseInt(parts[1].trim());
+            }
+            if(parts.length>2){
+                if(!parts[2].trim().matches("\\d{1,2}"))throw new Exception();
+                s=Integer.parseInt(parts[2].trim());
+            }
+            if(m<0||m>59||s<0||s>59)throw new Exception();
+            if(pm||am){
+                if(h<1||h>12)throw new Exception();
+                if(pm&&h<12)h+=12;
+                if(am&&h==12)h=0;
+            }else if(h<0||h>23)throw new Exception();
+            return h*3600+m*60+s;
+        }catch(Exception e){
+            throw err("সময় লিখুন যেমন 10:30:45 am");
         }
     }
     public static String clock12(int minutesSinceMidnight){
@@ -1105,6 +1202,29 @@ public final class ExtraTools {
         nonNeg(grams,"Weight");
         if(karat<0||karat>=KARAT_PURITY.length)throw err("Invalid karat");
         return grams*KARAT_PURITY[karat];
+    }
+    /** Live-spot gold value in BDT for an entered amount.
+     *  Spot is USD per troy ounce (31.1034768 g) for pure 24K;
+     *  the karat price is purity-scaled, so total also equals
+     *  pure grams x 24K price per gram.
+     *  Returns {pricePerGramKarat, pricePerVoriKarat, totalBdt}. */
+    public static double[] goldPriceBdt(double grams,int karat,
+            double spotUsdPerOz,double usdBdt){
+        nonNeg(grams,"Weight");
+        if(karat<0||karat>=KARAT_PURITY.length)throw err("Invalid karat");
+        pos(spotUsdPerOz,"Gold spot price");pos(usdBdt,"USD rate");
+        double perGram24=spotUsdPerOz/31.1034768*usdBdt;
+        double perGram=perGram24*KARAT_PURITY[karat];
+        return new double[]{perGram,perGram*11.664,perGram*grams};
+    }
+    /** Manual override: price per vori FOR THE SELECTED KARAT
+     *  (as jewellers quote it), so 2 vori at 150000/vori is
+     *  exactly 300000 taka. Returns {pricePerGram,totalBdt}. */
+    public static double[] goldManualPrice(double grams,
+            double pricePerVoriKarat){
+        nonNeg(grams,"Weight");pos(pricePerVoriKarat,"Gold price");
+        return new double[]{pricePerVoriKarat/11.664,
+                grams/11.664*pricePerVoriKarat};
     }
 
     // ---------- 26. tool search synonyms (data for the UI) ----------

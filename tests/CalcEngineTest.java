@@ -734,6 +734,88 @@ public class CalcEngineTest {
         long[] ageMe=ExtraTools.ageYmd(java.time.LocalDate.of(2020,1,31),
             java.time.LocalDate.of(2020,3,30));
         isTrue("age month-end no negative days",ageMe[0]==0&&ageMe[1]==1&&ageMe[2]==30);
+        // exact live age to the second (fixed clock)
+        long[] ageSec=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2004,4,3,10,30,45),
+            java.time.LocalDateTime.of(2026,12,31,17,20,11));
+        isTrue("age exact ymd hms",ageSec[0]==22&&ageSec[1]==8&&ageSec[2]==28
+            &&ageSec[3]==6&&ageSec[4]==49&&ageSec[5]==26);
+        isTrue("age exact totals",ageSec[9]==ageSec[8]*60+26
+            &&ageSec[8]==ageSec[7]*60+49&&ageSec[7]==ageSec[6]*24+6);
+        long[] ageTick1=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2000,1,1,0,0,0),
+            java.time.LocalDateTime.of(2026,1,1,0,0,1));
+        long[] ageTick2=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2000,1,1,0,0,0),
+            java.time.LocalDateTime.of(2026,1,1,0,0,2));
+        isTrue("age ticks each second",ageTick2[5]==ageTick1[5]+1
+            &&ageTick2[9]==ageTick1[9]+1&&ageTick2[10]==ageTick1[10]-1);
+        long[] ageLeapExact=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2024,2,29,12,0,0),
+            java.time.LocalDateTime.of(2025,2,28,12,0,0));
+        isTrue("age feb29 turns 1 on feb28",ageLeapExact[0]==1
+            &&ageLeapExact[1]==0&&ageLeapExact[2]==0&&ageLeapExact[6]==365);
+        isTrue("next birthday feb29 leap again",
+            ExtraTools.nextBirthdayDateTime(
+                java.time.LocalDateTime.of(2024,2,29,12,0,0),
+                java.time.LocalDateTime.of(2027,3,1,0,0,0))
+                .equals(java.time.LocalDateTime.of(2028,2,29,12,0,0)));
+        long[] ageMonthEnd=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2021,1,31,23,0,0),
+            java.time.LocalDateTime.of(2021,2,28,23,0,0));
+        isTrue("age jan31 to feb28 one month",ageMonthEnd[0]==0
+            &&ageMonthEnd[1]==1&&ageMonthEnd[2]==0&&ageMonthEnd[6]==28);
+        long[] ageBeforeTime=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2000,6,15,10,30,45),
+            java.time.LocalDateTime.of(2026,6,15,10,30,44));
+        isTrue("age one second before birthday",ageBeforeTime[0]==25
+            &&ageBeforeTime[1]==11&&ageBeforeTime[10]==1
+            &&ageBeforeTime[11]==26);
+        long[] ageAtBirthday=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2000,6,15,10,30,45),
+            java.time.LocalDateTime.of(2026,6,15,10,30,45));
+        isTrue("age at birthday second",ageAtBirthday[0]==26
+            &&ageAtBirthday[10]==0&&ageAtBirthday[11]==26);
+        long[] ageNewborn=ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2026,12,31,17,20,11),
+            java.time.LocalDateTime.of(2026,12,31,17,20,11));
+        isTrue("age newborn zero",ageNewborn[9]==0&&ageNewborn[0]==0);
+        try{ExtraTools.ageExact(
+            java.time.LocalDateTime.of(2026,12,31,17,20,12),
+            java.time.LocalDateTime.of(2026,12,31,17,20,11));
+            isTrue("age future second refused",false);}
+        catch(Exception e){isTrue("age future second refused",true);}
+        isTrue("clock seconds am",ExtraTools.parseClockSeconds("10:30:45 am")
+            ==10*3600+30*60+45);
+        isTrue("clock seconds 24h",ExtraTools.parseClockSeconds("22:30:45")
+            ==22*3600+30*60+45);
+        isTrue("clock seconds bn digits",
+            ExtraTools.parseClockSeconds("১০:৩০:৪৫ pm")==22*3600+30*60+45);
+        isTrue("clock seconds optional",ExtraTools.parseClockSeconds("6 am")==6*3600);
+        try{ExtraTools.parseClockSeconds("10:30:60 am");
+            isTrue("clock sec 60 refused",false);}
+        catch(Exception e){isTrue("clock sec 60 refused",true);}
+        try{ExtraTools.parseClockSeconds("13:00:00 pm");
+            isTrue("clock sec 13pm refused",false);}
+        catch(Exception e){isTrue("clock sec 13pm refused",true);}
+        // gold price: 2 vori 22K = 23.328 g, pure 21.384 g
+        double[] gp22=ExtraTools.goldPriceBdt(23.328,1,3551.32,119.5);
+        approxD("gold 22k per vori x2 = total",gp22[1]*2,gp22[2],1e-6);
+        approxD("gold 22k per gram x grams = total",gp22[0]*23.328,gp22[2],1e-6);
+        approxD("gold 22k total = pure x 24k gram",gp22[2],
+            21.384*(3551.32/31.1034768*119.5),1e-6);
+        double[] gp24=ExtraTools.goldPriceBdt(11.664,0,3551.32,119.5);
+        approxD("gold 24k one vori",gp24[2],gp24[1],1e-9);
+        isTrue("gold 22k cheaper than 24k",gp22[0]<gp24[0]);
+        double[] gm=ExtraTools.goldManualPrice(23.328,150000);
+        approxD("gold manual 2 vori total",gm[1],300000,1e-9);
+        approxD("gold manual per gram",gm[0],150000/11.664,1e-9);
+        try{ExtraTools.goldPriceBdt(10,1,0,119.5);
+            isTrue("gold spot zero refused",false);}
+        catch(Exception e){isTrue("gold spot zero refused",true);}
+        try{ExtraTools.goldManualPrice(10,-5);
+            isTrue("gold manual negative refused",false);}
+        catch(Exception e){isTrue("gold manual negative refused",true);}
         // time fraction preserved, not truncated/rejected
         isTrue("time 1.5h",ExtraTools.timeToSecondsDecimal(1.5,0,0)
             .compareTo(new BigDecimal("5400"))==0);

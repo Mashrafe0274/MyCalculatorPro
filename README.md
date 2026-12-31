@@ -47,17 +47,37 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 525 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 550 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.
 
 Every input box shows a small generic example placeholder
 (e.g. Obtained marks → "Example: 85") in Bangla/English by language;
 the label stays above the box and the example disappears on typing.
 
-Every tool remembers its last inputs, selector choices and result
-(local only, on the phone): exit the app, reopen the same tool and
-the same calculation is shown and recomputed. Each tool has a Reset
-button; Settings can clear all saved inputs. Backup includes saved
-inputs only when the user shares a backup. Page/tab/popup/result
+Calculations are not remembered: exiting and reopening the app
+starts the Basic Calculator and every tool fresh, with example
+placeholders only (previously saved inputs are cleared on upgrade).
+While the app stays open, moving between pages keeps the current
+calculation. History, tape, favourites, settings and manual
+prices/rates are kept; a running stopwatch/timer also continues.
+Each tool has a Reset button; Settings can clear all current
+calculations. Backup contains history, tape, favourites, settings
+and manual prices — never calculation inputs. Page/tab/popup/result
 transitions are smooth fade/slide with no flicker, and respect the
 system reduced-motion setting.
+
+Age Calculator shows exact live age to the second (years, months,
+days, hours, minutes, seconds) with total days/hours/minutes/seconds
+and a next-birthday countdown to the second, ticking every second
+while the page is open. Birth time is optional (example placeholder
+"10:30:45 am"); without it, start of day is assumed and the result
+says so clearly. Leap years and month-end birthdays use exact
+calendar anniversary arithmetic.
+
+Gold result also shows the estimated price in BDT for the entered
+amount/unit/karat (total, per vori and per gram) from the live spot
+price (Gold-API.com + ExchangeRate-API, source and last-updated time
+shown; making charge/VAT excluded). A manual price per vori for the
+selected karat overrides the live price; offline cached prices are
+labelled saved, never live. Amount/unit/karat/price changes
+recalculate automatically.

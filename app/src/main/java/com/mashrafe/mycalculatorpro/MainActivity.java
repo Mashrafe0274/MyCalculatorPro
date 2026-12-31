@@ -149,6 +149,9 @@ public class MainActivity extends Activity {
     long swStartAt = 0, swAccum = 0; boolean swRunning = false;
     final java.util.List<Long> swLaps = new java.util.ArrayList<>();
     TextView swDisplay; LinearLayout swLapBox;
+    // Age page live ticking: recompute result card every second
+    // while the page is open (stopped on page change / pause).
+    Runnable ageTickRunnable;
     // Timer state: end timestamp based, survives page changes.
     long timerEndAt = 0, timerTotalMs = 0, timerPausedLeft = 0;
     boolean timerRunning = false, timerPaused = false;
@@ -437,11 +440,17 @@ public class MainActivity extends Activity {
         else buildMain();
     }
 
-    /** Persist every piece of UI state so process death, rotation and
-     *  theme/font changes never lose the user's place or inputs. */
+    /** Fresh-start rule (user choice): calculation inputs/results
+     *  live only in memory for this session. Exiting and reopening
+     *  the app starts clean — Basic Calculator and every tool show
+     *  example placeholders only. Only a RUNNING stopwatch/timer
+     *  (functional, with its alarm) and manual currency rates are
+     *  persisted here. History, tape, favourites, settings and
+     *  manual live prices are records/settings kept in their own
+     *  preference keys. */
     String lastSavedState = null;
     /** Debounced durable flush for typing paths that write prefs
-     *  with apply() (GPA/bazar/timer/currency rows). */
+     *  with apply() (GPA/bazar/timer/currency rows, session only). */
     void flushPrefsSoon() {
         handler.removeCallbacksAndMessages("persist");
         handler.postDelayed(() -> { if (sp != null) sp.edit().commit(); },
@@ -451,40 +460,9 @@ public class MainActivity extends Activity {
         if (sp == null) return;
         try {
             org.json.JSONObject o = new org.json.JSONObject();
-            o.put("page", page); o.put("expr", expr); o.put("ans", ans.toPlainString());
-            o.put("memory", memory.toPlainString());
-            o.put("male", male);
-            o.put("toolSearch", toolSearch); o.put("toolCat", toolCat);
-            o.put("historySearch", historySearch);
-            o.put("formulaSearch", formulaSearch);
-            o.put("toolCatFilter", toolCatFilter == null ? "" : toolCatFilter);
-            org.json.JSONArray bs = new org.json.JSONArray();
-            for (String pg : backStack) bs.put(pg);
-            o.put("backStack", bs);
-            org.json.JSONObject ti = new org.json.JSONObject();
-            for (java.util.Map.Entry<String,String[]> e : toolInputs.entrySet()) {
-                org.json.JSONArray a = new org.json.JSONArray();
-                for (String v : e.getValue()) a.put(v == null ? "" : v);
-                ti.put(e.getKey(), a);
-            }
-            o.put("toolInputs", ti);
-            o.put("toolResults", new org.json.JSONObject(toolResults));
-            org.json.JSONArray cs = new org.json.JSONArray();
-            for (int[] pair : convSel) { org.json.JSONArray a = new org.json.JSONArray();
-                a.put(pair[0]); a.put(pair[1]); cs.put(a); }
-            o.put("convSel", cs);
-            org.json.JSONArray cu = new org.json.JSONArray();
-            cu.put(currSel[0]); cu.put(currSel[1]); o.put("currSel", cu);
             org.json.JSONArray rates = new org.json.JSONArray();
             for (double r : currencyRates) rates.put(r);
             o.put("currencyRates", rates);
-            org.json.JSONObject es = new org.json.JSONObject();
-            for (java.util.Map.Entry<String,int[]> e : extraSel.entrySet()) {
-                org.json.JSONArray a = new org.json.JSONArray();
-                for (int v : e.getValue()) a.put(v);
-                es.put(e.getKey(), a);
-            }
-            o.put("extraSel", es);
             o.put("swStartAt", swStartAt); o.put("swAccum", swAccum);
             o.put("swRunning", swRunning);
             org.json.JSONArray laps = new org.json.JSONArray();
@@ -494,91 +472,60 @@ public class MainActivity extends Activity {
             o.put("timerPausedLeft", timerPausedLeft);
             o.put("timerRunning", timerRunning); o.put("timerPaused", timerPaused);
             o.put("keepScreenOn", keepScreenOn);
-            o.put("justEvaluated", justEvaluated);
-            o.put("pageScrollMap", new org.json.JSONObject(pageScrollMap));
-            o.put("hScrollMap", new org.json.JSONObject(hScrollMap));
-            o.put("dialogScrollMap", new org.json.JSONObject(dialogScrollMap));
-            org.json.JSONArray stale = new org.json.JSONArray();
-            for (String v : staleResults) stale.put(v);
-            o.put("staleResults", stale);
             String json = o.toString();
             if (!json.equals(lastSavedState)) {
                 lastSavedState = json;
-                // commit (not apply): inputs/result survive process
-                // death and force-stop, not just a clean exit.
                 sp.edit().putString("ui_state", json).commit();
             }
         } catch (Exception ignored) {}
     }
+    /** Cold start: restore only running stopwatch/timer + manual
+     *  rates, and purge every previously saved calculation input
+     *  (including from older versions) so the app starts fresh.
+     *  History, tape, favourites, settings, manual live prices,
+     *  recent tools and search history are kept. */
     void restoreState() {
         try {
             String raw = sp.getString("ui_state", "");
-            if (raw.isEmpty()) return;
-            org.json.JSONObject o = new org.json.JSONObject(raw);
-            page = o.optString("page", "home");
-            expr = o.optString("expr", "");
-            ans = new java.math.BigDecimal(o.optString("ans", "0"));
-            memory = new java.math.BigDecimal(o.optString("memory", "0"));
-            male = o.optBoolean("male", true);
-            toolSearch = o.optString("toolSearch", "");
-            toolCat = o.optString("toolCat", "All");
-            historySearch = o.optString("historySearch", "");
-            formulaSearch = o.optString("formulaSearch", "");
-            String tcf = o.optString("toolCatFilter", "");
-            toolCatFilter = tcf.isEmpty() ? null : tcf;
-            org.json.JSONArray bs = o.optJSONArray("backStack");
-            if (bs != null) for (int i = 0; i < bs.length(); i++) backStack.addLast(bs.optString(i));
-            org.json.JSONObject ti = o.optJSONObject("toolInputs");
-            if (ti != null) {
-                java.util.Iterator<String> it = ti.keys();
-                while (it.hasNext()) { String k = it.next();
-                    org.json.JSONArray a = ti.optJSONArray(k);
-                    String[] arr = new String[a == null ? 0 : a.length()];
-                    for (int i = 0; i < arr.length; i++) arr[i] = a.optString(i);
-                    toolInputs.put(k, arr); }
+            if (!raw.isEmpty()) {
+                org.json.JSONObject o = new org.json.JSONObject(raw);
+                org.json.JSONArray rates = o.optJSONArray("currencyRates");
+                if (rates != null) for (int i = 0; i < Math.min(rates.length(), currencyRates.length); i++) {
+                    double r = rates.optDouble(i, 0); if (r > 0) currencyRates[i] = r; }
+                swRunning = o.optBoolean("swRunning", false);
+                if (swRunning) {
+                    swStartAt = o.optLong("swStartAt", 0);
+                    swAccum = o.optLong("swAccum", 0);
+                    org.json.JSONArray laps = o.optJSONArray("swLaps");
+                    if (laps != null) for (int i = 0; i < laps.length(); i++)
+                        swLaps.add(laps.optLong(i));
+                }
+                timerRunning = o.optBoolean("timerRunning", false);
+                if (timerRunning) {
+                    timerEndAt = o.optLong("timerEndAt", 0);
+                    timerTotalMs = o.optLong("timerTotalMs", 0);
+                    if (timerEndAt <= System.currentTimeMillis()) {
+                        timerRunning = false; timerEndAt = 0; timerTotalMs = 0;
+                    }
+                }
+                keepScreenOn = o.optBoolean("keepScreenOn", false);
             }
-            org.json.JSONObject tr = o.optJSONObject("toolResults");
-            if (tr != null) { java.util.Iterator<String> it = tr.keys();
-                while (it.hasNext()) { String k = it.next(); toolResults.put(k, tr.optString(k)); } }
-            org.json.JSONArray cs = o.optJSONArray("convSel");
-            if (cs != null) for (int i = 0; i < Math.min(cs.length(), convSel.length); i++) {
-                org.json.JSONArray a = cs.optJSONArray(i);
-                if (a != null && a.length() == 2) { convSel[i][0] = a.optInt(0); convSel[i][1] = a.optInt(1); } }
-            org.json.JSONArray cu = o.optJSONArray("currSel");
-            if (cu != null && cu.length() == 2) { currSel[0] = cu.optInt(0); currSel[1] = cu.optInt(1); }
-            org.json.JSONObject es = o.optJSONObject("extraSel");
-            if (es != null) { java.util.Iterator<String> it = es.keys();
-                while (it.hasNext()) { String k = it.next();
-                    org.json.JSONArray a = es.optJSONArray(k);
-                    int[] arr = new int[a == null ? 0 : a.length()];
-                    for (int i = 0; i < arr.length; i++) arr[i] = a.optInt(i);
-                    extraSel.put(k, arr); } }
-            swStartAt = o.optLong("swStartAt", 0); swAccum = o.optLong("swAccum", 0);
-            swRunning = o.optBoolean("swRunning", false);
-            org.json.JSONArray laps = o.optJSONArray("swLaps");
-            if (laps != null) for (int i = 0; i < laps.length(); i++) swLaps.add(laps.optLong(i));
-            timerEndAt = o.optLong("timerEndAt", 0);
-            timerTotalMs = o.optLong("timerTotalMs", 0);
-            timerPausedLeft = o.optLong("timerPausedLeft", 0);
-            timerRunning = o.optBoolean("timerRunning", false);
-            timerPaused = o.optBoolean("timerPaused", false);
-            keepScreenOn = o.optBoolean("keepScreenOn", false);
-            justEvaluated = o.optBoolean("justEvaluated", false);
-            org.json.JSONObject psm = o.optJSONObject("pageScrollMap");
-            if (psm != null) { java.util.Iterator<String> it = psm.keys();
-                while (it.hasNext()) { String k = it.next(); pageScrollMap.put(k, psm.optInt(k)); } }
-            org.json.JSONObject hsm = o.optJSONObject("hScrollMap");
-            if (hsm != null) { java.util.Iterator<String> it = hsm.keys();
-                while (it.hasNext()) { String k = it.next(); hScrollMap.put(k, hsm.optInt(k)); } }
-            org.json.JSONObject dsm = o.optJSONObject("dialogScrollMap");
-            if (dsm != null) { java.util.Iterator<String> it = dsm.keys();
-                while (it.hasNext()) { String k = it.next(); dialogScrollMap.put(k, dsm.optInt(k)); } }
-            org.json.JSONArray staleA = o.optJSONArray("staleResults");
-            if (staleA != null) for (int i = 0; i < staleA.length(); i++) staleResults.add(staleA.optString(i));
-            org.json.JSONArray rates = o.optJSONArray("currencyRates");
-            if (rates != null) for (int i = 0; i < Math.min(rates.length(), currencyRates.length); i++) {
-                double r = rates.optDouble(i, 0); if (r > 0) currencyRates[i] = r; }
         } catch (Exception ignored) {}
+        purgeSavedInputs();
+        saveState();
+    }
+    /** Remove every persisted calculation input/result key.
+     *  Manual live prices (lp_<key>), favourites, history, tape,
+     *  settings and last-used times stay. */
+    void purgeSavedInputs() {
+        SharedPreferences.Editor ed = sp.edit();
+        for (String k : new java.util.ArrayList<>(sp.getAll().keySet()))
+            if (k.startsWith("any_") || k.endsWith("_draft"))
+                ed.remove(k);
+        ed.remove("gpa_rows").remove("bazar_rows").remove("bazar_paid")
+          .remove("voice_manual").remove("picker_search")
+          .remove("timer_h").remove("timer_m").remove("timer_s");
+        ed.commit();
     }
     /** Rotation / system Dark-Light / font-scale / density change:
      *  rebuild the layout for the new configuration, keeping state. */
@@ -830,6 +777,7 @@ public class MainActivity extends Activity {
         // A pending auto-recalculate belongs to the old page's views;
         // the new page recomputes with its own inputs/selection.
         handler.removeCallbacksAndMessages("autocalc");
+        handler.removeCallbacksAndMessages("agetick");
         handler.removeCallbacksAndMessages("backspace");
         if (mainBuilt && page.equals(builtPage)) captureScroll();
         // Flicker fix: the window/root always carry the theme
@@ -1570,7 +1518,7 @@ public class MainActivity extends Activity {
         l.add(new Tool("split","Tip & Split Bill","💰 টাকা ও বাজার","🍽️",new String[]{"Bill amount","Tip %","People"},""));
         l.add(new Tool("bmi","BMI","❤️ শরীর","❤️",new String[]{"Weight (kg)","Height (cm)"},"WHO categories for adults (18+). Source: WHO."));
         l.add(new Tool("bmr","BMR & Calories","❤️ শরীর","🔥",new String[]{"Weight (kg)","Height (cm)","Age (years)"},"Mifflin–St Jeor formula for adults (18+). Choose Male/Female below."));
-        l.add(new Tool("age","Age Calculator","❤️ শরীর","🎂",new String[]{"Birth year","Birth month (1-12)","Birth day"},""));
+        l.add(new Tool("age","Age Calculator","❤️ শরীর","🎂",new String[]{"Birth year","Birth month (1-12)","Birth day","Birth time (optional)"},""));
         String[] convNames={"Length","Weight","Temperature","Area","Volume","Speed","Time"};
         String[] convIcons={"📏","⚖️","🌡️","⬜","🧴","🚗","⏱️"};
         for(int i=0;i<convNames.length;i++)
@@ -1586,8 +1534,8 @@ public class MainActivity extends Activity {
         // ---- v2.1 everyday tools (15 requested + extras) ----
         l.add(new Tool("land","জমির হিসাব (Land)","🏠 জমি ও নির্মাণ","🌾",new String[]{"Value"},
             "1 শতাংশ = 435.6 sq ft • 1 কাঠা = 720 sq ft • 1 বিঘা = 20 কাঠা = 14,400 sq ft • 1 একর = 100 শতাংশ • 1 ছটাক = 45 sq ft • 1 গণ্ডা = 90 sq ft"));
-        l.add(new Tool("gold","সোনার হিসাব (Gold)","💰 টাকা ও বাজার","🪙",new String[]{"Weight","Gold price per ভরি (optional)"},
-            "1 ভরি = 11.664 gram • 1 আনা = 0.729 gram • 1 রতি = 0.1215 gram. Give today's price per ভরি for the total value."));
+        l.add(new Tool("gold","সোনার হিসাব (Gold)","💰 টাকা ও বাজার","🪙",new String[]{"Weight","Your price per ভরি (optional)"},
+            "1 ভরি = 11.664 gram • 1 আনা = 0.729 gram • 1 রতি = 0.1215 gram. Result-এ live দাম অনুযায়ী আনুমানিক মূল্যও দেখা যাবে; নিজের দাম বসালে সেটাই ব্যবহার হবে।"));
         l.add(new Tool("electricity","বিদ্যুৎ বিল (Electricity Bill)","💰 টাকা ও বাজার","💡",
             new String[]{"Units used","Average rate per unit (optional)","Fixed / demand charge (optional)"},
             "আনুমানিক হিসাব — official bill নয়। Rate খালি রাখলে slab অনুযায়ী আনুমানিক হিসাব হবে (প্রথম 50 unit 4.63, 75 পর্যন্ত 5.26, 200 পর্যন্ত 7.20, 300 পর্যন্ত 7.59, 400 পর্যন্ত 8.02, 600 পর্যন্ত 12.67, তার বেশি 14.61 টাকা/unit + 5% VAT); নিজের এলাকার rate জানা থাকলে বসিয়ে দিন।"));
@@ -2263,7 +2211,7 @@ public class MainActivity extends Activity {
             case "split": e = new String[]{"3000", "10", "4"}; break;
             case "bmi": e = new String[]{"65", "170"}; break;
             case "bmr": e = new String[]{"65", "170", "30"}; break;
-            case "age": e = new String[]{"1995", "6", "15"}; break;
+            case "age": e = new String[]{"1995", "6", "15", "10:30:45 am"}; break;
             case "conv0": e = new String[]{"100"}; break;
             case "conv1": e = new String[]{"50"}; break;
             case "conv2": e = new String[]{"37"}; break;
@@ -2370,8 +2318,9 @@ public class MainActivity extends Activity {
                 || id.equals("currency") || id.equals("liveprices");
     }
 
-    /** Clear one tool's saved inputs/result/selectors (Reset button).
-     *  History, favourites, tape and settings are untouched. */
+    /** Clear one tool's current-session inputs/result/selectors
+     *  (Reset button). History, favourites, tape and settings
+     *  are untouched. */
     void clearToolSaved(String id) {
         toolInputs.remove(id); toolResults.remove(id);
         staleResults.remove(id); extraSel.remove(id);
@@ -2404,32 +2353,32 @@ public class MainActivity extends Activity {
         ed.commit();
         saveState();
     }
-    /** Settings: clear every saved input/result in the whole app.
-     *  History, tape, favourites, theme and language stay. */
+    /** Settings: clear every current-session calculation now.
+     *  History, tape, favourites, settings, manual rates/prices
+     *  and a running stopwatch/timer stay. */
     void clearAllSavedInputs() {
         toolInputs.clear(); toolResults.clear();
         staleResults.clear(); extraSel.clear();
         for (int[] pair : convSel) { pair[0] = 0; pair[1] = 1; }
         currSel[0] = 0; currSel[1] = 1;
-        expr = ""; justEvaluated = false;
+        male = true;
+        expr = ""; ans = java.math.BigDecimal.ZERO;
+        memory = java.math.BigDecimal.ZERO; justEvaluated = false;
         toolSearch = ""; toolCatFilter = null;
         historySearch = ""; formulaSearch = "";
-        SharedPreferences.Editor ed = sp.edit();
-        for (String k : new java.util.ArrayList<>(sp.getAll().keySet()))
-            if (k.startsWith("any_") || k.startsWith("lp_")
-                    || k.startsWith("last_used_"))
-                ed.remove(k);
-        ed.remove("gpa_rows").remove("bazar_rows").remove("bazar_paid")
-          .remove("voice_manual").remove("picker_search")
-          .remove("timer_h").remove("timer_m").remove("timer_s");
-        ed.commit();
+        if (!swRunning) { swAccum = 0; swStartAt = 0; swLaps.clear(); }
+        if (!timerRunning) {
+            timerPaused = false; timerEndAt = 0;
+            timerTotalMs = 0; timerPausedLeft = 0;
+        }
+        purgeSavedInputs();
         saveState();
     }
     void confirmResetTool(Tool t) {
         AlertDialog d = new AlertDialog.Builder(this)
                 .setTitle(L("এই tool reset করবেন?", "Reset this tool?"))
-                .setMessage(L("Save করা input আর result মুছে যাবে। History থাকবে।",
-                        "Saved inputs and result will be cleared. History stays."))
+                .setMessage(L("এই tool-এর এখনকার input আর result মুছে নতুন করে শুরু হবে। History থাকবে।",
+                        "This tool's current inputs and result will be cleared for a fresh start. History stays."))
                 .setPositiveButton(L("হ্যাঁ, reset", "Yes, reset"), (dd, w) -> {
                     clearToolSaved(t.id);
                     toast(L("Reset হয়েছে ✓", "Reset ✓"));
@@ -2441,7 +2390,7 @@ public class MainActivity extends Activity {
     Button resetToolBtn(Tool t) {
         Button b = pillBtn("↺  Reset", th.card, th.card2, th.muted, 13, 999);
         b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
-        b.setContentDescription(L("Save করা input মুছুন", "Clear saved inputs"));
+        b.setContentDescription(L("এখনকার input মুছুন", "Clear current inputs"));
         b.setOnClickListener(v -> confirmResetTool(t));
         return b;
     }
@@ -2473,12 +2422,16 @@ public class MainActivity extends Activity {
         if (t.id.equals("gold") && sp.getLong("gold_time", 0) > 0)
             content.addView(lastLine(updatedLine(sp.getLong("gold_time", 0))));
         if (t.id.equals("gold")) content.addView(goldLiveCard());
-        if (t.note != null && !t.note.isEmpty()) {
+        String noteText = t.id.equals("age")
+                ? L("জন্মের সময় দিলে সেকেন্ড পর্যন্ত একদম সঠিক বয়স, প্রতি সেকেন্ডে live হালনাগাদ হবে। সময় না দিলে দিনের শুরু (রাত ১২:০০) ধরা হবে।",
+                        "Give the birth time for exact age to the second, updated live every second. Without it, start of day (12:00 am) is assumed.")
+                : t.note;
+        if (noteText != null && !noteText.isEmpty()) {
             LinearLayout note = row(); note.setGravity(Gravity.CENTER_VERTICAL);
             note.setBackground(grad(th.card, th.card2, 18, th.line));
             note.setPadding(dp(12), dp(8), dp(12), dp(8));
             note.addView(tv("💡", 15, th.accent, false, Gravity.CENTER));
-            note.addView(tv(t.note, 12, th.muted, false, Gravity.START), lpw(1));
+            note.addView(tv(noteText, 12, th.muted, false, Gravity.START), lpw(1));
             LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10);
             content.addView(note, np);
         }
@@ -2491,13 +2444,44 @@ public class MainActivity extends Activity {
         // result in place (wired up once the result card exists below).
         final Runnable[] autoCalcRef = new Runnable[1];
         String[] saved = toolInputs.get(t.id);
+        // Field-count migration (e.g. Age gained optional birth
+        // time in v3.1): pad old saved inputs so typing in one
+        // box never wipes the restored values in the others.
+        if (saved != null && saved.length != t.fields.length) {
+            String[] padded = new String[t.fields.length];
+            System.arraycopy(saved, 0, padded, 0,
+                    Math.min(saved.length, padded.length));
+            saved = padded;
+            toolInputs.put(t.id, saved);
+        }
         for (int i = 0; i < t.fields.length; i++) {
             final int idx = i;
-            TextView label = tv(t.fields[i], 12, th.muted, true, Gravity.START);
+            String fieldLabel = t.fields[i];
+            if (t.id.equals("age")) {
+                String[] ageLabels = {
+                        L("জন্মের বছর", "Birth year"),
+                        L("জন্মের মাস (১-১২)", "Birth month (1-12)"),
+                        L("জন্মের দিন", "Birth day"),
+                        L("জন্মের সময় (ঐচ্ছিক)", "Birth time (optional)")};
+                if (i < ageLabels.length) fieldLabel = ageLabels[i];
+            }
+            if (t.id.equals("gold")) {
+                String[] goldLabels = {
+                        L("সোনার ওজন", "Gold weight"),
+                        L("নিজের দাম প্রতি ভরি (ঐচ্ছিক, বাছাই করা karat)",
+                                "Your price per ভরি (optional, selected karat)")};
+                if (i < goldLabels.length) fieldLabel = goldLabels[i];
+            }
+            TextView label = tv(fieldLabel, 12, th.muted, true, Gravity.START);
             label.setLetterSpacing(0.04f);
             label.setPadding(dp(4), i == 0 ? 0 : dp(compact() ? 6 : 10), dp(4), dp(4));
             form.addView(label);
-            EditText e = toolInput(exampleHint(t, i), t.id.equals("average") || isTextTool(t.id));
+            EditText e = toolInput(exampleHint(t, i), t.id.equals("average") || isTextTool(t.id)
+                    || (t.id.equals("age") && i == 3));
+            if (t.id.equals("age") && i == 3) {
+                e.setSingleLine(true); e.setMinLines(1);
+                e.setGravity(Gravity.CENTER_VERTICAL);
+            }
             // Restore what the user typed: selector taps, Male/Female,
             // theme changes and Back must never wipe tool inputs.
             if (saved != null && idx < saved.length && saved[idx] != null)
@@ -2727,6 +2711,34 @@ public class MainActivity extends Activity {
                     autoCalcRef[0].run(); break;
                 }
         }
+        // Age page: live age to the second. Only the result card
+        // text is refreshed (no page rebuild, no alpha animation,
+        // focus/scroll untouched), aligned to the next second.
+        if (t.id.equals("age")) {
+            handler.removeCallbacksAndMessages("agetick");
+            final Runnable[] tickRef = new Runnable[1];
+            tickRef[0] = () -> {
+                if (!page.equals("tool:age") || !inForeground
+                        || resultCard.getParent() == null) return;
+                try {
+                    String out = computeTool(t, inputs, rateFromEdit, rateToEdit);
+                    if (!out.equals(toolResults.get(t.id))) {
+                        toolResults.put(t.id, out);
+                        staleResults.remove(t.id);
+                        resultCard.removeAllViews();
+                        renderResultInto(resultCard, t, out, false);
+                    }
+                } catch (Exception ignored) {
+                    // Incomplete/invalid input: auto-recalculate
+                    // already shows the gentle hint; keep it.
+                }
+                long delay = 1000 - (System.currentTimeMillis() % 1000) + 20;
+                handler.postDelayed(tickRef[0], "agetick", delay);
+            };
+            ageTickRunnable = tickRef[0];
+            long delay = 1000 - (System.currentTimeMillis() % 1000) + 20;
+            handler.postDelayed(tickRef[0], "agetick", delay);
+        }
     }
     boolean isRealResult(String s) {
         return s != null && !s.isEmpty() && !s.startsWith("Your result")
@@ -2808,7 +2820,13 @@ public class MainActivity extends Activity {
                 nv.setTypeface(Typeface.MONOSPACE);
                 nv.setPadding(0, dp(7), 0, dp(7)); card.addView(nv);
             } else {
-                int c2 = ln.lastIndexOf(':');
+                // Split at the FIRST colon (label:value), so a
+                // value containing a time like 10:30:45 stays whole
+                // instead of breaking at its last colon. A line
+                // that is only a time/number has no label.
+                int c2 = ln.indexOf(':');
+                if (c2 > 0 && (ln.substring(0, c2).trim().matches("[0-9]+")
+                        || c2 > 45)) c2 = -1;
                 LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
                 r.setPadding(0, dp(7), 0, dp(7));
                 if (c2 > 0) {
@@ -2997,6 +3015,42 @@ public class MainActivity extends Activity {
             throw new CalcEngine.CalcException("সময় লিখুন যেমন 10:30 pm");
         }
     }
+    // ---------- Age result formatting (Bangla / English) ----------
+    String ageNum(long v, boolean grouped) {
+        Lang.setMode(langMode);
+        return grouped ? Lang.fmtNum((double) v, 0) : Lang.num(v);
+    }
+    String ageUnit(long v, String bn, String enSing, String enPlur) {
+        return ageNum(v, false) + " " + L(bn, v == 1 ? enSing : enPlur);
+    }
+    String ageSpan(long y, long mo, long d, long h, long mi, long s) {
+        return ageUnit(y, "বছর", "year", "years") + ", "
+                + ageUnit(mo, "মাস", "month", "months") + ", "
+                + ageUnit(d, "দিন", "day", "days") + ", "
+                + ageUnit(h, "ঘণ্টা", "hour", "hours") + ", "
+                + ageUnit(mi, "মিনিট", "minute", "minutes") + ", "
+                + ageUnit(s, "সেকেন্ড", "second", "seconds");
+    }
+    String ageDateTime(java.time.LocalDateTime dt) {
+        String[] bnMon = {"জানুয়ারি","ফেব্রুয়ারি","মার্চ","এপ্রিল","মে","জুন",
+                "জুলাই","আগস্ট","সেপ্টেম্বর","অক্টোবর","নভেম্বর","ডিসেম্বর"};
+        String[] enMon = {"January","February","March","April","May","June",
+                "July","August","September","October","November","December"};
+        int h = dt.getHour();
+        int h12 = h % 12; if (h12 == 0) h12 = 12;
+        String time = String.format(Locale.US, "%d:%02d:%02d",
+                h12, dt.getMinute(), dt.getSecond());
+        if (isBn()) {
+            String part = h >= 4 && h < 12 ? "সকাল"
+                    : h >= 12 && h < 16 ? "দুপুর"
+                    : h >= 16 && h < 19 ? "বিকেল" : "রাত";
+            Lang.setMode(langMode);
+            return Lang.num(dt.getDayOfMonth()) + " " + bnMon[dt.getMonthValue() - 1]
+                    + " " + Lang.num(dt.getYear()) + ", " + part + " " + Lang.num(time);
+        }
+        return dt.getDayOfMonth() + " " + enMon[dt.getMonthValue() - 1]
+                + " " + dt.getYear() + ", " + time + (h < 12 ? " am" : " pm");
+    }
     String computeTool(Tool t,EditText[] in,EditText rateFromEdit,EditText rateToEdit){
         switch(t.id){
             case "emi":{double p=reqPos(num(in[0]),"Loan amount");
@@ -3106,16 +3160,62 @@ public class MainActivity extends Activity {
             case "age":{int y=(int)reqInt(num(in[0]),1000,2100,"Birth year");
                 int mo=(int)reqInt(num(in[1]),1,12,"Birth month");
                 int d=(int)reqInt(num(in[2]),1,31,"Birth day");
-                Calendar birth=Calendar.getInstance();birth.setLenient(false);
-                birth.clear();birth.set(y,mo-1,d);
-                try{birth.getTimeInMillis();} // rejects 31 Feb etc.
-                catch(Exception ex){throw new CalcEngine.CalcException("That date does not exist");}
-                Calendar now=Calendar.getInstance();
-                if(birth.after(now))throw new CalcEngine.CalcException("Birth date is in the future");
-                long[] ad=ExtraTools.dateDiff(java.time.LocalDate.of(y,mo,d),
-                        java.time.LocalDate.now());
-                return "Age: "+ad[0]+" years, "+ad[1]+" months, "+ad[2]+" days"
-                    +"\nTotal days: "+ad[3];}
+                java.time.LocalDate birthDate;
+                try{birthDate=java.time.LocalDate.of(y,mo,d);}
+                catch(Exception ex){throw new CalcEngine.CalcException(
+                        L("এই তারিখটা নেই — দিন/মাস ঠিক করুন",
+                                "That date does not exist"));}
+                String timeRaw=in.length>3?in[3].getText().toString().trim():"";
+                boolean hasTime=!timeRaw.isEmpty();
+                int birthSec=hasTime?ExtraTools.parseClockSeconds(timeRaw):0;
+                java.time.LocalDateTime birthDt=birthDate.atTime(
+                        birthSec/3600,(birthSec%3600)/60,birthSec%60);
+                java.time.LocalDateTime nowDt=java.time.LocalDateTime.now().withNano(0);
+                if(birthDt.isAfter(nowDt))throw new CalcEngine.CalcException(
+                        L("জন্মতারিখ/সময় ভবিষ্যতে আছে",
+                                "Birth date/time is in the future"));
+                long[] ad=ExtraTools.ageExact(birthDt,nowDt);
+                java.time.LocalDateTime nextB=
+                        ExtraTools.nextBirthdayDateTime(birthDt,nowDt);
+                long cd=ad[10];
+                long cdD=cd/86400, cdH=(cd%86400)/3600,
+                        cdM=(cd%3600)/60, cdS=cd%60;
+                boolean birthdayToday=ExtraTools.birthdayInYear(
+                        birthDate,nowDt.getYear()).equals(nowDt.toLocalDate());
+                StringBuilder sb=new StringBuilder();
+                sb.append(L("বয়স: ","Age: "))
+                  .append(ageSpan(ad[0],ad[1],ad[2],ad[3],ad[4],ad[5]));
+                if(birthdayToday)
+                    sb.append("\n").append(L("🎂 আজই জন্মদিন! শুভ জন্মদিন!",
+                            "🎂 Today is the birthday! Happy birthday!"));
+                sb.append("\n").append(L("মোট দিন: ","Total days: "))
+                  .append(ageNum(ad[6],true));
+                sb.append("\n").append(L("মোট ঘণ্টা: ","Total hours: "))
+                  .append(ageNum(ad[7],true));
+                sb.append("\n").append(L("মোট মিনিট: ","Total minutes: "))
+                  .append(ageNum(ad[8],true));
+                sb.append("\n").append(L("মোট সেকেন্ড: ","Total seconds: "))
+                  .append(ageNum(ad[9],true));
+                sb.append("\n").append(L("পরের জন্মদিন: ","Next birthday: "))
+                  .append(ageDateTime(nextB))
+                  .append(L(" ("," ("))
+                  .append(ageUnit(ad[11],"বছর পূর্ণ হবে","year old","years old"))
+                  .append(")");
+                sb.append("\n").append(L("জন্মদিন বাকি: ","Birthday in: "))
+                  .append(ageUnit(cdD,"দিন","day","days")).append(", ")
+                  .append(ageUnit(cdH,"ঘণ্টা","hour","hours")).append(", ")
+                  .append(ageUnit(cdM,"মিনিট","minute","minutes")).append(", ")
+                  .append(ageUnit(cdS,"সেকেন্ড","second","seconds"));
+                if(hasTime)
+                    sb.append("\n").append(L("জন্মের সময়: ","Birth time: "))
+                      .append(ageDateTime(birthDt));
+                else
+                    sb.append("\nNote: ").append(L(
+                            "জন্মের সময় দেওয়া হয়নি — দিনের শুরু (রাত ১২:০০:০০) ধরে হিসাব করা হয়েছে। সঠিক সময় দিলে সেকেন্ড পর্যন্ত একদম সঠিক হবে।",
+                            "No birth time given — start of day (12:00:00 am) is assumed. Add the exact birth time for age exact to the second."));
+                sb.append("\n").append(L("Live: প্রতি সেকেন্ডে নিজে থেকে হালনাগাদ হচ্ছে",
+                        "Live: updating by itself every second"));
+                return sb.toString();}
             case "percent":{double pc=num(in[0]),of=num(in[1]);
                 String r=fmt2(pc)+"% of "+fmt2(of)+" = "+fmt2(CalcEngine.percentageOf(pc,of))
                     +"\n"+fmt2(of)+" + "+fmt2(pc)+"% = "+fmt2(of+CalcEngine.percentageOf(pc,of))
@@ -3198,18 +3298,80 @@ public class MainActivity extends Activity {
                 int from=sel(t.id,0);
                 double grams=ExtraTools.goldGrams(v,from);
                 double[] bd=ExtraTools.goldBreakdown(grams);
-                String r=trimNum(v)+" "+ExtraTools.GOLD_UNITS[from]+" = "
-                    +CalcEngine.format(java.math.BigDecimal.valueOf(grams))+" gram"
-                    +"\n= "+trimNum(bd[0])+" ভরি "+trimNum(bd[1])+" আনা "
-                    +CalcEngine.format(java.math.BigDecimal.valueOf(bd[2]))+" রতি";
                 int karat=sel(t.id,1);
+                String karatName=ExtraTools.KARAT[karat].replace(" (খাঁটি)","");
                 double pure=ExtraTools.karatPureGrams(grams,karat);
-                r+="\n"+ExtraTools.KARAT[karat]+" — খাঁটি সোনা ≈ "
-                    +CalcEngine.format(java.math.BigDecimal.valueOf(pure))+" gram";
-                double price=numOptional(in[1],0); if(price<0)throw new CalcEngine.CalcException("Gold price cannot be negative");
-                if(price>0)r+="\nTotal value: "+fmt2(pure/11.664*price)
-                    +" টাকা (খাঁটি অংশের হিসাবে)";
-                return r;}
+                Lang.setMode(langMode);
+                StringBuilder r=new StringBuilder();
+                r.append(trimNum(v)).append(" ").append(ExtraTools.GOLD_UNITS[from])
+                 .append(" = ")
+                 .append(CalcEngine.format(java.math.BigDecimal.valueOf(grams)))
+                 .append(" gram");
+                r.append("\n= ").append(trimNum(bd[0])).append(" ভরি ")
+                 .append(trimNum(bd[1])).append(" আনা ")
+                 .append(CalcEngine.format(java.math.BigDecimal.valueOf(bd[2])))
+                 .append(" রতি");
+                r.append("\n").append(karatName)
+                 .append(L(" — খাঁটি সোনা ≈ "," — pure gold ≈ "))
+                 .append(CalcEngine.format(java.math.BigDecimal.valueOf(pure)))
+                 .append(" gram");
+                double manual=numOptional(in[1],0);
+                if(manual<0)throw new CalcEngine.CalcException(
+                        L("সোনার দাম ঋণাত্মক হতে পারবে না",
+                                "Gold price cannot be negative"));
+                if(manual>0){
+                    // Manual override: price per vori for the
+                    // SELECTED karat, as jewellers quote it.
+                    double[] mp=ExtraTools.goldManualPrice(grams,manual);
+                    r.append("\n").append(L("আনুমানিক দাম: ৳","Estimated price: ৳"))
+                     .append(Lang.fmtNum(mp[1],2));
+                    r.append("\n").append(L("প্রতি ভরি (","Per ভরি ("))
+                     .append(karatName).append("): ৳").append(Lang.fmtNum(manual,2));
+                    r.append("\n").append(L("প্রতি gram (","Per gram ("))
+                     .append(karatName).append("): ৳").append(Lang.fmtNum(mp[0],2));
+                    r.append("\n").append(L("দামের ধরন: নিজের বসানো দাম — live দাম ব্যবহার হয়নি",
+                            "Price type: your entered price — live price not used"));
+                }else{
+                    double oz=Double.longBitsToDouble(sp.getLong("gold_oz_bits",0));
+                    long gt=sp.getLong("gold_time",0);
+                    long fiatAt=sp.getLong("fiat_at",0);
+                    double usdBdt=0;
+                    try{java.math.BigDecimal fr=fiatRate("BDT");
+                        if(fr!=null)usdBdt=fr.doubleValue();}
+                    catch(Exception ignored){}
+                    if(oz>0&&usdBdt>0){
+                        double[] gp=ExtraTools.goldPriceBdt(grams,karat,oz,usdBdt);
+                        long nowMs=System.currentTimeMillis();
+                        boolean fiatCached=fiatAt>0;
+                        boolean live=gt>0&&nowMs-gt<=65L*60*1000
+                                &&fiatCached&&nowMs-fiatAt<=6L*3600*1000;
+                        r.append("\n").append(L("আনুমানিক দাম: ৳","Estimated price: ৳"))
+                         .append(Lang.fmtNum(gp[2],2));
+                        r.append("\n").append(L("প্রতি ভরি (","Per ভরি ("))
+                         .append(karatName).append("): ৳").append(Lang.fmtNum(gp[1],2));
+                        r.append("\n").append(L("প্রতি gram (","Per gram ("))
+                         .append(karatName).append("): ৳").append(Lang.fmtNum(gp[0],2));
+                        r.append("\n").append(live
+                                ?L("দামের ধরন: Live দাম","Price type: Live price")
+                                :L("দামের ধরন: Save করা দাম (live নয়)",
+                                        "Price type: Saved price (not live)"));
+                        long upd=gt>0?gt:fiatAt;
+                        r.append("\n").append(updatedLine(upd))
+                         .append(" • Source: Gold-API.com + ExchangeRate-API");
+                        if(!fiatCached)
+                            r.append("\nNote: ").append(L(
+                                    "USD rate save করা নেই — আনুমানিক rate ধরা হয়েছে, Refresh চাপলে live rate আসবে।",
+                                    "No saved USD rate — an approximate rate is used; tap Refresh for the live rate."));
+                    }else{
+                        r.append("\nNote: ").append(L(
+                                "Live দাম এখনো আনা হয়নি — উপরে Refresh চাপুন, অথবা নিজের দাম প্রতি ভরি বসান।",
+                                "Live price not fetched yet — tap Refresh above, or enter your price per ভরি."));
+                    }
+                }
+                r.append("\nNote: ").append(L(
+                        "মজুরি (making charge) ও VAT ধরা নেই; বাংলাদেশের জুয়েলারি দাম আলাদা হতে পারে।",
+                        "Making charge and VAT are not included; Bangladesh jeweller prices may differ."));
+                return r.toString();}
             case "electricity":{double units=reqNonNeg(num(in[0]),"Units");
                 double rate=numOptional(in[1],0);
                 double fixed=numOptional(in[2],0);
@@ -3323,7 +3485,10 @@ public class MainActivity extends Activity {
                 if(birth.isAfter(today))
                     throw new CalcEngine.CalcException("Birth date is in the future");
                 long days=ExtraTools.daysToBirthday(birth,today);
-                long[] age=ExtraTools.dateDiff(birth,today);
+                // Same anniversary arithmetic as Age Calculator,
+                // so month-end/leap ages agree in both tools.
+                long[] age=ExtraTools.ageExact(birth.atStartOfDay(),
+                        today.atStartOfDay());
                 return "Age: "+age[0]+" years, "+age[1]+" months, "+age[2]+" days"
                     +"\n"+(days==0?"🎂 আজই জন্মদিন! শুভ জন্মদিন!"
                         :"Next birthday in "+days+" days");}
@@ -5417,7 +5582,7 @@ public class MainActivity extends Activity {
                 "Offline • your data stays on your phone", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                             .setTitle("🔒 Privacy")
-                            .setMessage(L("বেশিরভাগ হিসাব offline হয়। History, tape, bazar, favourite আর প্রতিটা tool-এর শেষ input/result ফোনেই থাকে (local), যাতে app থেকে বের হয়ে আবার এলে একই হিসাব দেখা যায়। Internet ব্যবহার হয়: GitHub থেকে update check, currency/crypto/gold/silver live দাম আনা। Voice হিসাব ফোনের নিজের speech recognition দিয়ে হয়, কোনো ফোনে internet লাগতে পারে। Timer/update notification ফোনেই তৈরি হয়। এই app আপনার ব্যক্তিগত তথ্য সংগ্রহ বা কোথাও পাঠায় না। Backup-এ save করা input-ও থাকে; share করলে সেটা আপনি যেখানে পাঠাবেন সেখানেই যাবে। Settings থেকে save করা input যেকোনো সময় মোছা যায়।", "Most calculations work offline. History, tape, bazar, favourites and each tool's last inputs/result stay on your phone (local only), so reopening the app shows the same calculation. Internet is used for GitHub update checks and live currency/crypto/gold/silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer/update notifications are created on-device. This app does not collect or send personal data. A backup also includes saved inputs and goes only where you share it. Saved inputs can be cleared anytime in Settings."))
+                            .setMessage(L("বেশিরভাগ হিসাব offline হয়। হিসাবের input/result মনে থাকে না — app থেকে বের হয়ে আবার খুললে Basic Calculator আর সব tool নতুন করে শুরু হবে, শুধু উদাহরণ দেখা যাবে। App খোলা থাকা অবস্থায় page বদলালে এখনকার হিসাব থাকবে। History, tape, favourite, settings আর নিজের বসানো manual দাম/rate ফোনেই থাকে (local)। Internet ব্যবহার হয়: GitHub থেকে update check, currency/crypto/gold/silver live দাম আনা। Voice হিসাব ফোনের নিজের speech recognition দিয়ে হয়, কোনো ফোনে internet লাগতে পারে। Timer/update notification ফোনেই তৈরি হয়। এই app আপনার ব্যক্তিগত তথ্য সংগ্রহ বা কোথাও পাঠায় না। Backup-এ history, tape, favourite, settings আর manual দাম থাকে, হিসাবের input থাকে না; share করলে সেটা আপনি যেখানে পাঠাবেন সেখানেই যাবে।", "Most calculations work offline. Calculation inputs/results are not remembered — exiting and reopening the app starts the Basic Calculator and every tool fresh, with example placeholders only. While the app stays open, moving between pages keeps the current calculation. History, tape, favourites, settings and your manual prices/rates stay on your phone (local only). Internet is used for GitHub update checks and live currency/crypto/gold/silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer/update notifications are created on-device. This app does not collect or send personal data. A backup contains history, tape, favourites, settings and manual prices, not calculation inputs, and goes only where you share it."))
                             .setPositiveButton("OK", null).create();
                     d.show(); styleDialog(d);
                 }));
@@ -5475,47 +5640,42 @@ public class MainActivity extends Activity {
                 }));
         rowsCard.addView(divider());
         rowsCard.addView(settingRow("🧹", catColors("🧮 গণিত"),
-                L("Save করা input মুছুন", "Clear saved inputs"),
-                L("সব tool-এর শেষ input/result মুছবে; history থাকবে",
-                        "Clears last inputs/results of all tools; history stays"),
+                L("এখনকার সব হিসাব মুছুন", "Clear current calculations"),
+                L("Basic Calculator ও সব tool নতুন করে শুরু হবে; history থাকবে",
+                        "Basic Calculator and all tools start fresh; history stays"),
                 "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle(L("Save করা input মুছবেন?", "Clear saved inputs?"))
-                        .setMessage(L("সব tool-এর save করা input আর result মুছে যাবে। History, tape, favourite থাকবে।",
-                                "Saved inputs and results of all tools will be cleared. History, tape and favourites stay."))
+                        .setTitle(L("এখনকার সব হিসাব মুছবেন?", "Clear current calculations?"))
+                        .setMessage(L("Basic Calculator ও সব tool-এর এখনকার input/result মুছে নতুন করে শুরু হবে। History, tape, favourite, settings আর manual দাম থাকবে।",
+                                "Current inputs/results of the Basic Calculator and all tools will be cleared for a fresh start. History, tape, favourites, settings and manual prices stay."))
                         .setPositiveButton(L("হ্যাঁ, মুছুন", "Yes, clear"), (dd, w) -> {
                             clearAllSavedInputs(); renderKeepScroll();
-                            toast(L("Save করা input মোছা হয়েছে ✓", "Saved inputs cleared ✓")); })
+                            toast(L("এখনকার হিসাব মোছা হয়েছে ✓", "Current calculations cleared ✓")); })
                         .setNegativeButton(L("না", "No"), null).create();
                     d.show(); styleDialog(d);
                 }));
         rowsCard.addView(divider());
         rowsCard.addView(settingRow("💾", catColors("🏠 জমি ও নির্মাণ"), "Backup / Export",
-                L("History, tape, bazar, favourite ও save করা input backup share করুন", "Share a backup of history, tape, bazar, favourites and saved inputs"), "›", () -> {
+                L("History, tape, favourite, settings ও manual দাম backup share করুন", "Share a backup of history, tape, favourites, settings and manual prices"), "›", () -> {
                     try {
                         org.json.JSONObject o = new org.json.JSONObject();
                         o.put("app", "MyCalculatorPro"); o.put("version", VERSION);
                         o.put("history", sp.getString("history", ""));
                         o.put("tape", sp.getString("tape", ""));
-                        o.put("bazar_rows", sp.getString("bazar_rows", ""));
-                        o.put("bazar_paid", sp.getString("bazar_paid", ""));
-                        o.put("gpa_rows", sp.getString("gpa_rows", ""));
                         o.put("recent", sp.getString("recent", ""));
                         o.put("favs", new org.json.JSONArray(favSet()));
                         o.put("theme", themeMode); o.put("lang", langMode);
-                        saveState();
-                        o.put("ui_state", sp.getString("ui_state", ""));
-                        org.json.JSONObject savedIn = new org.json.JSONObject();
+                        org.json.JSONArray rates = new org.json.JSONArray();
+                        for (double r : currencyRates) rates.put(r);
+                        o.put("currencyRates", rates);
+                        org.json.JSONObject manual = new org.json.JSONObject();
                         for (java.util.Map.Entry<String, ?> e : sp.getAll().entrySet()) {
                             String k = e.getKey();
-                            if ((k.startsWith("any_") || k.startsWith("lp_")
-                                    || k.startsWith("timer_")
-                                    || k.equals("voice_manual")
-                                    || k.equals("picker_search"))
+                            if (k.startsWith("lp_") && !k.endsWith("_draft")
                                     && e.getValue() instanceof String)
-                                savedIn.put(k, e.getValue());
+                                manual.put(k, e.getValue());
                         }
-                        o.put("saved_inputs", savedIn);
+                        o.put("manual_prices", manual);
                         Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
                         i.putExtra(Intent.EXTRA_TEXT, "MCP-BACKUP:" + o.toString());
                         startActivity(Intent.createChooser(i, "Backup / Export"));
@@ -5528,8 +5688,8 @@ public class MainActivity extends Activity {
                     in.setMinLines(4);
                     AlertDialog d = new AlertDialog.Builder(this)
                         .setTitle(L("Restore backup", "Restore backup"))
-                        .setMessage(L("Backup লেখাটা paste করুন। বর্তমান history/tape/bazar বদলে যাবে।",
-                                "Paste the backup text. Current history/tape/bazar will be replaced."))
+                        .setMessage(L("Backup লেখাটা paste করুন। বর্তমান history/tape বদলে যাবে। পুরনো backup-এর হিসাবের input ফিরবে না — হিসাব নতুন করে শুরু হবে।",
+                                "Paste the backup text. Current history/tape will be replaced. Calculation inputs from old backups are not restored — calculations start fresh."))
                         .setView(in)
                         .setPositiveButton(L("Restore করুন", "Restore"), (dd, w) -> {
                             try {
@@ -5541,30 +5701,36 @@ public class MainActivity extends Activity {
                                 SharedPreferences.Editor ed = sp.edit();
                                 ed.putString("history", o.optString("history", ""));
                                 ed.putString("tape", o.optString("tape", ""));
-                                ed.putString("bazar_rows", o.optString("bazar_rows", ""));
-                                ed.putString("bazar_paid", o.optString("bazar_paid", ""));
-                                ed.putString("gpa_rows", o.optString("gpa_rows", ""));
                                 ed.putString("recent", o.optString("recent", ""));
                                 java.util.Set<String> f = new HashSet<>();
                                 org.json.JSONArray fa = o.optJSONArray("favs");
                                 if (fa != null) for (int i = 0; i < fa.length(); i++) f.add(fa.optString(i));
                                 ed.putStringSet("favs", f);
-                                if (!o.optString("ui_state", "").isEmpty())
-                                    ed.putString("ui_state", o.optString("ui_state"));
-                                org.json.JSONObject savedIn = o.optJSONObject("saved_inputs");
-                                if (savedIn != null) {
-                                    java.util.Iterator<String> it = savedIn.keys();
+                                if (!o.optString("theme", "").isEmpty())
+                                    ed.putString("theme", o.optString("theme"));
+                                if (!o.optString("lang", "").isEmpty())
+                                    ed.putString("lang", o.optString("lang"));
+                                org.json.JSONObject manual = o.optJSONObject("manual_prices");
+                                if (manual != null) {
+                                    java.util.Iterator<String> it = manual.keys();
                                     while (it.hasNext()) {
                                         String k = it.next();
-                                        if (k.startsWith("any_") || k.startsWith("lp_")
-                                                || k.startsWith("timer_")
-                                                || k.equals("voice_manual")
-                                                || k.equals("picker_search"))
-                                            ed.putString(k, savedIn.optString(k));
+                                        if (k.startsWith("lp_") && !k.endsWith("_draft"))
+                                            ed.putString(k, manual.optString(k));
                                     }
                                 }
                                 ed.commit();
-                                restoreState();
+                                org.json.JSONArray rates = o.optJSONArray("currencyRates");
+                                if (rates != null) for (int i = 0;
+                                        i < Math.min(rates.length(), currencyRates.length); i++) {
+                                    double r = rates.optDouble(i, 0);
+                                    if (r > 0) currencyRates[i] = r;
+                                }
+                                themeMode = sp.getString("theme", themeMode);
+                                langMode = sp.getString("lang", langMode);
+                                Lang.setMode(langMode);
+                                th = makeTheme(themeMode);
+                                clearAllSavedInputs();
                                 toast(L("Restore হয়েছে ✓", "Restored ✓"));
                                 renderKeepScroll();
                             } catch (Exception e) {
@@ -5656,7 +5822,7 @@ public class MainActivity extends Activity {
         {"marks", "শতাংশ = পাওয়া নম্বর ÷ মোট নম্বর × 100", "নম্বর থেকে শতাংশ ও grade", "Marks percent and grade", "450/500 = 90% → A+"},
         {"bmi", "BMI = ওজন(kg) ÷ উচ্চতা(m)²", "উচ্চতা অনুযায়ী ওজন ঠিক আছে কি না", "Weight for height check", "70kg, 170cm → BMI 24.22"},
         {"bmr", "BMR = 10×ওজন + 6.25×উচ্চতা − 5×বয়স + ধ্রুবক", "বিশ্রামে শরীরের calorie খরচ (Mifflin–St Jeor)", "Resting calorie burn", "70kg, 170cm, 25 বছর (পুরুষ) ≈ 1,668"},
-        {"age", "বয়স = আজকের তারিখ − জন্মতারিখ", "বছর, মাস, দিনে সঠিক বয়স", "Exact age in years, months, days", "জন্ম 1 Jan 2000 → আজ পর্যন্ত হিসাব"},
+        {"age", "বয়স = এখন − জন্মতারিখ ও জন্মের সময়", "বছর, মাস, দিন, ঘণ্টা, মিনিট, সেকেন্ড পর্যন্ত live বয়স", "Exact live age to the second", "জন্ম 1 Jan 2000, সকাল 10:30:45 → এখন পর্যন্ত প্রতি সেকেন্ডে হিসাব"},
         {"water", "পানি = ওজন × 35 ml + ব্যায়ামে বাড়তি", "দিনে কত পানি পান করা উচিত", "Daily water need", "70kg → প্রায় 2.45 লিটার"},
         {"birthday", "বাকি দিন = পরের জন্মদিন − আজ", "পরের জন্মদিন আসতে কত দিন", "Days to next birthday", "জন্মদিন 15 Aug → বাকি দিন গোনা"},
         {"sleep", "ঘুমের cycle = 90 মিনিট করে", "90 মিনিটের cycle শেষে উঠলে সতেজ লাগে", "Wake at end of 90-min cycles", "11:00 pm ঘুম → 6:30 am ওঠা ভালো"},
@@ -5665,7 +5831,7 @@ public class MainActivity extends Activity {
         {"conv1", "1 kg = 1,000 g = 2.20462 lb", "ওজনের একক বদল", "Weight units", "50 kg = 110.23 lb"},
         {"planet", "ওজন₂ = ওজন₁ × g₂ ÷ g₁", "গ্রহের মাধ্যাকর্ষণ অনুযায়ী ওজন", "Weight by planet gravity", "পৃথিবীতে 50kg → Mars-এ 18.92kg"},
         {"cooking", "1 cup = 236.59 ml, 1 tbsp = 14.79 ml", "রান্নার মাপ: cup, চামচ, ml", "Cooking measures", "2 cup = 473 ml"},
-        {"gold", "1 ভরি = 16 আনা = 11.664 g", "সোনার ওজন: ভরি, আনা, রতি, gram", "Gold weight units", "2 ভরি = 23.328 g"},
+        {"gold", "দাম = gram × (spot $/oz ÷ 31.1034768 × USD rate × karat ÷ 24)", "সোনার ওজন ও live দামে আনুমানিক মূল্য", "Gold weight and estimated live price", "2 ভরি 22K = 23.328 g, খাঁটি 21.384 g"},
         {"conv0", "1 km = 1,000 m, 1 mile = 1.609 km", "দৈর্ঘ্যের একক বদল", "Length units", "5 km = 3.11 mile"},
         {"conv3", "1 acre = 4,046.86 m²", "ক্ষেত্রফলের একক বদল", "Area units", "1 acre = 100 শতাংশ"},
         {"conv4", "1 litre = 1,000 ml, 1 gallon = 3.785 L", "আয়তনের একক বদল", "Volume units", "2 L = 0.53 gallon"},
@@ -6132,9 +6298,16 @@ public class MainActivity extends Activity {
         LinearLayout c = card();
         LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(10);
         c.setLayoutParams(p);
-        c.addView(tv(L("🪙 সোনার live দাম", "🪙 Live gold price"), 15, th.text, true, Gravity.START));
         double oz = Double.longBitsToDouble(sp.getLong("gold_oz_bits", 0));
         long gt = sp.getLong("gold_time", 0);
+        boolean goldLive = gt > 0
+                && System.currentTimeMillis() - gt <= 65L * 60 * 1000
+                && sp.getLong("fiat_at", 0) > 0;
+        c.addView(tv(goldLive
+                ? L("🪙 সোনার live দাম", "🪙 Live gold price")
+                : L("🪙 সোনার save করা দাম (live নয়)",
+                        "🪙 Saved gold price (not live)"),
+                15, th.text, true, Gravity.START));
         double usdBdt = 0;
         try { usdBdt = fiatRate("BDT").doubleValue(); } catch (Exception ignored) {}
         if (oz > 0 && usdBdt > 0) {
@@ -6245,6 +6418,12 @@ UpdateChecker.snooze(this, 24L*3600*1000, version);
     }
     @Override protected void onResume() {
         super.onResume(); inForeground = true;
+        // Restart Age live ticking if we paused on that page
+        // (tick stops itself while backgrounded).
+        if (page.equals("tool:age") && ageTickRunnable != null) {
+            handler.removeCallbacksAndMessages("agetick");
+            handler.postDelayed(ageTickRunnable, "agetick", 60);
+        }
         if (themeMode.equals("system")) {
             Th fresh = makeTheme(themeMode);
             if (fresh.dark != th.dark) { th = fresh; if (mainBuilt) buildMain(); }
