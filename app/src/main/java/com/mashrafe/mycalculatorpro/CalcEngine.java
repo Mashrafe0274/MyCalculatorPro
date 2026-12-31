@@ -125,6 +125,7 @@ public final class CalcEngine {
 
     public static BigDecimal eval(String expr,boolean deg,BigDecimal ans){
         if(expr==null||expr.trim().isEmpty())throw new CalcException("Empty");
+        if(expr.length()>200)throw new CalcException("Expression too long");
         P p=new P(expr.trim(),deg,ans==null?BigDecimal.ZERO:ans);
         P.V v=p.expr();
         p.ws();
@@ -133,7 +134,21 @@ public final class CalcEngine {
     }
     public static BigDecimal eval(String expr,boolean deg){return eval(expr,deg,BigDecimal.ZERO);}
 
+    static double approxLog10Abs(BigDecimal v){
+        BigDecimal st=v.abs().stripTrailingZeros();
+        if(st.signum()==0)return Double.NEGATIVE_INFINITY;
+        int adj=st.precision()-st.scale()-1; // floor(log10(|v|))
+        double mant=st.movePointLeft(adj).doubleValue(); // in [1,10)
+        return adj+Math.log10(Math.max(1.0,mant));
+    }
     static BigDecimal pow(BigDecimal base,BigDecimal ex){
+        // Lag guard: refuse results with an astronomical number of
+        // digits instead of hanging the UI thread computing them
+        // (e.g. (9^999)^999). 10000 digits is far beyond display.
+        if(base.signum()!=0&&ex.signum()!=0){
+            double est=Math.abs(ex.doubleValue()*approxLog10Abs(base));
+            if(!(est<=10000))throw new CalcException("Result too large");
+        }
         try{
             int n=ex.intValueExact();
             if(Math.abs(n)<=999){
@@ -152,6 +167,7 @@ public final class CalcEngine {
     }
     static BigDecimal factorial(BigDecimal v){
         double x=v.doubleValue();
+        if(x>170)throw new CalcException("Too large");
         if(x<-0.5&&x==Math.rint(x))throw new CalcException("Math error");
         if(x==Math.rint(x)){
             if(x<0)throw new CalcException("Math error");
@@ -228,42 +244,192 @@ public final class CalcEngine {
         return s.toPlainString();
     }
 
+    /** Money/2-decimal display, HALF_UP (2.675 -> 2.68), grouped. */
+    public static String money(double v){
+        if(Double.isNaN(v)||Double.isInfinite(v))throw new CalcException("Result too large");
+        BigDecimal bd=BigDecimal.valueOf(v).setScale(2,RoundingMode.HALF_UP);
+        java.text.DecimalFormat df=new java.text.DecimalFormat("#,##0.00");
+        df.setRoundingMode(RoundingMode.HALF_UP);
+        return df.format(bd);
+    }
+
+    // ---------------- editing helpers (pure, unit-tested) ----------------
+    /** Backspace deletes a whole token: sin(, sin⁻¹(, √(, ANS, ^2. */
+    public static String backspaceToken(String expr){
+        if(expr==null||expr.isEmpty())return "";
+        String[] tokens={"sin⁻¹(","cos⁻¹(","tan⁻¹(","sin(","cos(","tan(",
+            "log(","ln(","√(","ANS","^2"};
+        for(String t:tokens)if(expr.endsWith(t))
+            return expr.substring(0,expr.length()-t.length());
+        return expr.substring(0,expr.length()-1);
+    }
+    /**
+     * ± toggles the sign of the CURRENT number/operand only, never the
+     * whole expression: 5+3 -> 5−3, 5×3 -> 5×-3, sin(30) -> -sin(30).
+     * Pressing it again restores the original.
+     */
+    public static String toggleSign(String expr){
+        if(expr==null||expr.isEmpty())return "-";
+        String e=expr;
+        // Trailing unary minus waiting for a number: 5+- -> 5+
+        if(e.endsWith("-")||e.endsWith("−")){
+            if(e.length()==1)return "";
+            char before=e.charAt(e.length()-2);
+            if("(+−×÷^".indexOf(before)>=0)return e.substring(0,e.length()-1);
+        }
+        // Find start of the last operand (number, ANS, π, e, (group),
+        // function call), skipping trailing % / ! postfixes.
+        int end=e.length();
+        while(end>0&&(e.charAt(end-1)=='%'||e.charAt(end-1)=='!'))end--;
+        if(end==0)return "-"+e;
+        int start;
+        char last=e.charAt(end-1);
+        if(last==')'){
+            int depth=0,start0=-1;
+            for(int i=end-1;i>=0;i--){
+                char c=e.charAt(i);
+                if(c==')')depth++;
+                else if(c=='('){depth--;if(depth==0){start0=i;break;}}
+            }
+            if(start0<0)return "-"+e;
+            start=start0;
+            // include function name / √ before the bracket
+            while(start>0&&(Character.isLetter(e.charAt(start-1))
+                    ||e.charAt(start-1)=='⁻'||e.charAt(start-1)=='¹'
+                    ||e.charAt(start-1)=='√'))start--;
+        }else if(e.substring(0,end).endsWith("ANS")){
+            start=end-3;
+        }else if(last=='π'||last=='e'){
+            start=end-1;
+        }else if(Character.isDigit(last)||last=='.'){
+            start=end;
+            while(start>0&&(Character.isDigit(e.charAt(start-1))||e.charAt(start-1)=='.'))start--;
+            // scientific notation exponent belongs to the number
+            if(start>=2&&(e.charAt(start-1)=='E'||e.charAt(start-1)=='e')
+                    &&Character.isDigit(e.charAt(start-2))){
+                int j=start-1; // at E
+                // only if digits before E form a number (not constant e)
+                start=j;
+                while(start>0&&(Character.isDigit(e.charAt(start-1))||e.charAt(start-1)=='.'))start--;
+            }
+        }else{
+            // ends with an operator / '(' : start a negative number
+            return e+"-";
+        }
+        if(start==0)return "-"+e;
+        char before=e.charAt(start-1);
+        if(before=='+')return e.substring(0,start-1)+"−"+e.substring(start);
+        if(before=='−')return e.substring(0,start-1)+"+"+e.substring(start);
+        if(before=='-'){
+            // unary minus? (preceded by operator/'('/start) -> remove it
+            if(start-1==0)return e.substring(start);
+            char bb=e.charAt(start-2);
+            if("(+−×÷^".indexOf(bb)>=0)
+                return e.substring(0,start-1)+e.substring(start);
+            return e.substring(0,start-1)+"+"+e.substring(start); // binary -
+        }
+        if(Character.isDigit(before)||before=='.'||before==')'
+                ||before=='π'||before=='%'||before=='!')
+            // implied multiplication: 3π -> 3×-π, 2(3+4) -> 2×-(3+4)
+            return e.substring(0,start)+"×-"+e.substring(start);
+        // after × ÷ ^ ( : insert unary minus
+        return e.substring(0,start)+"-"+e.substring(start);
+    }
+    /**
+     * History reuse is safe only when the saved result is a plain
+     * number. Tool entries ("100 USD = 11,950.00 BDT", "3/4 = 3/4 | …")
+     * return null so the UI copies instead of loading invalid text
+     * into the calculator.
+     */
+    public static String reusableResult(String entry){
+        if(entry==null)return null;
+        int eq=entry.lastIndexOf(" = ");
+        if(eq<0)return null;
+        // Tool entries are "Tool Name: ..." — never reuse those, even
+        // when a later segment happens to end in a plain number.
+        if(entry.substring(0,eq).contains(": "))return null;
+        String r=entry.substring(eq+3).trim().replace(",","");
+        if(r.matches("-?\\d+(\\.\\d+)?([Ee][+-]?\\d+)?"))return r;
+        return null;
+    }
+
     // ---------------- finance ----------------
+    static void finite(double... vs){for(double v:vs)
+        if(Double.isNaN(v)||Double.isInfinite(v))throw new CalcException("Invalid number");}
     public static double emi(double principal,double annualRatePct,double months){
-        if(months<=0)throw new CalcException("Months must be positive");
+        finite(principal,annualRatePct,months);
+        if(principal<=0)throw new CalcException("Loan amount must be greater than 0");
+        if(annualRatePct<0||annualRatePct>100)throw new CalcException("Interest % must be 0-100");
+        if(months<=0||months!=Math.rint(months)||months>600)
+            throw new CalcException("Months must be a whole number 1-600");
         double r=annualRatePct/1200.0;
         if(r==0)return principal/months;
         double f=Math.pow(1+r,months);
         return principal*r*f/(f-1);
     }
     public static double simpleInterest(double p,double ratePct,double years){
+        finite(p,ratePct,years);
+        if(p<0)throw new CalcException("Principal cannot be negative");
+        if(ratePct<0||ratePct>100)throw new CalcException("Rate % must be 0-100");
+        if(years<0||years>100)throw new CalcException("Years must be 0-100");
         return p*ratePct*years/100.0;
     }
     public static double compoundAmount(double p,double ratePct,double years,double perYear){
-        if(perYear<=0)throw new CalcException("Invalid compounding");
+        finite(p,ratePct,years,perYear);
+        if(p<0)throw new CalcException("Principal cannot be negative");
+        if(ratePct<0||ratePct>100)throw new CalcException("Rate % must be 0-100");
+        if(years<0||years>100)throw new CalcException("Years must be 0-100");
+        if(perYear<=0||perYear!=Math.rint(perYear)||perYear>365)
+            throw new CalcException("Times per year must be a whole number 1-365");
         return p*Math.pow(1+ratePct/(100*perYear),perYear*years);
     }
-    public static double discountPrice(double price,double pct){return price*(1-pct/100.0);}
+    public static double discountPrice(double price,double pct){
+        finite(price,pct);
+        if(price<0)throw new CalcException("Price cannot be negative");
+        if(pct<0||pct>100)throw new CalcException("Discount % must be 0-100");
+        return price*(1-pct/100.0);}
     public static double profitPct(double cost,double sell){
-        if(cost==0)throw new CalcException("Cost cannot be zero");
+        finite(cost,sell);
+        if(cost<=0)throw new CalcException("Cost price must be greater than 0");
+        if(sell<0)throw new CalcException("Selling price cannot be negative");
         return (sell-cost)/cost*100.0;
     }
     public static double zakat(double wealth,double nisab){
+        finite(wealth,nisab);
+        if(wealth<0)throw new CalcException("Wealth cannot be negative");
+        if(nisab<=0)throw new CalcException("Nisab must be greater than 0");
         return wealth>=nisab?wealth*0.025:0;
     }
-    public static double vatAdd(double amount,double pct){return amount*(1+pct/100.0);}
-    public static double vatRemove(double amount,double pct){return amount/(1+pct/100.0);}
+    public static double vatAdd(double amount,double pct){
+        finite(amount,pct);
+        if(amount<0)throw new CalcException("Amount cannot be negative");
+        if(pct<0||pct>100)throw new CalcException("Tax % must be 0-100");
+        return amount*(1+pct/100.0);}
+    public static double vatRemove(double amount,double pct){
+        finite(amount,pct);
+        if(amount<0)throw new CalcException("Amount cannot be negative");
+        if(pct<0||pct>100)throw new CalcException("Tax % must be 0-100");
+        return amount/(1+pct/100.0);}
     /** Offline approximate rates: units per 1 USD. Editable in the app. */
     public static final String[] CURRENCIES={"USD","BDT","EUR","GBP","INR","PKR","SAR","AED","JPY","CNY","USDT"};
     public static final double[] RATES_PER_USD={1,119.5,0.92,0.79,83.5,278,3.75,3.67,155,7.25,1};
     public static double convertCurrency(double amount,int from,int to,double[] rates){
-        if(rates[from]==0)throw new CalcException("Rate cannot be zero");
+        finite(amount);
+        if(rates==null||from<0||to<0||from>=rates.length||to>=rates.length)
+            throw new CalcException("Invalid currency");
+        // BOTH rates are validated, not just the From rate.
+        if(!(rates[from]>0)||Double.isInfinite(rates[from]))
+            throw new CalcException("From rate must be greater than 0");
+        if(!(rates[to]>0)||Double.isInfinite(rates[to]))
+            throw new CalcException("To rate must be greater than 0");
         return amount/rates[from]*rates[to];
     }
 
     // ---------------- health ----------------
     public static double bmi(double weightKg,double heightCm){
-        if(heightCm<=0)throw new CalcException("Height must be positive");
+        finite(weightKg,heightCm);
+        if(weightKg<=0||weightKg>1000)throw new CalcException("Weight must be greater than 0");
+        if(heightCm<30||heightCm>300)throw new CalcException("Height (cm) must be 30-300");
         double m=heightCm/100.0;return weightKg/(m*m);
     }
     public static String bmiCategory(double bmi){
@@ -274,7 +440,14 @@ public final class CalcEngine {
     }
     /** Mifflin–St Jeor. */
     public static double bmr(boolean male,double weightKg,double heightCm,double age){
-        return 10*weightKg+6.25*heightCm-5*age+(male?5:-161);
+        finite(weightKg,heightCm,age);
+        if(weightKg<=0||weightKg>1000)throw new CalcException("Weight must be greater than 0");
+        if(heightCm<30||heightCm>300)throw new CalcException("Height (cm) must be 30-300");
+        if(age<1||age>120||age!=Math.rint(age))
+            throw new CalcException("Age must be a whole number 1-120");
+        double r=10*weightKg+6.25*heightCm-5*age+(male?5:-161);
+        if(r<=0)throw new CalcException("Please check weight, height and age");
+        return r;
     }
 
     // ---------------- converters ----------------
@@ -298,10 +471,16 @@ public final class CalcEngine {
         {1,60,3600,86400,604800},
     };
     public static double convertUnit(int cat,double value,int from,int to){
+        finite(value);
+        if(cat<0||cat>=UNITS.length||from<0||to<0
+                ||from>=UNITS[cat].length||to>=UNITS[cat].length)
+            throw new CalcException("Invalid unit");
         if(cat==2){ // temperature via Celsius
             double c=from==0?value:from==1?(value-32)*5/9:value-273.15;
+            if(c<-273.15-1e-9)throw new CalcException("Below absolute zero (-273.15 °C)");
             return to==0?c:to==1?c*9/5+32:c+273.15;
         }
+        if(value<0)throw new CalcException("Value cannot be negative");
         return value*FACTORS[cat][from]/FACTORS[cat][to];
     }
 
@@ -313,12 +492,35 @@ public final class CalcEngine {
     }
     public static long lcm(long a,long b){
         if(a==0||b==0)return 0;
-        return Math.abs(a/gcd(a,b)*b);
+        java.math.BigInteger r=java.math.BigInteger.valueOf(a)
+            .divide(java.math.BigInteger.valueOf(gcd(a,b)))
+            .multiply(java.math.BigInteger.valueOf(b)).abs();
+        if(r.compareTo(java.math.BigInteger.valueOf(Long.MAX_VALUE))>0)
+            throw new CalcException("LCM is too large");
+        return r.longValue();
     }
+    /** Deterministic Miller-Rabin for 64-bit: instant even for huge n,
+     *  where trial division would hang the UI. */
     public static boolean isPrime(long n){
         if(n<2)return false;
-        if(n%2==0)return n==2;
-        for(long k=3;k*k<=n;k+=2)if(n%k==0)return false;
+        long[] small={2,3,5,7,11,13,17,19,23,29,31,37};
+        for(long p:small){if(n==p)return true;if(n%p==0)return false;}
+        java.math.BigInteger N=java.math.BigInteger.valueOf(n);
+        java.math.BigInteger d=N.subtract(java.math.BigInteger.ONE);
+        int s=d.getLowestSetBit(); d=d.shiftRight(s);
+        // bases deterministic for n < 3.3e24 (covers all long)
+        long[] bases={2,3,5,7,11,13,17,19,23,29,31,37};
+        for(long a:bases){
+            java.math.BigInteger x=java.math.BigInteger.valueOf(a).modPow(d,N);
+            if(x.equals(java.math.BigInteger.ONE)
+                    ||x.equals(N.subtract(java.math.BigInteger.ONE)))continue;
+            boolean comp=true;
+            for(int r=1;r<s;r++){
+                x=x.multiply(x).mod(N);
+                if(x.equals(N.subtract(java.math.BigInteger.ONE))){comp=false;break;}
+            }
+            if(comp)return false;
+        }
         return true;
     }
     public static long[] simplifyFraction(long num,long den){
@@ -328,8 +530,10 @@ public final class CalcEngine {
         if(den<0){num=-num;den=-den;}
         return new long[]{num,den};
     }
-    public static double percentageOf(double pct,double of){return pct/100.0*of;}
+    public static double percentageOf(double pct,double of){
+        finite(pct,of);return pct/100.0*of;}
     public static double percentChange(double from,double to){
+        finite(from,to);
         if(from==0)throw new CalcException("Start cannot be zero");
         return (to-from)/Math.abs(from)*100.0;
     }

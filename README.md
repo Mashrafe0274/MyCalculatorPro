@@ -14,8 +14,16 @@ bottom navigation.
 
 Back (v1.2): returns to the previous page; exits only from Home.
 
+v1.7 audit fixes: calculator fits one page on every screen (weighted
+keys), fixed-height LCD for long expressions, copy copies the result,
+± toggles the current number, backspace deletes whole tokens, safe
+history reuse, tool inputs preserved, converter/currency state
+separate with both currency rates validated, full tool input
+validation, big-calculation lag guard, HALF_UP rounding, immediate
+update popup + notification/fallback/validation, themed dialogs.
+
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 103 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 151 JVM self-tests for arithmetic,
 scientific functions, finance, health, converters and math tools.

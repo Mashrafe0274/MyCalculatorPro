@@ -119,6 +119,67 @@ public class CalcEngineTest {
         approxD("pct of",CalcEngine.percentageOf(15,200),30,1e-9);
         approxD("pct change",CalcEngine.percentChange(80,100),25,1e-9);
 
+
+        // ---- audit fixes ----
+        // ± toggles current number only
+        isTrue("pm 5+3",CalcEngine.toggleSign("5+3").equals("5−3"));
+        isTrue("pm back",CalcEngine.toggleSign("5−3").equals("5+3"));
+        isTrue("pm 5x3",CalcEngine.toggleSign("5×3").equals("5×-3"));
+        isTrue("pm 5x-3",CalcEngine.toggleSign("5×-3").equals("5×3"));
+        isTrue("pm plain",CalcEngine.toggleSign("42").equals("-42"));
+        isTrue("pm plain back",CalcEngine.toggleSign("-42").equals("42"));
+        isTrue("pm func",CalcEngine.toggleSign("sin(30)").equals("-sin(30)"));
+        isTrue("pm func back",CalcEngine.toggleSign("-sin(30)").equals("sin(30)"));
+        isTrue("pm group",CalcEngine.toggleSign("(2+3)").equals("-(2+3)"));
+        isTrue("pm pct",CalcEngine.toggleSign("200+10%").equals("200−10%"));
+        isTrue("pm empty",CalcEngine.toggleSign("").equals("-"));
+        isTrue("pm after op",CalcEngine.toggleSign("5+").equals("5+-"));
+        isTrue("pm after op back",CalcEngine.toggleSign("5+-").equals("5+"));
+        eq(CalcEngine.toggleSign("5+3"),true,"2");
+        // backspace deletes whole tokens
+        isTrue("bs sin",CalcEngine.backspaceToken("5+sin(").equals("5+"));
+        isTrue("bs inv",CalcEngine.backspaceToken("sin⁻¹(").equals(""));
+        isTrue("bs sqrt",CalcEngine.backspaceToken("√(").equals(""));
+        isTrue("bs ans",CalcEngine.backspaceToken("5×ANS").equals("5×"));
+        isTrue("bs sq",CalcEngine.backspaceToken("9^2").equals("9"));
+        isTrue("bs digit",CalcEngine.backspaceToken("123").equals("12"));
+        isTrue("bs empty",CalcEngine.backspaceToken("").equals(""));
+        // history reuse safety
+        isTrue("hist calc","14".equals(CalcEngine.reusableResult("2+3×4 = 14")));
+        isTrue("hist neg","-2.5".equals(CalcEngine.reusableResult("5÷-2 = -2.5")));
+        isTrue("hist sci","1E20".equals(CalcEngine.reusableResult("10^20 = 1E20")));
+        isTrue("hist currency unsafe",CalcEngine.reusableResult("Currency Converter: 100.00 USD = 11,950.00 BDT")==null);
+        isTrue("hist fraction unsafe",CalcEngine.reusableResult("Fraction Simplify: 3/4 = 3/4 | Decimal: 0.75")==null);
+        isTrue("hist percent unsafe",CalcEngine.reusableResult("Percentage: 15.00% of 200.00 = 30.00 | 200.00 + 15.00% = 230.00")==null);
+        isTrue("hist none",CalcEngine.reusableResult("BMI: 22.86")==null);
+        // big-calc lag guard: must error fast, never hang
+        err("(9^999)^999"); err("9^9^9"); err("171.5!");
+        eq("2^10",true,"1024");
+        // rounding HALF_UP
+        isTrue("money half up",CalcEngine.money(2.675).equals("2.68"));
+        isTrue("money half up2",CalcEngine.money(1.005).equals("1.01"));
+        isTrue("money group",CalcEngine.money(1234567.891).equals("1,234,567.89"));
+        // currency BOTH rates validated
+        try{CalcEngine.convertCurrency(100,0,1,new double[]{1,0});isTrue("curr to-rate 0",false);}
+        catch(Exception e){isTrue("curr to-rate 0",true);}
+        try{CalcEngine.convertCurrency(100,0,1,new double[]{0,119.5});isTrue("curr from-rate 0",false);}
+        catch(Exception e){isTrue("curr from-rate 0",true);}
+        try{CalcEngine.convertCurrency(100,0,1,new double[]{1,-5});isTrue("curr to-rate neg",false);}
+        catch(Exception e){isTrue("curr to-rate neg",true);}
+        // tool validation in engine
+        try{CalcEngine.emi(-100,10,12);isTrue("emi neg",false);}catch(Exception e){isTrue("emi neg",true);}
+        try{CalcEngine.emi(1000,10,12.5);isTrue("emi frac months",false);}catch(Exception e){isTrue("emi frac months",true);}
+        try{CalcEngine.discountPrice(100,150);isTrue("discount >100",false);}catch(Exception e){isTrue("discount >100",true);}
+        try{CalcEngine.bmi(-70,175);isTrue("bmi neg",false);}catch(Exception e){isTrue("bmi neg",true);}
+        try{CalcEngine.convertUnit(2,-300,0,1);isTrue("below abs zero",false);}catch(Exception e){isTrue("below abs zero",true);}
+        try{CalcEngine.convertUnit(0,-5,2,3);isTrue("neg length",false);}catch(Exception e){isTrue("neg length",true);}
+        try{CalcEngine.vatRemove(100,-100);isTrue("vat -100",false);}catch(Exception e){isTrue("vat -100",true);}
+        // prime: large values instant + correct; lcm overflow guarded
+        isTrue("prime big",CalcEngine.isPrime(999999999999989L));
+        isTrue("not prime big",!CalcEngine.isPrime(999999999999987L));
+        try{CalcEngine.lcm(9223372036854775807L,2);isTrue("lcm overflow",false);}
+        catch(Exception e){isTrue("lcm overflow",true);}
+
         System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }
