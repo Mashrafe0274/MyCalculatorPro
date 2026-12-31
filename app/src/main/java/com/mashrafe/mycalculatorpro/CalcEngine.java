@@ -141,7 +141,7 @@ public final class CalcEngine {
         }
         try{
             int n=ex.intValueExact();
-            if(Math.abs(n)<=999){
+            if(Math.abs(n)<=10000){ // digit guard above bounds the work; 2^1024 is exact, not an error
                 if(n>=0)return base.pow(n,MC);
                 if(base.signum()==0)throw new CalcException("Cannot divide by zero");
                 return BigDecimal.ONE.divide(base.pow(-n,MC),MC);
@@ -155,20 +155,29 @@ public final class CalcEngine {
         if(v.signum()<0)throw new CalcException("√ of negative number");
         return v.sqrt(MC);
     }
-    static BigDecimal factorial(BigDecimal v){
+    public static BigDecimal factorial(BigDecimal v){
+        if(v==null)throw new CalcException("Invalid number");
         double x=v.doubleValue();
-        if(x>170)throw new CalcException("Too large");
-        if(x<-0.5&&x==Math.rint(x))throw new CalcException("Math error");
-        if(x==Math.rint(x)){
-            if(x<0)throw new CalcException("Math error");
-            if(x>170)throw new CalcException("Too large");
+        if(x==Math.rint(x)&&Math.abs(x)<1e15){
+            if(x<0)throw new CalcException("Factorial of a negative whole number is undefined");
+            if(x>1000)throw new CalcException("Whole-number factorial works up to 1000");
             BigDecimal r=BigDecimal.ONE;
             for(long k=2;k<=(long)x;k++)r=r.multiply(BigDecimal.valueOf(k));
             return r;
         }
+        if(x>170)throw new CalcException("Decimal factorial works up to 170");
+        if(x<-170)throw new CalcException("Math error");
         double r=gamma(x+1);
         if(Double.isNaN(r)||Double.isInfinite(r))throw new CalcException("Math error");
         return BigDecimal.valueOf(r);
+    }
+    /** Display form: whole-number factorials are shown EXACTLY in
+     *  full (22! and 100! too, never rounded scientific), decimal
+     *  factorials use the normal 12-significant display. */
+    public static String factorialDisplay(BigDecimal v){
+        BigDecimal r=factorial(v);
+        if(v.stripTrailingZeros().scale()<=0)return r.toPlainString();
+        return format(r);
     }
     // Lanczos gamma
     static double gamma(double z){
@@ -210,6 +219,30 @@ public final class CalcEngine {
         java.text.DecimalFormat df=new java.text.DecimalFormat("#,##0.00");
         df.setRoundingMode(RoundingMode.HALF_UP);
         return df.format(bd);
+    }
+
+    /** Small-but-nonzero amounts must never display as 0.00:
+     *  0.00123 -> "0.00123", 1234.5 -> "1,234.50", 0 -> "0.00".
+     *  Use for currency results and any money-like result. */
+    public static String moneySmart(BigDecimal v){
+        if(v==null)throw new CalcException("Invalid number");
+        if(v.signum()!=0&&v.abs().compareTo(new BigDecimal("0.01"))<0)
+            return format(v);
+        return money(v.doubleValue());
+    }
+    public static String moneySmart(double v){
+        finite(v);return moneySmart(BigDecimal.valueOf(v));
+    }
+    /** Percentage/average style display: 2 decimals normally, but a
+     *  tiny nonzero value keeps significant digits instead of
+     *  collapsing to 0.00 (0.0004 -> "0.0004", 25 -> "25.00"). */
+    public static String formatDisplay(double v){
+        finite(v);
+        if(v!=0&&Math.abs(v)<0.01)return format(BigDecimal.valueOf(v));
+        return money(v);
+    }
+    public static String formatPercent(double pct){
+        return formatDisplay(pct)+"%";
     }
 
     // ---------------- editing helpers (pure, unit-tested) ----------------
@@ -258,12 +291,14 @@ public final class CalcEngine {
         }else if(Character.isDigit(last)||last=='.'){
             start=end;
             while(start>0&&(Character.isDigit(e.charAt(start-1))||e.charAt(start-1)=='.'))start--;
-            // exponent notation exponent belongs to the number
-            if(start>=2&&(e.charAt(start-1)=='E'||e.charAt(start-1)=='e')
-                    &&Character.isDigit(e.charAt(start-2))){
-                int j=start-1; // at E
-                // only if digits before E form a number (not constant e)
-                start=j;
+            // exponent belongs to the number, INCLUDING its sign:
+            // ± on 1E-3 gives -1E-3, never 1E+3.
+            int expStart=start;
+            if(expStart>=2&&(e.charAt(expStart-1)=='-'||e.charAt(expStart-1)=='+')
+                    &&(e.charAt(expStart-2)=='E'||e.charAt(expStart-2)=='e'))expStart--;
+            if(expStart>=1&&(e.charAt(expStart-1)=='E'||e.charAt(expStart-1)=='e')
+                    &&expStart>=2&&(Character.isDigit(e.charAt(expStart-2))||e.charAt(expStart-2)=='.')){
+                start=expStart-1; // at E
                 while(start>0&&(Character.isDigit(e.charAt(start-1))||e.charAt(start-1)=='.'))start--;
             }
         }else{
@@ -307,6 +342,36 @@ public final class CalcEngine {
     }
 
 
+    /** Exact, re-parseable literal for a result — unlike format()
+     *  (12 significant digits, display only) this round-trips:
+     *  eval(exactLiteral(v)) == v, even for 1E400 or 1/3 at full
+     *  34-digit precision. Use for MR / memory insertion. */
+    public static String exactLiteral(BigDecimal v){
+        if(v==null)throw new CalcException("Invalid number");
+        if(v.signum()==0)return "0";
+        BigDecimal st=v.stripTrailingZeros();
+        int adj=st.precision()-st.scale()-1;
+        String body;
+        if(adj>21||adj<-7){
+            body=st.movePointLeft(adj).toPlainString()+"E"+adj;
+        }else body=st.toPlainString();
+        return v.signum()<0?"(-"+body.substring(1)+")":body;
+    }
+    /** Chaining after "=": continue from the EXACT stored result
+     *  via ANS instead of re-typing the rounded display text
+     *  (1÷3 = then ×3 displays 1, not 0.999999999999 from re-typing the rounded display).
+     *  Parent: on operator press after "=", expr=chainExpression(op)
+     *  with ans already holding the exact result. */
+    public static String chainExpression(String operator){
+        if(operator==null)throw new CalcException("Invalid operator");
+        String op=operator.trim();
+        if(op.equals("*"))op="×"; if(op.equals("/"))op="÷";
+        if(op.equals("-"))op="−";
+        if(!"+−×÷^%".contains(op)||op.length()!=1)
+            throw new CalcException("Invalid operator: "+operator);
+        return "ANS"+op;
+    }
+
     /**
      * Guarded key append: prevents 5××3, 5+×3 (operator replaces the
      * previous operator), 1.2.3 (second dot in one number) and stray
@@ -314,6 +379,17 @@ public final class CalcEngine {
      */
     public static String appendToken(String expr,String k){
         String e=expr==null?"":expr;
+        // 5×- then − again must stay 5×- (never 5×--3); % twice on
+        // one operand is ignored (never 50%%); digit right after %
+        // is an explicit × (50%2 -> 50%×2, not a silent implied ×).
+        if(!e.isEmpty()){
+            char lastCh=e.charAt(e.length()-1);
+            if(lastCh=='-'&&(k.equals("−")||k.equals("-")))return e;
+            if(lastCh=='%'&&k.equals("%"))return e;
+            if(lastCh=='%'&&k.length()==1
+                    &&(Character.isDigit(k.charAt(0))||k.equals(".")))return e+"×"+k;
+            if(k.equals("^")&&"(×÷+−-^".indexOf(lastCh)>=0)return e;
+        }else if(k.equals("^"))return e;
         if(k.equals(".")){
             int i=e.length();
             while(i>0&&(Character.isDigit(e.charAt(i-1))||e.charAt(i-1)=='.'))i--;
@@ -343,11 +419,40 @@ public final class CalcEngine {
                 (e.isEmpty()||"(×÷+−-".indexOf(e.charAt(e.length()-1))>=0))return e;
         return e+k;
     }
-    /** Strict user-number parse: rejects 1d, 1f, 0x10, NaN, Infinity. */
+    /** Bangla (০-৯) and Arabic-Indic digits -> ASCII, − -> -.
+     *  Every user-number entry point runs this first, so ১২.৫ works
+     *  in every tool field exactly like 12.5. */
+    public static String normalizeDigits(String s){
+        if(s==null)return null;
+        StringBuilder sb=new StringBuilder(s.length());
+        for(char c:s.toCharArray()){
+            if(c>='০'&&c<='৯')sb.append((char)('0'+c-'০'));
+            else if(c>='٠'&&c<='٩')sb.append((char)('0'+c-'٠'));
+            else if(c=='−')sb.append('-');
+            else sb.append(c);
+        }
+        return sb.toString();
+    }
+    static boolean validGrouping(String intPart){
+        // Western 1,234,567 or lakh 12,34,567 — but "1,2" is NOT a
+        // grouped number (it is a list); never silently read it as 12.
+        return intPart.matches("\\d{1,3}(,\\d{3})+")
+            ||intPart.matches("\\d{1,2}(,\\d{2})*,\\d{3}");
+    }
+    /** Strict user-number parse: rejects 1d, 1f, 0x10, NaN, Infinity.
+     *  Accepts Bangla digits (১২.৫) and properly grouped commas
+     *  (1,234.5 / ১,০০,০০০); rejects "1,2" instead of reading 12. */
     public static double parseStrict(String s){
         if(s==null)throw new CalcException("Please fill every box");
-        String t=s.trim().replace(",","");
+        String t=normalizeDigits(s.trim());
         if(t.isEmpty())throw new CalcException("Please fill every box");
+        if(t.contains(",")){
+            String intPart=t.replaceFirst("^[+-]","").split("[.eE]")[0];
+            if(!validGrouping(intPart))
+                throw new CalcException("Invalid number: "+s.trim()
+                    +" (comma শুধু হাজারের ঘরে, যেমন 1,234)");
+            t=t.replace(",","");
+        }
         if(!t.matches("[+-]?(\\d+(\\.\\d*)?|\\.\\d+)([eE][+-]?\\d+)?"))
             throw new CalcException("Invalid number: "+s.trim());
         double v=Double.parseDouble(t);
@@ -355,10 +460,79 @@ public final class CalcEngine {
             throw new CalcException("Invalid number: "+s.trim());
         return v;
     }
+    /** Optional field: blank -> fallback, but a value the user DID
+     *  type is validated — a negative optional price/rate is an
+     *  error naming the field, never silently treated as blank/0. */
+    public static double parseOptional(String s,double fallback,String name){
+        if(s==null||s.trim().isEmpty())return fallback;
+        return parseStrict(s);
+    }
+    public static double parseOptionalNonNegative(String s,double fallback,String name){
+        double v=parseOptional(s,fallback,name);
+        if(v<0)throw new CalcException(name+" cannot be negative");
+        return v;
+    }
+    public static double parseOptionalPositive(String s,double fallback,String name){
+        if(s==null||s.trim().isEmpty())return fallback;
+        double v=parseStrict(s);
+        if(!(v>0))throw new CalcException(name+" must be greater than 0");
+        return v;
+    }
+    // ---- range-check helpers (42): one wording everywhere ----
+    public static double requireRange(double v,double lo,double hi,String name){
+        finite(v);
+        if(v<lo||v>hi)throw new CalcException(name+" must be "
+            +formatDisplay(lo).replace(".00","")+"-"
+            +formatDisplay(hi).replace(".00",""));
+        return v;
+    }
+    public static double requirePositive(double v,String name){
+        finite(v);
+        if(!(v>0))throw new CalcException(name+" must be greater than 0");
+        return v;
+    }
+    public static double requireNonNegative(double v,String name){
+        finite(v);
+        if(v<0)throw new CalcException(name+" cannot be negative");
+        return v;
+    }
+    public static long requireWhole(double v,double lo,double hi,String name){
+        finite(v);
+        if(v!=Math.rint(v)||v<lo||v>hi)throw new CalcException(name
+            +" must be a whole number "+(long)lo+"-"+(long)hi);
+        return (long)v;
+    }
+    /** Average-tool list: "1,2" is TWO numbers (1 and 2), never 12.
+     *  Commas/spaces/semicolons separate; Bangla digits accepted;
+     *  empty slots ("1,,2", trailing comma) are an error. */
+    public static java.util.List<BigDecimal> parseNumberList(String s){
+        if(s==null||normalizeDigits(s).trim().isEmpty())
+            throw new CalcException("Please write numbers");
+        String t=normalizeDigits(s.trim());
+        if(t.startsWith(",")||t.endsWith(",")||t.contains(",,")
+                ||t.startsWith(";")||t.endsWith(";")||t.contains(";;"))
+            throw new CalcException("Remove the extra comma");
+        String[] parts=t.split("[,;\\s]+");
+        if(parts.length>1000)throw new CalcException("Too many numbers (max 1000)");
+        java.util.List<BigDecimal> out=new java.util.ArrayList<>();
+        for(String part:parts)out.add(BigDecimal.valueOf(parseStrict(part)));
+        return out;
+    }
+    /** {count, sum, average, smallest, largest} exact BigDecimal. */
+    public static BigDecimal[] averageStats(String s){
+        java.util.List<BigDecimal> vals=parseNumberList(s);
+        BigDecimal sum=BigDecimal.ZERO,mn=null,mx=null;
+        for(BigDecimal v:vals){sum=sum.add(v);
+            if(mn==null||v.compareTo(mn)<0)mn=v;
+            if(mx==null||v.compareTo(mx)>0)mx=v;}
+        BigDecimal avg=sum.divide(BigDecimal.valueOf(vals.size()),MC);
+        return new BigDecimal[]{BigDecimal.valueOf(vals.size()),sum,avg,mn,mx};
+    }
     /** Decimal ratio/fraction: 1.5 : 2.5 -> 3 : 5 (exact scaling). */
     public static long[] simplifyDecimalRatio(String a,String b){
         BigDecimal x,y;
-        try{x=new BigDecimal(a.trim());y=new BigDecimal(b.trim());}
+        try{x=new BigDecimal(normalizeDigits(a.trim()).replace(",",""));
+            y=new BigDecimal(normalizeDigits(b.trim()).replace(",",""));}
         catch(Exception ex){throw new CalcException("Invalid number");}
         if(y.signum()==0)throw new CalcException("Second number cannot be zero");
         int scale=Math.max(Math.max(0,x.scale()),Math.max(0,y.scale()));
@@ -387,6 +561,40 @@ public final class CalcEngine {
         double f=Math.pow(1+r,months);
         return principal*r*f/(f-1);
     }
+    /** EMI rounded to paisa — the amount actually paid monthly. */
+    public static BigDecimal emiPaisa(double principal,double annualRatePct,double months){
+        return BigDecimal.valueOf(emi(principal,annualRatePct,months))
+            .setScale(2,RoundingMode.HALF_UP);
+    }
+    /** Split a total into per-person paisa-exact shares: shares sum
+     *  EXACTLY to the total (100.00/3 = 33.34+33.33+33.33), the
+     *  remainder paisa go one each to the first shares. */
+    public static BigDecimal[] splitShares(BigDecimal total,int people){
+        if(total==null)throw new CalcException("Invalid amount");
+        if(people<1||people>10000)
+            throw new CalcException("People must be a whole number 1-10000");
+        if(total.signum()<0)throw new CalcException("Amount cannot be negative");
+        long paisa=total.setScale(2,RoundingMode.HALF_UP)
+            .movePointRight(2).longValueExact();
+        long base=paisa/people;int rem=(int)(paisa%people);
+        BigDecimal[] out=new BigDecimal[people];
+        for(int i=0;i<people;i++)
+            out[i]=BigDecimal.valueOf(base+(i<rem?1:0)).movePointLeft(2);
+        return out;
+    }
+    /** Tip & split: {totalWithTip, share...} all paisa-exact. */
+    public static BigDecimal[] splitBill(double bill,double tipPct,int people){
+        finite(bill,tipPct);
+        if(bill<0)throw new CalcException("Bill amount cannot be negative");
+        if(tipPct<0||tipPct>1000)throw new CalcException("Tip % must be 0-1000");
+        BigDecimal total=BigDecimal.valueOf(bill)
+            .multiply(BigDecimal.ONE.add(BigDecimal.valueOf(tipPct).movePointLeft(2)))
+            .setScale(2,RoundingMode.HALF_UP);
+        BigDecimal[] shares=splitShares(total,people);
+        BigDecimal[] out=new BigDecimal[shares.length+1];
+        out[0]=total;System.arraycopy(shares,0,out,1,shares.length);
+        return out;
+    }
     public static double simpleInterest(double p,double ratePct,double years){
         finite(p,ratePct,years);
         if(p<0)throw new CalcException("Principal cannot be negative");
@@ -413,6 +621,15 @@ public final class CalcEngine {
         if(cost<=0)throw new CalcException("Cost price must be greater than 0");
         if(sell<0)throw new CalcException("Selling price cannot be negative");
         return (sell-cost)/cost*100.0;
+    }
+    /** "Profit" / "Loss" / break-even — sell == cost is neither. */
+    public static String profitLabel(double cost,double sell){
+        finite(cost,sell);
+        if(cost<0)throw new CalcException("Cost price cannot be negative");
+        if(sell<0)throw new CalcException("Selling price cannot be negative");
+        if(sell>cost)return "Profit";
+        if(sell<cost)return "Loss";
+        return "No profit, no loss";
     }
     public static double zakat(double wealth,double nisab){
         finite(wealth,nisab);
@@ -453,6 +670,8 @@ public final class CalcEngine {
         double m=heightCm/100.0;return weightKg/(m*m);
     }
     public static String bmiCategory(double bmi){
+        finite(bmi);
+        if(bmi<=0||bmi>200)throw new CalcException("BMI is out of range");
         if(bmi<18.5)return "Underweight";
         if(bmi<25)return "Normal";
         if(bmi<30)return "Overweight";
@@ -506,6 +725,8 @@ public final class CalcEngine {
 
     // ---------------- math tools ----------------
     public static long gcd(long a,long b){
+        if(a==Long.MIN_VALUE||b==Long.MIN_VALUE)
+            throw new CalcException("Number too large");
         a=Math.abs(a);b=Math.abs(b);
         while(b!=0){long t=a%b;a=b;b=t;}
         return a;

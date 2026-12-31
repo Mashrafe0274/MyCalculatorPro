@@ -217,8 +217,9 @@ public class CalcEngineTest {
         isTrue("gold breakdown",bd[0]==1&&bd[1]==2&&Math.abs(bd[2]-3)<1e-6);
         // electricity slabs
         approxD("elec 50",ExtraTools.electricitySlabBill(50),50*4.63,1e-9);
+        // >50 units: lifeline rate does NOT apply to first 50
         approxD("elec 100",ExtraTools.electricitySlabBill(100),
-            50*4.63+25*5.26+25*7.20,1e-9);
+            75*5.26+25*7.20,1e-9);
         approxD("elec 0",ExtraTools.electricitySlabBill(0),0,1e-9);
         // fuel / salary
         double[] fc=ExtraTools.fuelCost(100,20,120);
@@ -324,11 +325,11 @@ public class CalcEngineTest {
         isTrue("gold zero",bd1[0]==0&&bd1[1]==0&&bd1[2]==0);
         try{ExtraTools.goldGrams(-1,0);isTrue("gold neg",false);}catch(Exception e){isTrue("gold neg",true);}
         // electricity boundaries
-        approxD("elec 75",ExtraTools.electricitySlabBill(75),50*4.63+25*5.26,1e-9);
+        approxD("elec 75",ExtraTools.electricitySlabBill(75),75*5.26,1e-9);
         approxD("elec 200",ExtraTools.electricitySlabBill(200),
-            50*4.63+25*5.26+125*7.20,1e-9);
+            75*5.26+125*7.20,1e-9);
         approxD("elec 601",ExtraTools.electricitySlabBill(601),
-            50*4.63+25*5.26+125*7.20+100*7.59+100*8.02+200*12.67+14.61,1e-9);
+            75*5.26+125*7.20+100*7.59+100*8.02+200*12.67+14.61,1e-9);
         try{ExtraTools.electricitySlabBill(-5);isTrue("elec neg",false);}catch(Exception e){isTrue("elec neg",true);}
         // fuel/salary invalid + decimal money exactness
         try{ExtraTools.fuelCost(100,0,120);isTrue("fuel mileage 0",false);}catch(Exception e){isTrue("fuel mileage 0",true);}
@@ -496,6 +497,196 @@ public class CalcEngineTest {
         approxD("travel hours",ExtraTools.travelHours(120,60),2,1e-12);
         approxD("karat 22K pure",ExtraTools.karatPureGrams(24,1),22,1e-12);
         approxD("karat 18K pure",ExtraTools.karatPureGrams(24,3),18,1e-12);
+
+        // ---- v2.3 math/logic audit fixes ----
+        // 1 ring: 52mm circumference is about US 6, not US 9
+        approxD("ring 52mm US~6",ExtraTools.ringSizes(52)[1],6.06,0.05);
+        approxD("ring US6 circ",ExtraTools.ringSizes(51.87)[1],6.0,0.05);
+        try{ExtraTools.ringSizes(10);isTrue("ring range",false);}catch(Exception e){isTrue("ring range",true);}
+        // 3 electricity lifeline boundary
+        approxD("elec 50 lifeline",ExtraTools.electricitySlabBill(50),50*4.63,1e-9);
+        approxD("elec 51 no lifeline",ExtraTools.electricitySlabBill(51),51*5.26,1e-9);
+        // 4 power vs energy dimensions
+        approxD("power hp->W",ExtraTools.powerConvert(1,2,0),745.699872,1e-9);
+        approxD("energy kWh->J",ExtraTools.energyOnlyConvert(1,2,0),3600000,1e-6);
+        try{ExtraTools.energyConvert(1,0,3);isTrue("Watt->Joule refused",false);}catch(Exception e){isTrue("Watt->Joule refused",true);}
+        try{ExtraTools.energyConvert(1,3,0);isTrue("Joule->Watt refused",false);}catch(Exception e){isTrue("Joule->Watt refused",true);}
+        approxD("legacy kW->W",ExtraTools.energyConvert(1,1,0),1000,1e-9);
+        // 7 exact chaining: 1/3 then x3 via ANS is exactly 1
+        java.math.BigDecimal third=CalcEngine.eval("1÷3");
+        // full-precision ANS chain displays exactly 1 (re-typing the
+        // 12-digit display 0.333333333333 x3 would show 0.999999999999)
+        isTrue("chain exact",CalcEngine.format(CalcEngine.eval(
+            CalcEngine.chainExpression("×")+"3",third)).equals("1"));
+        isTrue("chain op",CalcEngine.chainExpression("+").equals("ANS+"));
+        isTrue("exactLiteral roundtrip",CalcEngine.eval(
+            CalcEngine.exactLiteral(third)).compareTo(third)==0);
+        isTrue("exactLiteral 1E400",CalcEngine.eval(
+            CalcEngine.exactLiteral(new BigDecimal("1E400")))
+            .compareTo(new BigDecimal("1E400"))==0);
+        isTrue("exactLiteral neg",CalcEngine.eval(
+            CalcEngine.exactLiteral(new BigDecimal("-2.5")))
+            .compareTo(new BigDecimal("-2.5"))==0);
+        // 8 +/- on negative exponent negates the number, not exponent
+        isTrue("pm 1E-3",CalcEngine.toggleSign("1E-3").equals("-1E-3"));
+        isTrue("pm -1E-3 back",CalcEngine.toggleSign("-1E-3").equals("1E-3"));
+        isTrue("pm 5+1E-3",CalcEngine.toggleSign("5+1E-3").equals("5−1E-3"));
+        isTrue("pm 5x1E-3",CalcEngine.toggleSign("5×1E-3").equals("5×-1E-3"));
+        eq(CalcEngine.toggleSign("1E-3"),"-0.001");
+        // 13 voice decimal digits
+        isTrue("voice 5.05 en",ExtraTools.parseVoice("five point zero five").equals("5.05"));
+        isTrue("voice 5.05 bn",ExtraTools.parseVoice("পাঁচ দশমিক শূন্য পাঁচ").equals("5.05"));
+        isTrue("voice 5.5 en",ExtraTools.parseVoice("five point five").equals("5.5"));
+        isTrue("voice decimal expr",ExtraTools.parseVoice(
+            "five point zero five plus one").equals("5.05+1"));
+        eq(ExtraTools.parseVoice("five point zero five"),"5.05");
+        isTrue("voice point twenty five",ExtraTools.parseVoice(
+            "five point twenty five").equals("5.25"));
+        isTrue("voice point five lead",ExtraTools.parseVoice(
+            "point five plus one").equals("0.5+1"));
+        // 25 Bangla digits everywhere in parseStrict
+        approxD("parseStrict bn",CalcEngine.parseStrict("১২.৫"),12.5,1e-12);
+        approxD("parseStrict bn grouped",CalcEngine.parseStrict("১,০০,০০০"),100000,1e-9);
+        approxD("parseStrict grouped",CalcEngine.parseStrict("1,234.5"),1234.5,1e-12);
+        approxD("parseStrict lakh",CalcEngine.parseStrict("12,34,567"),1234567,1e-9);
+        // 68 "1,2" is a list, never 12
+        try{CalcEngine.parseStrict("1,2");isTrue("parseStrict 1,2 refused",false);}catch(Exception e){isTrue("parseStrict 1,2 refused",true);}
+        isTrue("number list 1,2",CalcEngine.parseNumberList("1,2").size()==2);
+        approxD("average 1,2",CalcEngine.averageStats("1,2")[2].doubleValue(),1.5,1e-12);
+        approxD("average bn list",CalcEngine.averageStats("১০, ২০, ৩০")[2].doubleValue(),20,1e-12);
+        try{CalcEngine.parseNumberList("1,,2");isTrue("list extra comma",false);}catch(Exception e){isTrue("list extra comma",true);}
+        // 26 search synonyms
+        isTrue("search kisti",ExtraTools.searchMatches("emi","Loan / EMI","kisti"));
+        isTrue("search beton",ExtraTools.searchMatches("salary","Salary","বেতন"));
+        isTrue("search jomi",ExtraTools.searchMatches("land","Land","jomi"));
+        isTrue("search no match",!ExtraTools.searchMatches("emi","Loan / EMI","ghum"));
+        // 28 zakat missing metal price is an error, not silent 0
+        try{ExtraTools.zakatDetailed(0,10,0,0,100,0,0);isTrue("zakat gold no price",false);}catch(Exception e){isTrue("zakat gold no price",true);}
+        try{ExtraTools.zakatDetailed(0,0,8000,100,0,0,0);isTrue("zakat silver no price",false);}catch(Exception e){isTrue("zakat silver no price",true);}
+        // 33 2^1024 exact, no spurious error
+        isTrue("2^1024",CalcEngine.format(CalcEngine.eval("2^1024"))
+            .startsWith("1.79769313486E308"));
+        eq("2^1024÷2^1024","1");
+        isTrue("2^-1024 tiny",CalcEngine.eval("2^-1024").signum()>0);
+        // 34 age/date consistency
+        long[] age1=ExtraTools.ageYmd(java.time.LocalDate.of(2000,1,31),
+            java.time.LocalDate.of(2026,2,28));
+        long[] ddAge=ExtraTools.dateDiff(java.time.LocalDate.of(2000,1,31),
+            java.time.LocalDate.of(2026,2,28));
+        isTrue("age==dateDiff",age1[0]==ddAge[0]&&age1[1]==ddAge[1]&&age1[2]==ddAge[2]&&age1[3]==ddAge[3]);
+        try{ExtraTools.ageYmd(java.time.LocalDate.of(2030,1,1),
+            java.time.LocalDate.of(2026,1,1));isTrue("age future",false);}catch(Exception e){isTrue("age future",true);}
+        // 72 date order + leap
+        isTrue("leap 2024",ExtraTools.isLeapYear(2024)&&!ExtraTools.isLeapYear(2026)
+            &&ExtraTools.isLeapYear(2000)&&!ExtraTools.isLeapYear(1900));
+        isTrue("parseDate leap ok",ExtraTools.parseDate("2024-02-29")
+            .equals(java.time.LocalDate.of(2024,2,29)));
+        try{ExtraTools.parseDate("2026-02-29");isTrue("parseDate non-leap Feb29",false);}catch(Exception e){isTrue("parseDate non-leap Feb29",true);}
+        try{ExtraTools.parseDate("31-04-2026");isTrue("parseDate Apr31",false);}catch(Exception e){isTrue("parseDate Apr31",true);}
+        isTrue("parseDate bn digits",ExtraTools.parseDate("২০২৬-১২-৩১")
+            .equals(java.time.LocalDate.of(2026,12,31)));
+        long[] signed=ExtraTools.dateDiffSigned(
+            java.time.LocalDate.of(2027,1,31),java.time.LocalDate.of(2026,12,31));
+        isTrue("date signed negative",signed[3]==-31);
+        try{ExtraTools.dateDiffOrdered(java.time.LocalDate.of(2027,1,31),
+            java.time.LocalDate.of(2026,12,31));isTrue("date ordered refused",false);}catch(Exception e){isTrue("date ordered refused",true);}
+        // 35 time fraction / overflow
+        isTrue("time exact",ExtraTools.timeToSecondsExact(1,30,0)==5400);
+        try{ExtraTools.timeToSecondsExact(1.5,0,0);isTrue("time fraction refused",false);}catch(Exception e){isTrue("time fraction refused",true);}
+        try{ExtraTools.timeToSeconds(Long.MAX_VALUE,0,0);isTrue("time overflow",false);}catch(Exception e){isTrue("time overflow",true);}
+        isTrue("time hms min no wrap",ExtraTools.secondsToHms(Long.MIN_VALUE).startsWith("-"));
+        // 36 earthquake smaller magnitude wording
+        isTrue("quake smaller wording",ExtraTools.quakeComparison(6,5).contains("কম"));
+        isTrue("quake bigger wording",ExtraTools.quakeComparison(5,6).contains("বেশি"));
+        isTrue("quake equal wording",ExtraTools.quakeComparison(5,5).contains("সমান"));
+        try{ExtraTools.quakeEnergyRatio(5,11);isTrue("quake range",false);}catch(Exception e){isTrue("quake range",true);}
+        // 38 percentage/average display keeps tiny values
+        isTrue("formatDisplay tiny",CalcEngine.formatDisplay(0.0004).equals("0.0004"));
+        isTrue("formatPercent tiny",CalcEngine.formatPercent(0.0004).equals("0.0004%"));
+        isTrue("formatDisplay normal",CalcEngine.formatDisplay(25).equals("25.00"));
+        // 39 EMI/split paisa exact
+        java.util.List<double[]> sched3=ExtraTools.emiSchedule(10000,0,3);
+        approxD("emi paisa p1",sched3.get(0)[1],3333.33,1e-9);
+        approxD("emi paisa p3",sched3.get(2)[1],3333.34,1e-9);
+        double paySum=0,princSum3=0;
+        for(double[] row:sched3){paySum+=row[1];princSum3+=row[3];}
+        approxD("emi paisa total",paySum,10000,1e-9);
+        approxD("emi paisa principal",princSum3,10000,1e-9);
+        java.util.List<double[]> sched4=ExtraTools.emiSchedule(100000,12,12);
+        double princSum4=0;for(double[] row:sched4)princSum4+=row[3];
+        approxD("emi interest principal exact",princSum4,100000,0.005);
+        approxD("emi final balance 0",sched4.get(11)[4],0,1e-12);
+        BigDecimal[] shares=CalcEngine.splitShares(new BigDecimal("100.00"),3);
+        isTrue("split shares",shares[0].toPlainString().equals("33.34")
+            &&shares[1].toPlainString().equals("33.33")
+            &&shares[0].add(shares[1]).add(shares[2])
+                .compareTo(new BigDecimal("100.00"))==0);
+        BigDecimal[] bill=CalcEngine.splitBill(100,10,3);
+        isTrue("split bill total",bill[0].compareTo(new BigDecimal("110.00"))==0
+            &&bill[1].add(bill[2]).add(bill[3]).compareTo(bill[0])==0);
+        // 40 grade rounding boundary = displayed value
+        isTrue("marks 79.995 A+",ExtraTools.marksGrade(79.995).equals("A+"));
+        isTrue("marks 79.99 A",ExtraTools.marksGrade(79.99).equals("A"));
+        isTrue("gpa 3.995 A+",ExtraTools.gpaGrade(3.995).equals("A+"));
+        isTrue("gpa 3.99 A",ExtraTools.gpaGrade(3.99).equals("A"));
+        // 42 range helpers + engine ranges
+        try{CalcEngine.requireRange(150,0,100,"Discount %");isTrue("requireRange",false);}catch(Exception e){isTrue("requireRange",true);}
+        try{CalcEngine.requireWhole(2.5,1,10,"People");isTrue("requireWhole",false);}catch(Exception e){isTrue("requireWhole",true);}
+        try{ExtraTools.clothingSize(5);isTrue("clothing range",false);}catch(Exception e){isTrue("clothing range",true);}
+        try{ExtraTools.thunderKm(-1);isTrue("thunder range",false);}catch(Exception e){isTrue("thunder range",true);}
+        try{ExtraTools.karatPureGrams(10,9);isTrue("karat range",false);}catch(Exception e){isTrue("karat range",true);}
+        try{CalcEngine.bmiCategory(Double.NaN);isTrue("bmi cat NaN",false);}catch(Exception e){isTrue("bmi cat NaN",true);}
+        // 47 small currency result never 0.00
+        isTrue("moneySmart tiny",CalcEngine.moneySmart(new BigDecimal("0.00123")).equals("0.00123"));
+        isTrue("moneySmart normal",CalcEngine.moneySmart(new BigDecimal("1234.5")).equals("1,234.50"));
+        isTrue("moneySmart zero",CalcEngine.moneySmart(BigDecimal.ZERO).equals("0.00"));
+        // 69 percent / 5x--3 guards
+        isTrue("guard 5x--",CalcEngine.appendToken("5×-","−").equals("5×-"));
+        eq(CalcEngine.appendToken(CalcEngine.appendToken("5×-","−"),"3"),"-15");
+        isTrue("guard %%",CalcEngine.appendToken("50%","%").equals("50%"));
+        isTrue("guard %digit",CalcEngine.appendToken("50%","2").equals("50%×2"));
+        // 70 factorial display exact
+        isTrue("fact display 22",CalcEngine.factorialDisplay(new BigDecimal("22"))
+            .equals("1124000727777607680000"));
+        isTrue("fact 171 exact",CalcEngine.factorial(new BigDecimal("171")).signum()>0);
+        try{CalcEngine.factorial(new BigDecimal("1001"));isTrue("fact 1001 refused",false);}catch(Exception e){isTrue("fact 1001 refused",true);}
+        // 71 profit zero / break-even
+        isTrue("profit break-even",CalcEngine.profitLabel(100,100).equals("No profit, no loss"));
+        approxD("profit zero pct",CalcEngine.profitPct(100,100),0,1e-12);
+        isTrue("profit label loss",CalcEngine.profitLabel(100,80).equals("Loss"));
+        // 73 sleep clock strict
+        isTrue("clock 10:30 pm",ExtraTools.parseClockMinutes("10:30 pm")==22*60+30);
+        isTrue("clock 12 am",ExtraTools.parseClockMinutes("12:00 am")==0);
+        isTrue("clock 22:30",ExtraTools.parseClockMinutes("22:30")==22*60+30);
+        try{ExtraTools.parseClockMinutes("13 pm");isTrue("clock 13pm refused",false);}catch(Exception e){isTrue("clock 13pm refused",true);}
+        try{ExtraTools.parseClockMinutes("0 pm");isTrue("clock 0pm refused",false);}catch(Exception e){isTrue("clock 0pm refused",true);}
+        try{ExtraTools.parseClockMinutes("24:00");isTrue("clock 24 refused",false);}catch(Exception e){isTrue("clock 24 refused",true);}
+        try{ExtraTools.parseClockMinutes("10:75 pm");isTrue("clock min refused",false);}catch(Exception e){isTrue("clock min refused",true);}
+        // 74 roman large clear error
+        try{ExtraTools.romanConvert("4000");isTrue("roman 4000 clear",false);}catch(Exception e){isTrue("roman 4000 clear",e.getMessage().contains("1-3999"));}
+        try{ExtraTools.romanConvert("99999999999999999999");isTrue("roman huge clear",false);}catch(Exception e){isTrue("roman huge clear",e.getMessage().contains("1-3999"));}
+        isTrue("roman convert bn",ExtraTools.romanConvert("২০২৬").equals("2026 = MMXXVI"));
+        isTrue("roman convert back",ExtraTools.romanConvert("MMXXVI").equals("MMXXVI = 2026"));
+        // 75 optional negative is an error naming the field
+        approxD("optional blank",CalcEngine.parseOptionalNonNegative("",0,"Gold price"),0,1e-12);
+        try{CalcEngine.parseOptionalNonNegative("-5",0,"Gold price");isTrue("optional negative",false);}catch(Exception e){isTrue("optional negative",e.getMessage().contains("Gold price"));}
+        approxD("optional bn",CalcEngine.parseOptional("৫",0,"X"),5,1e-12);
+        // 76 water glasses round up
+        isTrue("water glasses 2.1L",ExtraTools.waterGlasses(2.1)==9);
+        isTrue("water glasses 2.0L",ExtraTools.waterGlasses(2.0)==8);
+        isTrue("water glasses 0",ExtraTools.waterGlasses(0)==0);
+        // 78 GPA scales separate
+        try{ExtraTools.cgpa(new double[]{4.5},new double[]{3});isTrue("cgpa 4.5 on 4-scale",false);}catch(Exception e){isTrue("cgpa 4.5 on 4-scale",true);}
+        approxD("cgpa 5-scale",ExtraTools.cgpa(new double[]{5.0,4.0},
+            new double[]{1,1},5.0),4.5,1e-12);
+        isTrue("gpa grade 5-scale A",ExtraTools.gpaGrade(4.5,5.0).equals("A"));
+        isTrue("gpa grade 5-scale A+",ExtraTools.gpaGrade(5.0,5.0).equals("A+"));
+        try{ExtraTools.gpaGrade(4.5);isTrue("gpa grade 4.5 on 4-scale",false);}catch(Exception e){isTrue("gpa grade 4.5 on 4-scale",true);}
+        // 81 salary 0 with overtime
+        try{ExtraTools.salary(0,25,8,10,0);isTrue("salary 0 overtime no rate",false);}catch(Exception e){isTrue("salary 0 overtime no rate",true);}
+        double[] sal0=ExtraTools.salary(0,25,8,10,200);
+        approxD("salary 0 overtime with rate",sal0[2],2000,1e-9);
+        approxD("salary 0 total",sal0[3],2000,1e-9);
         System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }

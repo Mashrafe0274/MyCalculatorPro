@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.mashrafe.mycalculatorpro"
-    android:versionCode="13"
-    android:versionName="2.3">
+    android:versionCode="14"
+    android:versionName="2.4">
     <uses-permission android:name="android.permission.INTERNET"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Timer alarm: exact when the user grants it (Android 12+,
+         TimerReceiver.openExactAlarmSettings), inexact fallback
+         otherwise. Declaring it alone grants nothing on Android 13+. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <queries>
         <intent>
@@ -35,8 +39,15 @@
             android:exported="false" android:grantUriPermissions="true"/>
     <receiver android:name=".UpdateReceiver" android:exported="false"/>
     <receiver android:name=".TimerReceiver" android:exported="false"/>
+    <!-- Re-arms timer + update-check alarms after reboot, after this
+         app is updated, and after clock/timezone changes. -->
     <receiver android:name=".BootReceiver" android:exported="true">
-        <intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/></intent-filter>
+        <intent-filter>
+            <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            <action android:name="android.intent.action.TIME_SET"/>
+            <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+        </intent-filter>
     </receiver>
     </application>
 </manifest>

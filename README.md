@@ -1,7 +1,7 @@
 # My Calculator Pro
 
 Basic calculator with big real-calculator keys (brackets, %, ANS,
-memory MC/MR/M+/M−, exact BigDecimal arithmetic) plus 62 everyday
+memory MC/MR/M+/M−, exact BigDecimal arithmetic) plus 63 everyday
 tools in 8 categories:
 
 - 💰 টাকা ও বাজার (14) — Loan/EMI with month-by-month schedule,
@@ -43,5 +43,5 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 295 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 443 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.

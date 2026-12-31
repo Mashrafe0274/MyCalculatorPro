@@ -66,8 +66,14 @@ public final class ExtraTools {
         {50,4.63},{75,5.26},{200,7.20},{300,7.59},{400,8.02},{600,12.67},{Double.MAX_VALUE,14.61}};
     public static double electricitySlabBill(double units){
         nonNeg(units,"Units");
+        // Bangladesh lifeline rule: the 4.63 rate applies ONLY when
+        // total use is 50 units or less. Above 50, billing starts
+        // at the first step (0-75 @ 5.26) — the first 50 units are
+        // NOT billed at the lifeline rate.
+        if(units<=50)return BigDecimal.valueOf(units)
+            .multiply(BigDecimal.valueOf(4.63)).doubleValue();
         BigDecimal bill=BigDecimal.ZERO;double prev=0;
-        for(double[] s:ELEC_SLABS){
+        for(int i=1;i<ELEC_SLABS.length;i++){double[] s=ELEC_SLABS[i];
             if(units<=prev)break;
             double inSlab=Math.min(units,s[0])-prev;
             if(inSlab>0)bill=bill.add(BigDecimal.valueOf(inSlab)
@@ -90,12 +96,22 @@ public final class ExtraTools {
     /** returns {daily, hourly, overtimePay, totalWithOvertime} */
     public static double[] salary(double monthly,double workingDays,double hoursPerDay,
                                   double overtimeHours,double overtimeRate){
-        nonNeg(monthly,"Monthly salary");pos(workingDays,"Working days");
-        pos(hoursPerDay,"Hours per day");nonNeg(overtimeHours,"Overtime hours");
+        nonNeg(monthly,"Monthly salary");
+        if(workingDays!=Math.rint(workingDays)||workingDays<1||workingDays>31)
+            throw err("Working days must be a whole number 1-31");
+        if(!(hoursPerDay>0)||hoursPerDay>24)
+            throw err("Hours per day must be 1-24");
+        nonNeg(overtimeHours,"Overtime hours");
+        if(overtimeHours>744)throw err("Overtime hours must be 0-744");
         nonNeg(overtimeRate,"Overtime rate");
         BigDecimal daily=BigDecimal.valueOf(monthly)
                 .divide(BigDecimal.valueOf(workingDays),CalcEngine.MC);
         BigDecimal hourly=daily.divide(BigDecimal.valueOf(hoursPerDay),CalcEngine.MC);
+        // Blank/0 overtime rate means "use hourly rate" — but with a
+        // 0 salary that hourly rate is 0, which would silently pay
+        // 0 overtime. Ask for the rate instead.
+        if(overtimeHours>0&&overtimeRate==0&&hourly.signum()==0)
+            throw err("Monthly salary is 0 — give the overtime rate per hour");
         BigDecimal rate=overtimeRate>0?BigDecimal.valueOf(overtimeRate):hourly;
         BigDecimal ot=rate.multiply(BigDecimal.valueOf(overtimeHours));
         return new double[]{daily.doubleValue(),hourly.doubleValue(),
@@ -103,29 +119,62 @@ public final class ExtraTools {
     }
 
     // ---------- 6. GPA / CGPA ----------
+    /** 4.00 scale (university). For the Bangladesh 5.00 school
+     *  scale use cgpa(points,credits,5.0) — the two scales must
+     *  never be mixed: a 4.50 point is impossible on a 4.00 scale. */
     public static double cgpa(double[] points,double[] credits){
+        return cgpa(points,credits,4.0);
+    }
+    public static double cgpa(double[] points,double[] credits,double scaleMax){
+        if(scaleMax!=4.0&&scaleMax!=5.0)
+            throw err("GPA scale must be 4.00 or 5.00");
         if(points==null||credits==null||points.length==0||points.length!=credits.length)
             throw err("Add at least one subject");
         double sum=0,cr=0;
         for(int i=0;i<points.length;i++){
-            if(points[i]<0||points[i]>5)throw err("Grade point must be 0-5");
+            if(Double.isNaN(points[i])||points[i]<0||points[i]>scaleMax)
+                throw err("Grade point must be 0-"+(scaleMax==5.0?"5.00":"4.00")
+                    +" on this scale");
             pos(credits[i],"Credit");
+            if(credits[i]>100)throw err("Credit must be 100 or less");
             sum+=points[i]*credits[i];cr+=credits[i];
         }
         return sum/cr;
     }
-    public static String gpaGrade(double g){
-        if(g>=4.0)return "A+"; if(g>=3.75)return "A"; if(g>=3.5)return "A-";
-        if(g>=3.25)return "B+"; if(g>=3.0)return "B"; if(g>=2.75)return "B-";
-        if(g>=2.5)return "C+"; if(g>=2.25)return "C"; if(g>=2.0)return "D";
+    static double round2d(double v){
+        return BigDecimal.valueOf(v).setScale(2,RoundingMode.HALF_UP).doubleValue();
+    }
+    /** Grade of the DISPLAYED (2-decimal) value, so 3.995 showing
+     *  "4.00" is A+, never "4.00 (A)". scaleMax 4.0 or 5.0. */
+    public static String gpaGrade(double g,double scaleMax){
+        if(scaleMax!=4.0&&scaleMax!=5.0)
+            throw err("GPA scale must be 4.00 or 5.00");
+        if(Double.isNaN(g)||g<0||g>scaleMax)
+            throw err("GPA must be 0-"+(scaleMax==5.0?"5.00":"4.00"));
+        double r=round2d(g);
+        if(scaleMax==5.0){ // Bangladesh SSC/HSC scale
+            if(r>=5.0)return "A+"; if(r>=4.0)return "A";
+            if(r>=3.5)return "A-"; if(r>=3.0)return "B";
+            if(r>=2.0)return "C"; if(r>=1.0)return "D";
+            return "F";
+        }
+        if(r>=4.0)return "A+"; if(r>=3.75)return "A"; if(r>=3.5)return "A-";
+        if(r>=3.25)return "B+"; if(r>=3.0)return "B"; if(r>=2.75)return "B-";
+        if(r>=2.5)return "C+"; if(r>=2.25)return "C"; if(r>=2.0)return "D";
         return "F";
     }
+    public static String gpaGrade(double g){return gpaGrade(g,4.0);}
 
     // ---------- 7. Marks percentage + Bangladesh grade ----------
     // Bangladesh board scale: 80+ A+, 70+ A, 60+ A-, 50+ B, 40+ C, 33+ D, below F.
+    /** Grade of the DISPLAYED percentage: 79.995% shows 80.00%
+     *  and grades A+, consistent with what the user sees. */
     public static String marksGrade(double pct){
-        if(pct>=80)return "A+"; if(pct>=70)return "A"; if(pct>=60)return "A-";
-        if(pct>=50)return "B"; if(pct>=40)return "C"; if(pct>=33)return "D";
+        if(Double.isNaN(pct)||pct<0||pct>100)
+            throw err("Percentage must be 0-100");
+        double r=round2d(pct);
+        if(r>=80)return "A+"; if(r>=70)return "A"; if(r>=60)return "A-";
+        if(r>=50)return "B"; if(r>=40)return "C"; if(r>=33)return "D";
         return "F";
     }
     public static double marksPercent(double obtained,double total){
@@ -135,32 +184,94 @@ public final class ExtraTools {
     }
 
     // ---------- 8. Date difference ----------
+    public static boolean isLeapYear(int year){
+        return (year%4==0&&year%100!=0)||year%400==0;
+    }
+    /** Accepts YYYY-MM-DD or DD-MM-YYYY (also /), Bangla digits too.
+     *  Impossible dates (31 Feb, 29 Feb in a non-leap year) and
+     *  ambiguous/malformed orders are rejected, never guessed. */
     public static LocalDate parseDate(String s){
         if(s==null)throw err("Write date like 2026-12-31");
-        String t=s.trim().replace('/','-');
-        String[] p=t.split("-");
+        String t=CalcEngine.normalizeDigits(s.trim()).replace('/','-');
+        String[] p=t.split("-",-1);
         if(p.length!=3)throw err("Write date like 2026-12-31");
+        for(String part:p)
+            if(!part.matches("\\d+"))throw err("Write date like 2026-12-31");
         try{
             int a=Integer.parseInt(p[0]),b=Integer.parseInt(p[1]),c=Integer.parseInt(p[2]);
-            if(p[0].length()==4)return LocalDate.of(a,b,c);
-            return LocalDate.of(c,b,a); // DD-MM-YYYY also accepted
-        }catch(Exception e){throw err("That date does not exist");}
+            LocalDate d;
+            if(p[0].length()==4){
+                if(p[1].length()>2||p[2].length()>2)
+                    throw err("Write date like 2026-12-31");
+                d=LocalDate.of(a,b,c);
+            }else if(p[2].length()==4){
+                if(p[0].length()>2||p[1].length()>2)
+                    throw err("Write date like 2026-12-31");
+                d=LocalDate.of(c,b,a); // DD-MM-YYYY
+            }else throw err("Write the full year, like 2026-12-31");
+            if(d.getYear()<1||d.getYear()>9999)
+                throw err("That date does not exist");
+            return d;
+        }catch(CalcEngine.CalcException e){throw e;}
+        catch(Exception e){throw err("That date does not exist");}
     }
-    /** {years, months, days, totalDays} from start to end (absolute). */
+    /** {years, months, days, totalDays} absolute difference. */
     public static long[] dateDiff(LocalDate start,LocalDate end){
+        if(start==null||end==null)throw err("Write both dates");
         LocalDate a=start.isAfter(end)?end:start, b=start.isAfter(end)?start:end;
         Period p=Period.between(a,b);
         return new long[]{p.getYears(),p.getMonths(),p.getDays(),
                 ChronoUnit.DAYS.between(a,b)};
     }
+    /** Signed difference start->end: negative when end is BEFORE
+     *  start, so reversed dates are visible instead of silently
+     *  swapped. {years, months, days, totalDays} all signed. */
+    public static long[] dateDiffSigned(LocalDate start,LocalDate end){
+        if(start==null||end==null)throw err("Write both dates");
+        Period p=Period.between(start,end);
+        return new long[]{p.getYears(),p.getMonths(),p.getDays(),
+                ChronoUnit.DAYS.between(start,end)};
+    }
+    /** Like dateDiff but refuses end-before-start with a clear
+     *  message (for tools where order matters). */
+    public static long[] dateDiffOrdered(LocalDate start,LocalDate end){
+        if(start==null||end==null)throw err("Write both dates");
+        if(end.isBefore(start))
+            throw err("End date is before start date — check the order");
+        return dateDiff(start,end);
+    }
+    /** Age {years, months, days, totalDays} — the ONE age method
+     *  for Age + Birthday tools (Period-based, same as dateDiff,
+     *  so month-end/leap ages agree everywhere). */
+    public static long[] ageYmd(LocalDate birth,LocalDate today){
+        if(birth==null||today==null)throw err("Write birth date");
+        if(birth.isAfter(today))throw err("Birth date is in the future");
+        return dateDiff(birth,today);
+    }
 
     // ---------- 9. Time add/subtract ----------
     public static long timeToSeconds(long h,long m,long s){
         if(h<0||m<0||s<0)throw err("Time cannot be negative");
-        return h*3600+m*60+s;
+        try{
+            return Math.addExact(Math.addExact(
+                Math.multiplyExact(h,3600L),Math.multiplyExact(m,60L)),s);
+        }catch(ArithmeticException e){throw err("Time is too large");}
+    }
+    /** From typed fields: fractional values (1.5 hours) are an
+     *  error, never silently truncated to 1; huge values overflow-
+     *  checked instead of wrapping. Minutes/seconds over 59 are
+     *  normalised by the total (90 minutes = 1h 30m). */
+    public static long timeToSecondsExact(double h,double m,double s){
+        long hh=CalcEngine.requireWhole(h,0,1e12,"Hours");
+        long mm=CalcEngine.requireWhole(m,0,1e12,"Minutes");
+        long ss=CalcEngine.requireWhole(s,0,1e12,"Seconds");
+        return timeToSeconds(hh,mm,ss);
     }
     public static String secondsToHms(long total){
-        String sign=total<0?"-":""; long t=Math.abs(total);
+        String sign=total<0?"-":"";
+        // Math.abs(Long.MIN_VALUE) stays negative — divide first.
+        long t=total<0?-(total/2)*2-(total%2==0?0:1):total;
+        if(total==Long.MIN_VALUE)t=Long.MAX_VALUE; // display cap, no wrap
         return sign+(t/3600)+"h "+((t%3600)/60)+"m "+(t%60)+"s";
     }
 
@@ -230,6 +341,7 @@ public final class ExtraTools {
     public static long fromRoman(String s){
         if(s==null)throw err("Write a number or Roman numeral");
         String t=s.trim().toUpperCase(Locale.US);
+        if(t.length()>15)throw err("Roman numbers work for 1-3999 — that is too large");
         if(!t.matches("[IVXLCDM]+"))throw err("Invalid Roman numeral");
         Map<Character,Integer> m=new HashMap<>();
         m.put('I',1);m.put('V',5);m.put('X',10);m.put('L',50);
@@ -241,9 +353,26 @@ public final class ExtraTools {
             total+=cur<next?-cur:cur;
         }
         // Reject non-standard forms like IIII, VX, IC.
-        if(total<1||total>3999||!toRoman(total).equals(t))
+        if(total>3999)
+            throw err("Roman numbers work for 1-3999 — that is too large");
+        if(total<1||!toRoman(total).equals(t))
             throw err("Invalid Roman numeral");
         return total;
+    }
+    /** Whole Roman tool in one call: digits (Bangla too) -> Roman,
+     *  Roman -> number. Huge typed numbers get a clear range
+     *  error, never a raw NumberFormatException message. */
+    public static String romanConvert(String raw){
+        if(raw==null||raw.trim().isEmpty())
+            throw err("Write a number or Roman numeral");
+        String t=CalcEngine.normalizeDigits(raw.trim());
+        if(t.matches("[0-9]+")){
+            java.math.BigInteger n=new java.math.BigInteger(t);
+            if(n.signum()<1||n.compareTo(java.math.BigInteger.valueOf(3999))>0)
+                throw err("Roman numbers work for 1-3999 — "+t+" is outside that");
+            return n+" = "+toRoman(n.longValue());
+        }
+        return t.toUpperCase(Locale.US)+" = "+fromRoman(t);
     }
 
     // ---------- 12. Construction (wall) estimate ----------
@@ -290,11 +419,22 @@ public final class ExtraTools {
     }
     /** Daily water: 35 ml/kg + 500 ml per exercise hour. Litres. */
     public static double waterLitres(double weightKg,double exerciseMinutes){
-        pos(weightKg,"Weight");nonNeg(exerciseMinutes,"Exercise minutes");
+        if(!(weightKg>0)||weightKg>500)throw err("Weight (kg) must be 1-500");
+        if(!(exerciseMinutes>=0)||exerciseMinutes>1440)
+            throw err("Exercise minutes must be 0-1440");
         return (weightKg*35+exerciseMinutes/60.0*500)/1000.0;
+    }
+    /** 250 ml glasses, rounded UP so the stated glasses actually
+     *  reach the litre target (2.1 L = 8.4 -> 9 glass, not 8).
+     *  An exact multiple stays exact (2.0 L = 8). */
+    public static long waterGlasses(double litres){
+        nonNeg(litres,"Water");
+        return (long)Math.ceil(litres*1000.0/250.0-1e-9);
     }
     /** Days until next birthday (0 = today). */
     public static long daysToBirthday(LocalDate birth,LocalDate today){
+        if(birth==null||today==null)throw err("Write birth date");
+        if(birth.isAfter(today))throw err("Birth date is in the future");
         LocalDate next=birth.withYear(today.getYear());
         if(next.isBefore(today))next=next.plusYears(1);
         return ChronoUnit.DAYS.between(today,next);
@@ -308,6 +448,7 @@ public final class ExtraTools {
     /** Sleep: wake times after 90-minute cycles from sleep start
      *  (minutes since midnight), plus 15 min to fall asleep. */
     public static int[] sleepWakeTimes(int sleepStartMin,int cycles){
+        if(sleepStartMin<0||sleepStartMin>1439)throw err("Invalid time");
         if(cycles<1||cycles>8)throw err("Cycles must be 1-8");
         int[] o=new int[cycles];
         for(int i=0;i<cycles;i++)o[i]=(sleepStartMin+15+(i+1)*90)%1440;
@@ -315,10 +456,41 @@ public final class ExtraTools {
     }
     /** Sleep: bedtimes to wake at wakeMin after n cycles. */
     public static int[] sleepBedTimes(int wakeMin,int cycles){
+        if(wakeMin<0||wakeMin>1439)throw err("Invalid time");
         if(cycles<1||cycles>8)throw err("Cycles must be 1-8");
         int[] o=new int[cycles];
         for(int i=0;i<cycles;i++)o[i]=((wakeMin-15-(i+1)*90)%1440+1440)%1440;
         return o;
+    }
+    /** "10:30 pm" / "22:30" / "6 am" -> minutes since midnight.
+     *  Strict: with am/pm the hour must be 1-12 ("13 pm" and
+     *  "0 pm" are errors, never silently read as 1 pm / 12 pm);
+     *  without, 0-23. Bangla digits accepted. */
+    public static int parseClockMinutes(String raw){
+        if(raw==null)throw err("সময় লিখুন যেমন 10:30 pm");
+        String t=CalcEngine.normalizeDigits(raw.trim().toLowerCase(Locale.US));
+        boolean pm=t.endsWith("pm"),am=t.endsWith("am");
+        if(pm||am)t=t.substring(0,t.length()-2).trim();
+        String[] parts=t.split(":",-1);
+        if(parts.length>2)throw err("সময় লিখুন যেমন 10:30 pm");
+        try{
+            if(!parts[0].trim().matches("\\d{1,2}"))throw new Exception();
+            int h=Integer.parseInt(parts[0].trim());
+            int m=0;
+            if(parts.length>1){
+                if(!parts[1].trim().matches("\\d{1,2}"))throw new Exception();
+                m=Integer.parseInt(parts[1].trim());
+            }
+            if(m<0||m>59)throw new Exception();
+            if(pm||am){
+                if(h<1||h>12)throw new Exception();
+                if(pm&&h<12)h+=12;
+                if(am&&h==12)h=0;
+            }else if(h<0||h>23)throw new Exception();
+            return h*60+m;
+        }catch(Exception e){
+            throw err("সময় লিখুন যেমন 10:30 pm");
+        }
     }
     public static String clock12(int minutesSinceMidnight){
         int m=((minutesSinceMidnight%1440)+1440)%1440;
@@ -334,6 +506,12 @@ public final class ExtraTools {
         nonNeg(cash,"Cash");nonNeg(goldGrams,"Gold");nonNeg(goldPricePerGram,"Gold price");
         nonNeg(silverGrams,"Silver");nonNeg(silverPricePerGram,"Silver price");
         nonNeg(businessGoods,"Business goods");nonNeg(debts,"Debts");
+        // Metal owned but price blank/0 must not silently value it
+        // at 0 taka — that understates both wealth and zakat.
+        if(goldGrams>0&&goldPricePerGram<=0)
+            throw err("সোনা আছে — gold price per gram দিন");
+        if(silverGrams>0&&silverPricePerGram<=0)
+            throw err("রুপা আছে — silver price per gram দিন");
         double total=cash+goldGrams*goldPricePerGram+silverGrams*silverPricePerGram
                 +businessGoods-debts;
         if(total<0)total=0;
@@ -352,19 +530,38 @@ public final class ExtraTools {
                 BigDecimal.ONE.subtract(BigDecimal.valueOf(pct)
                         .movePointLeft(2)),CalcEngine.MC).doubleValue();
     }
-    /** EMI schedule rows {month, payment, interest, principal, balance}. */
+    /** EMI schedule rows {month, payment, interest, principal,
+     *  balance} — every amount paisa-exact (2 decimals): regular
+     *  payment is the rounded EMI, the final payment settles the
+     *  exact remaining balance, principal sums to the loan and
+     *  the balance ends at exactly 0.00. */
     public static java.util.List<double[]> emiSchedule(double principal,
             double annualRatePct,int months){
-        double emi=CalcEngine.emi(principal,annualRatePct,months);
-        double r=annualRatePct/1200.0,balance=principal;
+        BigDecimal emi=CalcEngine.emiPaisa(principal,annualRatePct,months);
+        BigDecimal r=BigDecimal.valueOf(annualRatePct)
+            .divide(BigDecimal.valueOf(1200),CalcEngine.MC);
+        BigDecimal balance=BigDecimal.valueOf(principal)
+            .setScale(2,RoundingMode.HALF_UP);
         java.util.List<double[]> rows=new ArrayList<>();
         for(int m=1;m<=months;m++){
-            double interest=balance*r;
-            double princ=Math.min(balance,emi-interest);
-            if(m==months)princ=balance;
-            double payment=princ+interest;
-            balance-=princ;
-            rows.add(new double[]{m,payment,interest,princ,Math.max(0,balance)});
+            BigDecimal interest=balance.multiply(r)
+                .setScale(2,RoundingMode.HALF_UP);
+            BigDecimal princ,payment;
+            if(m==months||emi.subtract(interest).compareTo(balance)>=0){
+                princ=balance;payment=princ.add(interest);
+            }else{
+                payment=emi;princ=payment.subtract(interest);
+            }
+            balance=balance.subtract(princ);
+            rows.add(new double[]{m,payment.doubleValue(),
+                interest.doubleValue(),princ.doubleValue(),
+                balance.doubleValue()});
+            if(balance.signum()==0&&m<months){
+                // Loan settled early by rounding: remaining rows 0.
+                for(int k=m+1;k<=months;k++)
+                    rows.add(new double[]{k,0,0,0,0});
+                break;
+            }
         }
         return rows;
     }
@@ -416,11 +613,8 @@ public final class ExtraTools {
         EN_WORDS.put("lakh",100000L);EN_WORDS.put("crore",10000000L);
         EN_WORDS.put("million",1000000L);
     }
-    static String banglaDigitsToAscii(String s){
-        StringBuilder sb=new StringBuilder();
-        for(char c:s.toCharArray())
-            sb.append(c>='০'&&c<='৯'?(char)('0'+c-'০'):c);
-        return sb.toString();
+    public static String banglaDigitsToAscii(String s){
+        return CalcEngine.normalizeDigits(s);
     }
     /** Turns spoken Bangla/English ("পাঁচ যোগ তিন", "five times six",
      *  "১২ ভাগ ৩") into a calculator expression ("5+3"). */
@@ -437,26 +631,69 @@ public final class ExtraTools {
         String[] tokens=s.split("\\s+");
         StringBuilder out=new StringBuilder();
         long current=0,total=0;boolean inNumber=false;
+        // After "point/দশমিক", spoken digits are decimal DIGITS one
+        // by one: "five point zero five" = 5.05 (not 5.5), and
+        // "পাঁচ দশমিক শূন্য পাঁচ" = 5.05.
+        boolean inDecimal=false;StringBuilder decimal=new StringBuilder();long decPending=-1;
         List<String> parts=new ArrayList<>();
         for(String tok:tokens){
             if(tok.isEmpty())continue;
-            if("+-×÷%.".contains(tok)){
+            if(tok.equals(".")){
                 if(inNumber){parts.add(String.valueOf(total+current));total=0;current=0;inNumber=false;}
+                else if(parts.isEmpty()||"+-×÷%.".contains(parts.get(parts.size()-1)))
+                    parts.add("0");
+                inDecimal=true;decimal.setLength(0);
+                parts.add(".");continue;
+            }
+            if("+-×÷%".contains(tok)){
+                if(inDecimal){
+                    if(decPending>=0){decimal.append(decPending);decPending=-1;}
+                    parts.add(decimal.length()==0?"0":decimal.toString());
+                    inDecimal=false;decimal.setLength(0);
+                }else if(inNumber){parts.add(String.valueOf(total+current));total=0;current=0;inNumber=false;}
                 parts.add(tok);continue;
             }
             if(tok.matches("\\d+(\\.\\d+)?")){
+                if(inDecimal){decimal.append(tok.replace(".",""));continue;}
                 if(inNumber){parts.add(String.valueOf(total+current));total=0;current=0;}
                 parts.add(tok);inNumber=false;continue;
+            }
+            // hyphenated English: twenty-five
+            if(tok.contains("-")){
+                String[] hp=tok.split("-");
+                Long hv=EN_WORDS.get(hp[0]);
+                Long lv=hp.length>1?EN_WORDS.get(hp[1]):null;
+                if(hv!=null&&lv!=null&&hv>=20&&lv<10){
+                    if(inDecimal){decimal.append(hv+lv);continue;}
+                    inNumber=true;current+=hv+lv;continue;
+                }
             }
             Long v=BN_WORDS.get(tok);
             if(v==null)v=EN_WORDS.get(tok);
             if(v==null)continue; // ignore filler words
+            if(inDecimal){
+                // "point twenty five" = .25: a tens word waits for
+                // its units digit instead of appending "20"+"5".
+                if(decPending>=0&&v<10){decimal.append(decPending+v);decPending=-1;}
+                else if(v>=20&&v<100&&v%10==0){
+                    if(decPending>=0)decimal.append(decPending);
+                    decPending=v;
+                }else{
+                    if(decPending>=0){decimal.append(decPending);decPending=-1;}
+                    decimal.append(v);
+                }
+                continue;
+            }
             inNumber=true;
             if(v>=100){
                 if(current==0)current=1;
                 if(v==100)current*=100;
                 else{total+=current*v;current=0;}
             }else current+=v;
+        }
+        if(inDecimal){
+            if(decPending>=0)decimal.append(decPending);
+            parts.add(decimal.length()==0?"0":decimal.toString());
         }
         if(inNumber)parts.add(String.valueOf(total+current));
         for(String p:parts)out.append(p);
@@ -512,25 +749,33 @@ public final class ExtraTools {
     public static final double[] PLANET_YEAR={1.0,1.881,0.0748,0.241,0.615,
         11.86,29.45,84.02,164.8,248.0,1.0};
     public static BigDecimal planetWeight(BigDecimal kg,int from,int to){
+        if(kg==null||kg.signum()<0)throw err("Weight cannot be negative");
+        if(from<0||to<0||from>=PLANET_G.length||to>=PLANET_G.length)
+            throw err("Invalid planet");
         return kg.multiply(BigDecimal.valueOf(PLANET_G[to]),CalcEngine.MC)
             .divide(BigDecimal.valueOf(PLANET_G[from]),CalcEngine.MC);
     }
     public static double planetAge(double earthAge,int planet){
+        if(!(earthAge>=0)||earthAge>150)throw err("Age must be 0-150");
+        if(planet<0||planet>=PLANET_YEAR.length)throw err("Invalid planet");
         return earthAge/PLANET_YEAR[planet];
     }
     // ---------- shoe size (standard table, foot length cm) ----------
     // men: UK 6=24.5cm ... each UK size +0.8467cm (1/3 inch); US men=UK+0.5; EU approx
     public static double[] shoeFromCm(double cm,boolean women){
+        if(!(cm>=10)||cm>40)throw err("Foot length (cm) must be 10-40");
         double uk=(cm-24.5)/0.8467+6.0-(women?2.0:0.0);
         double us=uk+(women?2.5:0.5);
         double eu=cm*1.5+2.0; // Paris point approx, stated in UI
         return new double[]{uk,us,eu,cm};
     }
     public static double shoeCmFromUk(double uk,boolean women){
+        if(!(uk>=1)||uk>20)throw err("UK shoe size must be 1-20");
         return 24.5+((uk+(women?2.0:0.0))-6.0)*0.8467;
     }
     // ---------- clothing size by chest inch (standard) ----------
     public static String clothingSize(double chestInch){
+        if(!(chestInch>=20)||chestInch>80)throw err("Chest (inch) must be 20-80");
         if(chestInch<34)return "XS";
         if(chestInch<36)return "S";
         if(chestInch<38)return "M";
@@ -541,25 +786,62 @@ public final class ExtraTools {
     }
     // ---------- ring size from inner circumference mm ----------
     public static double[] ringSizes(double circumferenceMm){
+        if(!(circumferenceMm>=30)||circumferenceMm>90)
+            throw err("Finger circumference (mm) must be 30-90");
         double diameter=circumferenceMm/Math.PI;
-        double us=(circumferenceMm-36.5)/2.55+3.0; // US 3 = 36.5mm, +2.55mm/size
+        // US 0 = 36.54mm circumference (11.63mm diameter), each
+        // size +2.55mm: 52mm -> US ~6.1 (US 6 = 51.9mm), not 9.1.
+        double us=(circumferenceMm-36.54)/2.55;
         double eu=circumferenceMm; // EU size = circumference mm
         return new double[]{diameter,us,eu};
     }
     // ---------- screen width/height from diagonal inch + aspect ----------
     public static double[] screenSize(double diagonalInch,double aw,double ah){
+        if(!(diagonalInch>0)||diagonalInch>500)
+            throw err("Diagonal (inch) must be 1-500");
+        pos(aw,"Aspect width");pos(ah,"Aspect height");
         double diagCm=diagonalInch*2.54;
         double k=diagCm/Math.sqrt(aw*aw+ah*ah);
         return new double[]{aw*k,ah*k,diagCm};
     }
     // ---------- energy/power ----------
+    // Watt is POWER, Joule is ENERGY — different dimensions, they
+    // cannot convert into each other without a time. The two
+    // groups are separate lists; energyConvert (legacy combined
+    // indices) now REFUSES a power<->energy conversion instead of
+    // silently treating 1 Watt = 1 Joule.
+    public static final String[] POWER_UNITS={"Watt","Kilowatt","Horsepower (hp)"};
+    public static final double[] POWER_TO_WATT={1,1000,745.699872};
+    public static final String[] ENERGY_ONLY_UNITS={"Joule","Kilojoule","kWh","Calorie","BTU"};
+    public static final double[] ENERGY_ONLY_TO_JOULE={1,1000,3600000,4.184,1055.05585};
+    public static double powerConvert(double v,int from,int to){
+        nonNeg(v,"Value");
+        if(from<0||to<0||from>=POWER_UNITS.length||to>=POWER_UNITS.length)
+            throw err("Invalid power unit");
+        return v*POWER_TO_WATT[from]/POWER_TO_WATT[to];
+    }
+    public static double energyOnlyConvert(double v,int from,int to){
+        nonNeg(v,"Value");
+        if(from<0||to<0||from>=ENERGY_ONLY_UNITS.length||to>=ENERGY_ONLY_UNITS.length)
+            throw err("Invalid energy unit");
+        return v*ENERGY_ONLY_TO_JOULE[from]/ENERGY_ONLY_TO_JOULE[to];
+    }
+    /** Legacy combined list kept for compatibility; indices
+     *  0-2 power, 3-7 energy. Prefer POWER_UNITS/ENERGY_ONLY_UNITS
+     *  with separate selectors in the UI. */
     public static final String[] ENERGY_UNITS={"Watt","Kilowatt","Horsepower (hp)",
         "Joule","Kilojoule","kWh","Calorie","BTU"};
-    // to Watt for power units / Joule for energy: handled by factor to Joule-per-second
-    // base: 1 unit = X joules (for kWh) ; power units treated as per second
     public static final double[] ENERGY_TO_JOULE={1,1000,745.699872,1,1000,
         3600000,4.184,1055.05585};
     public static double energyConvert(double v,int from,int to){
+        nonNeg(v,"Value");
+        if(from<0||to<0||from>=ENERGY_UNITS.length||to>=ENERGY_UNITS.length)
+            throw err("Invalid unit");
+        boolean fromPower=from<3,toPower=to<3;
+        if(fromPower!=toPower)
+            throw err(ENERGY_UNITS[from]+" is "+(fromPower?"power":"energy")
+                +", "+ENERGY_UNITS[to]+" is "+(toPower?"power":"energy")
+                +" — Watt (power) আর Joule (energy) সরাসরি বদলানো যায় না, সময় লাগে");
         return v*ENERGY_TO_JOULE[from]/ENERGY_TO_JOULE[to];
     }
     // ---------- pressure ----------
@@ -568,42 +850,161 @@ public final class ExtraTools {
     public static final double[] PRESSURE_TO_PA={1,1000,100000,6894.757293168,
         101325,133.322387415};
     public static double pressureConvert(double v,int from,int to){
+        if(Double.isNaN(v)||Double.isInfinite(v))throw err("Invalid number");
+        if(v<0)throw err("Pressure cannot be negative");
+        if(from<0||to<0||from>=PRESSURE_UNITS.length||to>=PRESSURE_UNITS.length)
+            throw err("Invalid unit");
         return v*PRESSURE_TO_PA[from]/PRESSURE_TO_PA[to];
     }
     // ---------- thunder distance: sound 343 m/s ----------
-    public static double thunderKm(double seconds){return seconds*343.0/1000.0;}
+    public static double thunderKm(double seconds){
+        if(!(seconds>=0)||seconds>3600)throw err("Seconds must be 0-3600");
+        return seconds*343.0/1000.0;
+    }
     // ---------- earthquake energy ratio ----------
     public static double quakeEnergyRatio(double m1,double m2){
+        if(Double.isNaN(m1)||Double.isNaN(m2)||m1<-2||m1>10||m2<-2||m2>10)
+            throw err("Magnitude must be -2 to 10");
         return Math.pow(10,1.5*(m2-m1));
+    }
+    /** Correct wording both ways: when m2 is SMALLER it releases
+     *  LESS energy ("31.62 গুণ কম"), never "0.03 গুণ বেশি". */
+    public static String quakeComparison(double m1,double m2){
+        double ratio=quakeEnergyRatio(m1,m2);
+        String a=CalcEngine.formatDisplay(m1).replace(".00","")
+            .replaceAll("(\\.\\d)0$","$1");
+        String b=CalcEngine.formatDisplay(m2).replace(".00","")
+            .replaceAll("(\\.\\d)0$","$1");
+        if(m1==m2)return "Magnitude "+a+" আর Magnitude "+b
+            +" — দুটোই সমান শক্তি ছাড়ে।";
+        if(ratio>1)return "Magnitude "+b+" ভূমিকম্প Magnitude "+a
+            +"-এর চেয়ে প্রায় "+CalcEngine.formatDisplay(ratio)
+            +" গুণ বেশি শক্তি ছাড়ে।";
+        return "Magnitude "+b+" ভূমিকম্প Magnitude "+a
+            +"-এর চেয়ে প্রায় "+CalcEngine.formatDisplay(1.0/ratio)
+            +" গুণ কম শক্তি ছাড়ে।";
     }
     // ---------- pet age to human years (standard approx) ----------
     public static double dogHumanAge(double years){
-        if(years<=0)return 0;
+        if(!(years>=0)||years>40)throw err("Pet age (years) must be 0-40");
+        if(years==0)return 0;
         if(years<=1)return years*15;
         if(years<=2)return 15+(years-1)*9;
         return 24+(years-2)*5;
     }
     public static double catHumanAge(double years){
-        if(years<=0)return 0;
+        if(!(years>=0)||years>40)throw err("Pet age (years) must be 0-40");
+        if(years==0)return 0;
         if(years<=1)return years*15;
         if(years<=2)return 15+(years-1)*9;
         return 24+(years-2)*4;
     }
     // ---------- steps to km + calories (approx) ----------
     public static double[] stepsCalc(double steps,double strideCm,double weightKg){
+        if(!(steps>=0)||steps>1000000)throw err("Steps must be 0-1000000");
+        if(!(strideCm>0)||strideCm>300)throw err("Stride (cm) must be 1-300");
+        if(!(weightKg>0)||weightKg>500)throw err("Weight (kg) must be 1-500");
         double km=steps*strideCm/100000.0;
         double kcal=weightKg*km*1.036; // approx walking, stated in UI
         return new double[]{km,kcal};
     }
     // ---------- speed + travel time ----------
-    public static double kmhToMph(double kmh){return kmh/1.609344;}
+    public static double kmhToMph(double kmh){
+        nonNeg(kmh,"Speed");return kmh/1.609344;
+    }
     public static double travelHours(double distanceKm,double speedKmh){
+        nonNeg(distanceKm,"Distance");pos(speedKmh,"Speed");
         return distanceKm/speedKmh;
     }
     // ---------- gold karat purity ----------
     public static final String[] KARAT={"24K (খাঁটি)","22K","21K","18K"};
     public static final double[] KARAT_PURITY={1.0,22.0/24.0,21.0/24.0,18.0/24.0};
     public static double karatPureGrams(double grams,int karat){
+        nonNeg(grams,"Weight");
+        if(karat<0||karat>=KARAT_PURITY.length)throw err("Invalid karat");
         return grams*KARAT_PURITY[karat];
+    }
+
+    // ---------- 26. tool search synonyms (data for the UI) ----------
+    /** Extra Bangla/transliteration/English search words per tool
+     *  id. Parent: toolKeywords(id) = name+category+searchKeywords(id),
+     *  or use searchMatches(id,name,query) directly. */
+    public static final java.util.Map<String,String> SEARCH_SYNONYMS=
+        new java.util.HashMap<>();
+    static{
+        String[][] syn={
+        {"emi","loan কিস্তি kisti ঋণ rin লোন ধার"},
+        {"sinterest","সুদ sud interest সরল"},
+        {"cinterest","সুদ sud compound চক্রবৃদ্ধি"},
+        {"discount","ছাড় chhar discount অফার offer"},
+        {"profit","লাভ lav ক্ষতি khoti profit loss"},
+        {"zakat","যাকাত জাকাত zakat nisab নিসাব"},
+        {"tax","কর kor vat tax ভ্যাট"},
+        {"currency","টাকা taka ডলার dollar মুদ্রা mudra rate live bitcoin বিটকয়েন crypto usdt btc eth bnb coin কয়েন exchange"},
+        {"split","বিল bill ভাগ vag tip টিপ per person"},
+        {"bmi","ওজন ojon উচ্চতা uchchota bmi body"},
+        {"bmr","ক্যালরি calorie bmr metabolism"},
+        {"age","বয়স boyos জন্ম jonmo age birthday"},
+        {"percent","শতকরা shotkora পারসেন্ট percent percentage"},
+        {"average","গড় gor average mean"},
+        {"ratio","অনুপাত onupat ratio"},
+        {"gcdlcm","গসাগু gosagu লসাগু losagu gcd lcm hcf"},
+        {"prime","মৌলিক moulik prime"},
+        {"fraction","ভগ্নাংশ vognangsho fraction"},
+        {"power","ঘাত ghat বর্গমূল borgomul root square power"},
+        {"factorial","ফ্যাক্টরিয়াল factorial"},
+        {"land","জমি jomi কাঠা katha বিঘা bigha শতাংশ shotangsho একর acre ছটাক chhatak গণ্ডা gonda land"},
+        {"gold","সোনা sona ভরি vori আনা ana রতি roti gold karat ক্যারেট"},
+        {"electricity","বিদ্যুৎ bidyut বিল bill unit electricity ডেসকো desco"},
+        {"fuel","তেল tel পেট্রোল petrol ডিজেল diesel mileage fuel অকটেন"},
+        {"salary","বেতন beton salary overtime ওভারটাইম"},
+        {"gpa","জিপিএ gpa সিজিপিএ cgpa result রেজাল্ট grade point"},
+        {"marks","নম্বর nombor grade marks percentage পরীক্ষা"},
+        {"datecalc","তারিখ tarikh দিন din date days"},
+        {"timecalc","সময় somoy ঘণ্টা ghonta মিনিট minute time hours"},
+        {"words","কথায় kothay সংখ্যা songkha cheque চেক words"},
+        {"roman","রোমান roman"},
+        {"construction","ইট it সিমেন্ট cement বালি bali দেয়াল deyal নির্মাণ brick"},
+        {"tape","tape টেপ হিসাবের কাগজ"},
+        {"voice","ভয়েস voice মুখে বলা speak mic মাইক"},
+        {"stopwatch","stopwatch timer ঘড়ি ghori সময় alarm অ্যালার্ম"},
+        {"unitprice","সস্তা sosta দাম dam তুলনা unit price compare"},
+        {"data","data mb gb storage মেগাবাইট download ডাউনলোড internet"},
+        {"cooking","রান্না ranna কাপ cup চামচ chamoch cooking spoon"},
+        {"water","পানি pani water drink গ্লাস glass"},
+        {"sleep","ঘুম ghum sleep wake cycle"},
+        {"bazar","বাজার bazar market list কেনাকাটা kenakata"},
+        {"birthday","জন্মদিন jonmodin birthday"},
+        {"planet","গ্রহ groho planet ওজন mars মঙ্গল moon চাঁদ"},
+        {"shoe","জুতা juta shoe size পা"},
+        {"clothing","জামা jama পোশাক poshak clothing size chest বুক"},
+        {"ring","আংটি angti ring finger আঙুল"},
+        {"screen","স্ক্রিন screen inch display টিভি tv"},
+        {"energy","শক্তি shokti watt horsepower joule kwh power ওয়াট"},
+        {"pressure","চাপ chap pressure pascal bar psi"},
+        {"thunder","বজ্র bojro thunder বাজ দূরত্ব lightning"},
+        {"quake","ভূমিকম্প vumikompo earthquake magnitude শক্তি"},
+        {"petage","কুকুর kukur বিড়াল biral dog cat বয়স pet"},
+        {"planetage","গ্রহ groho বয়স boyos planet age মঙ্গল"},
+        {"steps","হাঁটা hata steps calorie দূরত্ব walk"},
+        {"speedtime","গতি goti speed সময় travel যাত্রা"},
+        };
+        for(String[] e:syn)SEARCH_SYNONYMS.put(e[0],e[1]);
+    }
+    public static String searchKeywords(String toolId){
+        String s=toolId==null?null:SEARCH_SYNONYMS.get(toolId);
+        return s==null?"":s;
+    }
+    /** Query match against name + synonyms; Bangla digits and case
+     *  normalised, every query word must appear somewhere. */
+    public static boolean searchMatches(String toolId,String toolName,String query){
+        if(query==null||query.trim().isEmpty())return true;
+        String hay=((toolName==null?"":toolName)+" "+searchKeywords(toolId))
+            .toLowerCase(Locale.US);
+        hay=CalcEngine.normalizeDigits(hay);
+        String q=CalcEngine.normalizeDigits(query.trim().toLowerCase(Locale.US));
+        for(String word:q.split("\\s+"))
+            if(!hay.contains(word))return false;
+        return true;
     }
 }
