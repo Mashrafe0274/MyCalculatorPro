@@ -2805,6 +2805,17 @@ public class MainActivity extends Activity {
     /** Professional result presentation for every tool: icon header,
      *  HUGE main value, breakdown rows with dividers, formula/note
      *  muted, last-used time. Never a plain paragraph block. */
+    void appendGoldKaratTable(StringBuilder r,double[][] prices,int selected){
+        r.append("\n").append(L("সব karat-এর আনুমানিক দাম","Estimated price for all karats"));
+        for(int k=0;k<ExtraTools.KARAT.length;k++){
+            String name=ExtraTools.KARAT[k].replace(" (খাঁটি)","");
+            r.append("\n").append(k==selected?"★ ":"")
+             .append(name).append(k==selected?L(" (বাছাই করা)"," (selected)"):"")
+             .append(": ৳").append(Lang.fmtNum(prices[k][2],2))
+             .append(" • ৳").append(Lang.fmtNum(prices[k][1],2)).append("/ভরি")
+             .append(" • ৳").append(Lang.fmtNum(prices[k][0],2)).append("/gram");
+        }
+    }
     void renderResultInto(LinearLayout card, Tool t, String text, boolean stale) {
         LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(Icons.make(this, Icons.keyForTool(t.id), 30, th.dark), lp(dp(30), dp(30)));
@@ -2871,6 +2882,30 @@ public class MainActivity extends Activity {
             if (ln.startsWith("Formula") || ln.startsWith("সূত্র")) continue;
             View div = new View(this); div.setBackgroundColor(0x33D9A62E);
             card.addView(div, lp(-1, dp(1)));
+            if (t.id.equals("gold") && ln.matches("^(★ )?(24|22|21|18)K.*")) {
+                boolean selected = ln.startsWith("★");
+                int c2 = ln.indexOf(':');
+                String left = c2 > 0 ? ln.substring(0, c2).trim() : ln;
+                String right = c2 > 0 ? ln.substring(c2 + 1).trim() : "";
+                String[] parts = right.split(" • ");
+                LinearLayout box = col();
+                box.setPadding(dp(10), dp(7), dp(10), dp(7));
+                if (selected) box.setBackground(grad(0xFF6B5510, 0xFF4A3A08, 14, 0xFFFFD54F));
+                LinearLayout top = row(); top.setGravity(Gravity.CENTER_VERTICAL);
+                top.addView(tv(left, 14, selected ? 0xFFFFD54F : th.dispText, true, Gravity.START), lpw(1));
+                top.addView(tv(parts.length > 0 ? parts[0] : right, 15,
+                        selected ? 0xFFFFD54F : th.dispText, true, Gravity.END));
+                box.addView(top);
+                if (parts.length > 1) {
+                    String sub = parts[1] + (parts.length > 2 ? "  •  " + parts[2] : "");
+                    TextView sv = tv(sub, 11, th.dispMuted, false, Gravity.END);
+                    sv.setPadding(0, dp(2), 0, 0); box.addView(sv);
+                }
+                LinearLayout.LayoutParams bp = lp(-1, -2);
+                bp.setMargins(0, dp(4), 0, dp(4));
+                card.addView(box, bp);
+                continue;
+            }
             boolean note = ln.startsWith("Note")
                     || ln.length() > 70;
             if (note) {
@@ -3380,15 +3415,10 @@ public class MainActivity extends Activity {
                 if(manual>0){
                     // Manual override: price per vori for the
                     // SELECTED karat, as jewellers quote it.
-                    double[] mp=ExtraTools.goldManualPrice(grams,manual);
-                    r.append("\n").append(L("আনুমানিক দাম: ৳","Estimated price: ৳"))
-                     .append(Lang.fmtNum(mp[1],2));
-                    r.append("\n").append(L("প্রতি ভরি (","Per ভরি ("))
-                     .append(karatName).append("): ৳").append(Lang.fmtNum(manual,2));
-                    r.append("\n").append(L("প্রতি gram (","Per gram ("))
-                     .append(karatName).append("): ৳").append(Lang.fmtNum(mp[0],2));
-                    r.append("\n").append(L("দামের ধরন: নিজের বসানো দাম — live দাম ব্যবহার হয়নি",
-                            "Price type: your entered price — live price not used"));
+                    appendGoldKaratTable(r,
+                        ExtraTools.goldManualAllKarats(grams,karat,manual),karat);
+                    r.append("\n").append(L("দামের ধরন: নিজের বসানো দাম (বাছাই করা karat অনুযায়ী বাকিগুলো আনুপাতিক) — live দাম ব্যবহার হয়নি",
+                            "Price type: your entered price (other karats scaled proportionally) — live price not used"));
                 }else{
                     double oz=Double.longBitsToDouble(sp.getLong("gold_oz_bits",0));
                     long gt=sp.getLong("gold_time",0);
@@ -3398,23 +3428,18 @@ public class MainActivity extends Activity {
                         if(fr!=null)usdBdt=fr.doubleValue();}
                     catch(Exception ignored){}
                     if(oz>0&&usdBdt>0){
-                        double[] gp=ExtraTools.goldPriceBdt(grams,karat,oz,usdBdt);
+                        double[][] gp=ExtraTools.goldPriceAllKarats(grams,oz,usdBdt);
                         long nowMs=System.currentTimeMillis();
                         boolean fiatCached=fiatAt>0;
                         boolean live=gt>0&&nowMs-gt<=65L*60*1000
                                 &&fiatCached&&nowMs-fiatAt<=6L*3600*1000;
-                        r.append("\n").append(L("আনুমানিক দাম: ৳","Estimated price: ৳"))
-                         .append(Lang.fmtNum(gp[2],2));
-                        r.append("\n").append(L("প্রতি ভরি (","Per ভরি ("))
-                         .append(karatName).append("): ৳").append(Lang.fmtNum(gp[1],2));
-                        r.append("\n").append(L("প্রতি gram (","Per gram ("))
-                         .append(karatName).append("): ৳").append(Lang.fmtNum(gp[0],2));
+                        appendGoldKaratTable(r,gp,karat);
                         r.append("\n").append(live
                                 ?L("দামের ধরন: Live দাম","Price type: Live price")
                                 :L("দামের ধরন: Save করা দাম (live নয়)",
                                         "Price type: Saved price (not live)"));
                         long upd=gt>0?gt:fiatAt;
-                        r.append("\n").append(updatedLine(upd))
+                        r.append("\nNote: ").append(updatedLine(upd))
                          .append(" • Source: Gold-API.com + ExchangeRate-API");
                         if(!fiatCached)
                             r.append("\nNote: ").append(L(

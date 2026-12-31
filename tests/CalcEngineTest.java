@@ -810,6 +810,14 @@ public class CalcEngineTest {
         double[] gm=ExtraTools.goldManualPrice(23.328,150000);
         approxD("gold manual 2 vori total",gm[1],300000,1e-9);
         approxD("gold manual per gram",gm[0],150000/11.664,1e-9);
+        double[][] gall=ExtraTools.goldPriceAllKarats(11.664,3551.32,119.5);
+        isTrue("gold all karats count",gall.length==4);
+        approxD("gold all 22k ratio",gall[1][2]/gall[0][2],22.0/24.0,1e-12);
+        approxD("gold all 18k per vori",gall[3][1],gall[3][0]*11.664,1e-9);
+        double[][] gmall=ExtraTools.goldManualAllKarats(23.328,1,150000);
+        approxD("gold manual all selected exact",gmall[1][2],300000,1e-9);
+        approxD("gold manual all 24k proportional",gmall[0][1],150000*24.0/22.0,1e-9);
+        approxD("gold manual all 18k proportional",gmall[3][1],150000*18.0/22.0,1e-9);
         try{ExtraTools.goldPriceBdt(10,1,0,119.5);
             isTrue("gold spot zero refused",false);}
         catch(Exception e){isTrue("gold spot zero refused",true);}

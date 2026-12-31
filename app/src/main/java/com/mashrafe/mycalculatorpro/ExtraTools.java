@@ -1217,6 +1217,27 @@ public final class ExtraTools {
         double perGram=perGram24*KARAT_PURITY[karat];
         return new double[]{perGram,perGram*11.664,perGram*grams};
     }
+    /** All karats {perGram, perVori, total} for entered grams. */
+    public static double[][] goldPriceAllKarats(double grams,
+            double spotUsdPerOz,double usdBdt){
+        double[][] out=new double[KARAT.length][];
+        for(int k=0;k<KARAT.length;k++)
+            out[k]=goldPriceBdt(grams,k,spotUsdPerOz,usdBdt);
+        return out;
+    }
+    /** Manual selected-karat price scaled proportionally to all karats. */
+    public static double[][] goldManualAllKarats(double grams,int selected,
+            double pricePerVoriSelected){
+        nonNeg(grams,"Weight");pos(pricePerVoriSelected,"Gold price");
+        if(selected<0||selected>=KARAT_PURITY.length)throw err("Invalid karat");
+        double perGram24=pricePerVoriSelected/11.664/KARAT_PURITY[selected];
+        double[][] out=new double[KARAT.length][3];
+        for(int k=0;k<KARAT.length;k++){
+            double perGram=perGram24*KARAT_PURITY[k];
+            out[k]=new double[]{perGram,perGram*11.664,perGram*grams};
+        }
+        return out;
+    }
     /** Manual override: price per vori FOR THE SELECTED KARAT
      *  (as jewellers quote it), so 2 vori at 150000/vori is
      *  exactly 300000 taka. Returns {pricePerGram,totalBdt}. */

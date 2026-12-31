@@ -49,7 +49,7 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 550 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 556 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.
 
 Every input box shows a small generic example placeholder
@@ -74,10 +74,12 @@ while the page is open. Birth time is optional (example placeholder
 says so clearly. Leap years and month-end birthdays use exact
 calendar anniversary arithmetic.
 
-Gold result also shows the estimated price in BDT for the entered
-amount/unit/karat (total, per vori and per gram) from the live spot
+Gold result also shows an estimated-price table in BDT for the entered
+amount in all karats (24K/22K/21K/18K: total, per vori and per gram,
+selected karat highlighted) from the live spot
 price (Gold-API.com + ExchangeRate-API, source and last-updated time
 shown; making charge/VAT excluded). A manual price per vori for the
-selected karat overrides the live price; offline cached prices are
+selected karat overrides the live price and the other karats scale
+proportionally (labelled); offline cached prices are
 labelled saved, never live. Amount/unit/karat/price changes
 recalculate automatically.
