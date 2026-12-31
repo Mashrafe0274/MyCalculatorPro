@@ -106,6 +106,17 @@ public class MainActivity extends Activity {
     final java.util.ArrayDeque<String> backStack = new java.util.ArrayDeque<>();
     java.math.BigDecimal ans = java.math.BigDecimal.ZERO;
     String expr = ""; String lastExpr = ""; TextView display, preview, ansChip;
+    // Tap-to-edit cursor inside the expression: cursorPos is an
+    // index into expr; the blinking line shows only after a tap.
+    int cursorPos = 0; boolean cursorActive = false, cursorOn = true;
+    final Runnable cursorBlink = new Runnable() {
+        public void run() {
+            if (!page.equals("home") || display == null) return;
+            cursorOn = !cursorOn;
+            refreshDisplay();
+            handler.postDelayed(this, "cursor", 530);
+        }
+    };
     static boolean splashShown = false; boolean splashShowing = false;
     final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -787,6 +798,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacksAndMessages("autocalc");
         handler.removeCallbacksAndMessages("agetick");
         handler.removeCallbacksAndMessages("backspace");
+        handler.removeCallbacksAndMessages("cursor");
         if (mainBuilt && page.equals(builtPage)) captureScroll();
         // Flicker fix: the window/root always carry the theme
         // background, and the old page stays on screen until the new
@@ -1316,16 +1328,22 @@ public class MainActivity extends Activity {
         display.setTextColor(0xFF5A6E5A);
         display.setPadding(0, 0, dp(8), 0);
         display.setOnLongClickListener(v -> { copyResult(); return true; });
-        display.setOnClickListener(v -> {
-            String shown = justEvaluated ? lastExpr : expr;
-            if (!shown.isEmpty()) {
-                AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle("Expression").setMessage(shown)
-                        .setPositiveButton("Copy", (dd, w) -> copy(shown))
-                        .setNegativeButton("Close", null).create();
-                d.show(); styleDialog(d);
+        display.setContentDescription("Expression — tap to place cursor");
+        // Tap places the editing cursor at that character; keys then
+        // insert there and backspace deletes before the cursor.
+        final long[] downAt = {0}; final float[] downX = {0};
+        display.setOnTouchListener((v, ev) -> {
+            if (ev.getAction() == android.view.MotionEvent.ACTION_DOWN) {
+                downAt[0] = ev.getEventTime(); downX[0] = ev.getX();
+            } else if (ev.getAction() == android.view.MotionEvent.ACTION_UP
+                    && ev.getEventTime() - downAt[0] < 400
+                    && Math.abs(ev.getX() - downX[0]) < dp(24)) {
+                placeCursor(ev.getX());
             }
+            return false; // long-press copy still works
         });
+        handler.removeCallbacksAndMessages("cursor");
+        handler.postDelayed(cursorBlink, "cursor", 530);
         line.addView(display, new LinearLayout.LayoutParams(0, dp(lcdDisplayH), 1));
         preview = lcdText(previewText(), 44, true);
         preview.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
@@ -1336,6 +1354,7 @@ public class MainActivity extends Activity {
         preview.setOnLongClickListener(v -> { copyResult(); return true; });
         line.addView(preview, new LinearLayout.LayoutParams(0, dp(lcdDisplayH), 1.35f));
         lcd.addView(line, lp(-1, dp(lcdDisplayH)));
+        refreshDisplay();
         refreshDisplayTextSize();
         return lcd;
     }
@@ -1355,6 +1374,49 @@ public class MainActivity extends Activity {
         }
         m.appendTail(sb);
         return sb.toString().replace("*", "×").replace("/", "÷").replace("-", "−");
+    }
+    /** Tap x on the LCD -> cursor index inside expr (grouping
+     *  commas and the cursor marker itself don't count). */
+    void placeCursor(float x) {
+        if (justEvaluated && !lastExpr.isEmpty()) {
+            expr = lastExpr; justEvaluated = false; // edit the finished sum
+        }
+        int off = expr.length();
+        if (display != null && display.getLayout() != null) {
+            off = display.getLayout().getOffsetForHorizontal(0,
+                    x - display.getPaddingLeft() + display.getScrollX());
+            CharSequence t = display.getText();
+            int count = 0;
+            for (int i = 0; i < Math.min(off, t.length()); i++) {
+                char c = t.charAt(i);
+                if (c != ',' && c != '│') count++;
+            }
+            off = count;
+        }
+        cursorPos = CalcEngine.snapCursor(expr, off);
+        cursorActive = true; cursorOn = true;
+        refreshDisplay();
+        if (preview != null) preview.setText(previewText());
+        refreshDisplayTextSize();
+    }
+    /** Expression text with the blinking cursor line inserted. */
+    void refreshDisplay() {
+        if (display == null) return;
+        String shown = displayExprText();
+        if (!cursorActive || justEvaluated) { display.setText(shown); return; }
+        int p = CalcEngine.snapCursor(expr, cursorPos);
+        int di = 0, count = 0;
+        while (di < shown.length() && count < p) {
+            if (shown.charAt(di) != ',') count++;
+            di++;
+        }
+        android.text.SpannableString ss = new android.text.SpannableString(
+                shown.substring(0, di) + (cursorOn ? "│" : " ") + shown.substring(di));
+        ss.setSpan(new android.text.style.ForegroundColorSpan(0xFFB8860B),
+                di, di + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        ss.setSpan(new android.text.style.StyleSpan(Typeface.BOLD),
+                di, di + 1, android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+        display.setText(ss);
     }
     TextView lcdText(String s, float size, boolean bold) {
         TextView t = new TextView(this);
@@ -1596,6 +1658,24 @@ public class MainActivity extends Activity {
     void press(String k) {
         if (expr.length() > 120 && !k.equals("C") && !k.equals("⌫")
                 && !k.equals("=") && !k.equals("±")) { toast("Expression too long"); return; }
+        // Cursor in the middle: insert/delete exactly there, result
+        // updates live. "=" / "C" / "±" act on the whole sum.
+        if (cursorActive && !justEvaluated && cursorPos < expr.length()) {
+            boolean insertable = k.length() == 1 || k.equals("ANS") || k.equals("MR");
+            if (k.equals("⌫") || insertable) {
+                String[] r = k.equals("⌫")
+                        ? CalcEngine.backspaceAt(expr, cursorPos)
+                        : CalcEngine.insertAt(expr, cursorPos,
+                                k.equals("MR") ? "(" + memory.toPlainString() + ")" : k);
+                expr = r[0]; cursorPos = Integer.parseInt(r[1]); cursorOn = true;
+                saveState();
+                refreshDisplay();
+                if (preview != null) preview.setText(previewText());
+                refreshDisplayTextSize();
+                return;
+            }
+        }
+        boolean followEnd = !cursorActive || cursorPos >= expr.length();
         boolean digitLike = k.length() == 1 && (Character.isDigit(k.charAt(0)) || k.equals("."));
         boolean starter = digitLike || k.equals("(") || k.equals("ANS");
         // After "=", a digit/function starts a NEW calculation; an
@@ -1651,9 +1731,13 @@ public class MainActivity extends Activity {
                 expr = CalcEngine.appendToken(expr, k);
                 justEvaluated = false;
         }
+        cursorPos = CalcEngine.snapCursor(expr,
+                followEnd ? expr.length() : Math.min(cursorPos, expr.length()));
+        if (k.equals("=") || k.equals("C")) cursorPos = expr.length();
+        cursorOn = true;
         saveState();
         if (display != null) {
-            display.setText(displayExprText());
+            refreshDisplay();
             preview.setText(previewText());
             refreshDisplayTextSize();
             if (ansChip != null) ansChip.setText("ANS = " + CalcEngine.format(ans));

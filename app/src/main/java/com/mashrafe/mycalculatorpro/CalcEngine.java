@@ -268,6 +268,66 @@ public final class CalcEngine {
             return expr.substring(0,expr.length()-t.length());
         return expr.substring(0,expr.length()-1);
     }
+    /** Snap a cursor out of the middle of an ANS token. */
+    public static int snapCursor(String expr,int pos){
+        String e=expr==null?"":expr;
+        int p=Math.max(0,Math.min(pos,e.length()));
+        for(int i=e.indexOf("ANS");i>=0;i=e.indexOf("ANS",i+1))
+            if(p>i&&p<i+3)return p-i<=1?i:i+3;
+        return p;
+    }
+    /**
+     * Insert a key at the cursor (tap-to-edit). Returns
+     * {newExpr, newCursorPos}. Guards mirror appendToken: no second
+     * decimal point in one number, an operator replaces the operator
+     * before the cursor (except unary minus), a value after ")" or
+     * ANS gets an explicit ×.
+     */
+    public static String[] insertAt(String expr,int pos,String k){
+        String e=expr==null?"":expr;
+        int p=snapCursor(e,pos);
+        if(k==null||k.isEmpty())return new String[]{e,""+p};
+        char prev=p>0?e.charAt(p-1):0;
+        boolean prevValue=prev==')'||prev=='%'||(p>=3&&e.substring(p-3,p).equals("ANS"));
+        boolean digitLike=k.length()==1&&(Character.isDigit(k.charAt(0))||k.equals("."));
+        if(k.equals(".")){
+            int a=p;while(a>0&&(Character.isDigit(e.charAt(a-1))||e.charAt(a-1)=='.'))a--;
+            int b=p;while(b<e.length()&&(Character.isDigit(e.charAt(b))||e.charAt(b)=='.'))b++;
+            if(e.substring(a,b).contains("."))return new String[]{e,""+p};
+            if(!(prev!=0&&Character.isDigit(prev)))k="0.";
+        }
+        if(prev=='%'&&k.equals("%"))return new String[]{e,""+p};
+        boolean op="×÷+−".contains(k);
+        if(op){
+            if(p==0&&!k.equals("−"))return new String[]{e,""+p};
+            if(prev=='('&&!k.equals("−"))return new String[]{e,""+p};
+            if(prev!=0&&"×÷+−".indexOf(prev)>=0){
+                if(k.equals("−")&&(prev=='×'||prev=='÷'))
+                    return new String[]{e.substring(0,p)+"-"+e.substring(p),""+(p+1)};
+                if(prev=='-'&&k.equals("−"))return new String[]{e,""+p};
+                return new String[]{e.substring(0,p-1)+k+e.substring(p),""+p};
+            }
+        }
+        if(k.equals("^")&&(p==0||"(×÷+−-^".indexOf(prev)>=0))return new String[]{e,""+p};
+        if(k.equals(")")){
+            int depth=0;for(int i=0;i<p;i++){char c=e.charAt(i);
+                if(c=='(')depth++;else if(c==')')depth--;}
+            if(depth<=0||prev=='('||(prev!=0&&"×÷+−-^".indexOf(prev)>=0))
+                return new String[]{e,""+p};
+        }
+        String ins=k;
+        if(prevValue&&(digitLike||k.equals("(")||k.equals("ANS")||k.startsWith("(")))ins="×"+k;
+        if(prev=='%'&&digitLike)ins="×"+k;
+        return new String[]{e.substring(0,p)+ins+e.substring(p),""+(p+ins.length())};
+    }
+    /** Backspace at the cursor: deletes the token before it. */
+    public static String[] backspaceAt(String expr,int pos){
+        String e=expr==null?"":expr;
+        int p=snapCursor(e,pos);
+        if(p==0)return new String[]{e,"0"};
+        int del=(p>=3&&e.substring(p-3,p).equals("ANS"))?3:1;
+        return new String[]{e.substring(0,p-del)+e.substring(p),""+(p-del)};
+    }
     /**
      * ± toggles the sign of the CURRENT number/operand only, never the
      * whole expression: 5+3 -> 5−3, 5×3 -> 5×-3, (3+4) -> -(3+4).

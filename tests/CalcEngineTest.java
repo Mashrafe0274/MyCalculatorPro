@@ -123,6 +123,25 @@ public class CalcEngineTest {
         isTrue("bs ans",CalcEngine.backspaceToken("5×ANS").equals("5×"));
         isTrue("bs digit",CalcEngine.backspaceToken("123").equals("12"));
         isTrue("bs empty",CalcEngine.backspaceToken("").equals(""));
+        // cursor edit: tap in the middle, insert / backspace there
+        isTrue("cur ins digit",CalcEngine.insertAt("13",1,"2")[0].equals("123")
+                &&CalcEngine.insertAt("13",1,"2")[1].equals("2"));
+        isTrue("cur ins op",CalcEngine.insertAt("53",1,"+")[0].equals("5+3"));
+        isTrue("cur ins start",CalcEngine.insertAt("5",0,"−")[0].equals("−5"));
+        isTrue("cur op replace",CalcEngine.insertAt("5+3",2,"×")[0].equals("5×3"));
+        isTrue("cur unary",CalcEngine.insertAt("5×3",2,"−")[0].equals("5×-3"));
+        isTrue("cur dot guard",CalcEngine.insertAt("1.23",2,".")[0].equals("1.23"));
+        isTrue("cur dot lead",CalcEngine.insertAt("+5",1,".")[0].equals("+0.5"));
+        isTrue("cur after bracket",CalcEngine.insertAt("(2)3",3,"4")[0].equals("(2)×43"));
+        isTrue("cur ans snap",CalcEngine.snapCursor("5+ANS",3)==2
+                &&CalcEngine.snapCursor("5+ANS",4)==5);
+        isTrue("cur bs mid",CalcEngine.backspaceAt("123",2)[0].equals("13")
+                &&CalcEngine.backspaceAt("123",2)[1].equals("1"));
+        isTrue("cur bs ans",CalcEngine.backspaceAt("5+ANS+3",5)[0].equals("5++3")
+                &&CalcEngine.backspaceAt("5+ANS+3",5)[1].equals("2"));
+        isTrue("cur bs start",CalcEngine.backspaceAt("123",0)[0].equals("123"));
+        eq(CalcEngine.insertAt("1+34",1,"0")[0],"44");
+        eq(CalcEngine.backspaceAt("12+34",2)[0],"35");
         // history reuse safety
         isTrue("hist calc","14".equals(CalcEngine.reusableResult("2+3×4 = 14")));
         isTrue("hist neg","-2.5".equals(CalcEngine.reusableResult("5÷-2 = -2.5")));
