@@ -7,10 +7,15 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -19,11 +24,14 @@ import android.text.Editable;
 import android.text.InputType;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -39,270 +47,689 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.Stack;
 
+/**
+ * My Calculator Pro — premium redesign (v1.1).
+ * Rich gradient surfaces, glass display card, circular colour-coded
+ * keypad, icon-card tool grid, floating bottom navigation.
+ * All calculation logic lives in CalcEngine (unchanged).
+ */
 public class MainActivity extends Activity {
+    static final String VERSION = "1.1";
+
     // ---------- theme ----------
-    static class Th{int bg,card,card2,text,muted,accent,accentText,btn,btnText,op,eq,eqText,line;}
+    static class Th {
+        int bg1, bg2, bg3;          // page gradient
+        int card, card2;            // card gradient
+        int text, muted, line;
+        int accent, accent2, accentText;   // gold
+        int op1, op2, opText;              // operator keys
+        int eq1, eq2, eqText;              // equals key
+        int sci1, sci2, sciText;           // scientific keys
+        int danger1, danger2;              // C key
+        int disp1, disp2, dispText, dispMuted; // display card
+        boolean dark;
+    }
     Th th; String themeMode;
     SharedPreferences sp;
     FrameLayout root; LinearLayout content; LinearLayout navBar;
-    String page="home"; boolean sci=false; boolean deg=true; boolean inv=false; java.math.BigDecimal ans=java.math.BigDecimal.ZERO;
-    String expr=""; TextView display, preview;
-    static boolean splashShown=false;
-    final Handler handler=new Handler(Looper.getMainLooper());
+    String page = "home"; boolean sci = false; boolean deg = true; boolean inv = false;
+    java.math.BigDecimal ans = java.math.BigDecimal.ZERO;
+    String expr = ""; TextView display, preview, ansChip;
+    static boolean splashShown = false;
+    final Handler handler = new Handler(Looper.getMainLooper());
 
-    int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+0.5f);}
-    SharedPreferences sp(){return sp;}
+    int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
-    Th makeTheme(String mode){
+    Th makeTheme(String mode) {
         boolean dark;
-        if(mode.equals("dark"))dark=true;
-        else if(mode.equals("light"))dark=false;
-        else if(mode.equals("mid"))dark=true;
-        else dark=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
-        Th t=new Th();
-        if(mode.equals("mid")){
-            t.bg=0xFF123524;t.card=0xFF1B4A33;t.card2=0xFF256044;t.text=0xFFFFF8E7;t.muted=0xFFC9D8C5;
-            t.accent=0xFFE8C766;t.accentText=0xFF123524;t.btn=0xFF1B4A33;t.btnText=0xFFFFF8E7;
-            t.op=0xFF2E7D52;t.eq=0xFFE8C766;t.eqText=0xFF123524;t.line=0xFF2E7D52;
-        }else if(dark){
-            t.bg=0xFF02140C;t.card=0xFF07301E;t.card2=0xFF0B4229;t.text=0xFFFFF8E7;t.muted=0xFFA9BFA9;
-            t.accent=0xFFE8C766;t.accentText=0xFF02140C;t.btn=0xFF0B4229;t.btnText=0xFFFFF8E7;
-            t.op=0xFF14532D;t.eq=0xFFE8C766;t.eqText=0xFF02140C;t.line=0xFF14532D;
-        }else{
-            t.bg=0xFFF4F7F0;t.card=0xFFFFFFFF;t.card2=0xFFEAF3E4;t.text=0xFF123524;t.muted=0xFF5C6B5C;
-            t.accent=0xFF9A7B12;t.accentText=0xFFFFFFFF;t.btn=0xFFFFFFFF;t.btnText=0xFF123524;
-            t.op=0xFFDCEBCE;t.eq=0xFF0A5C36;t.eqText=0xFFFFFFFF;t.line=0xFFD5E2CC;
+        if (mode.equals("dark") || mode.equals("mid")) dark = true;
+        else if (mode.equals("light")) dark = false;
+        else dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
+                == Configuration.UI_MODE_NIGHT_YES;
+        Th t = new Th(); t.dark = dark;
+        if (mode.equals("mid")) {
+            t.bg1 = 0xFF0C3524; t.bg2 = 0xFF14532D; t.bg3 = 0xFF1B6B45;
+            t.card = 0xFF1E5B3B; t.card2 = 0xFF174A30;
+            t.text = 0xFFFFF8E7; t.muted = 0xFFC9D8C5; t.line = 0xFF2E7D52;
+            t.accent = 0xFFF2D98C; t.accent2 = 0xFFD9A62E; t.accentText = 0xFF123524;
+            t.op1 = 0xFF2E9E63; t.op2 = 0xFF1B7A4B; t.opText = 0xFFFFFFFF;
+            t.eq1 = 0xFFF6DE9C; t.eq2 = 0xFFE0AC33; t.eqText = 0xFF123524;
+            t.sci1 = 0xFF155E75; t.sci2 = 0xFF0E4256; t.sciText = 0xFFBDEFFF;
+            t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFD93A3A;
+            t.disp1 = 0xFF08291A; t.disp2 = 0xFF0F4D2E;
+            t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFE8C766;
+        } else if (dark) {
+            t.bg1 = 0xFF02140C; t.bg2 = 0xFF06301F; t.bg3 = 0xFF0A3D28;
+            t.card = 0xFF0E3B27; t.card2 = 0xFF08291A;
+            t.text = 0xFFFFF8E7; t.muted = 0xFFA9C4AE; t.line = 0xFF1E5B3B;
+            t.accent = 0xFFF2D98C; t.accent2 = 0xFFD9A62E; t.accentText = 0xFF02140C;
+            t.op1 = 0xFF1B7A4B; t.op2 = 0xFF14532D; t.opText = 0xFFD8F5E2;
+            t.eq1 = 0xFFF6DE9C; t.eq2 = 0xFFE0AC33; t.eqText = 0xFF02140C;
+            t.sci1 = 0xFF124E63; t.sci2 = 0xFF0B3444; t.sciText = 0xFFBDEFFF;
+            t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFC92F2F;
+            t.disp1 = 0xFF041F13; t.disp2 = 0xFF0C4529;
+            t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFE8C766;
+        } else {
+            t.bg1 = 0xFFF9F4E0; t.bg2 = 0xFFEDF5E2; t.bg3 = 0xFFDDF0DF;
+            t.card = 0xFFFFFFFF; t.card2 = 0xFFF2F7EA;
+            t.text = 0xFF103B26; t.muted = 0xFF5C7263; t.line = 0xFFD8E6CC;
+            t.accent = 0xFF0E8A52; t.accent2 = 0xFF0A5C36; t.accentText = 0xFFFFFFFF;
+            t.op1 = 0xFFFFE9A8; t.op2 = 0xFFFFCF5C; t.opText = 0xFF6B4E00;
+            t.eq1 = 0xFF14A05C; t.eq2 = 0xFF0A5C36; t.eqText = 0xFFFFFFFF;
+            t.sci1 = 0xFFD9F0F7; t.sci2 = 0xFFB4E0EE; t.sciText = 0xFF0B5A73;
+            t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFD93A3A;
+            t.disp1 = 0xFF0A3D28; t.disp2 = 0xFF116B42;
+            t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFF2D98C;
         }
         return t;
     }
 
-    @Override protected void onCreate(Bundle b){
+    @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
-        sp=getSharedPreferences("calc",MODE_PRIVATE);
-        themeMode=sp.getString("theme","dark");
-        th=makeTheme(themeMode);
-        root=new FrameLayout(this);
-        root.setBackgroundColor(th.bg);
+        sp = getSharedPreferences("calc", MODE_PRIVATE);
+        themeMode = sp.getString("theme", "dark");
+        th = makeTheme(themeMode);
+        root = new FrameLayout(this);
         setContentView(root);
-        if(!splashShown && b==null){ splashShown=true; showSplash(); }
+        if (!splashShown && b == null) { splashShown = true; showSplash(); }
         else buildMain();
     }
 
-    void showSplash(){
-        LinearLayout l=col(); l.setGravity(Gravity.CENTER); l.setBackgroundColor(0xFF02140C);
-        ImageView iv=new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
-        l.addView(iv,new LinearLayout.LayoutParams(dp(96),dp(96)));
-        l.addView(tv("My Calculator Pro",26,0xFFFFF8E7,true,Gravity.CENTER));
-        l.addView(tv("Welcome",16,0xFFE8C766,false,Gravity.CENTER));
-        l.addView(tv("Calculate everything, easily",13,0xFFA9BFA9,false,Gravity.CENTER));
-        ProgressBar pb=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        pb.setMax(100); LinearLayout.LayoutParams pp=new LinearLayout.LayoutParams(dp(200),dp(8));
-        pp.topMargin=dp(18); l.addView(pb,pp);
-        root.addView(l,fill());
-        final int[] p={0};
-        Runnable r=new Runnable(){public void run(){
-            p[0]+=4; pb.setProgress(p[0]);
-            if(p[0]<100) handler.postDelayed(this,160);
+    void showSplash() {
+        LinearLayout l = col(); l.setGravity(Gravity.CENTER);
+        l.setBackground(grad3(0xFF02140C, 0xFF06301F, 0xFF0C4529, 0, 0));
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+        ring.setElevation(dp(12));
+        ImageView iv = new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(104), dp(104));
+        ip.gravity = Gravity.CENTER; ring.addView(iv, ip);
+        l.addView(ring, lp(dp(124), dp(124)));
+        TextView title = tv("My Calculator Pro", 28, 0xFFFFF8E7, true, Gravity.CENTER);
+        title.setPadding(0, dp(18), 0, 0); l.addView(title);
+        TextView sub = tv("✦  WELCOME  ✦", 13, 0xFFF2D98C, true, Gravity.CENTER);
+        sub.setLetterSpacing(0.25f); l.addView(sub);
+        l.addView(tv("Calculate everything, easily", 13, 0xFFA9C4AE, false, Gravity.CENTER));
+        ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(100);
+        pb.setProgressTintList(ColorStateList.valueOf(0xFFE8C766));
+        pb.setProgressBackgroundTintList(ColorStateList.valueOf(0xFF14532D));
+        LinearLayout.LayoutParams pp = lp(dp(210), dp(8)); pp.topMargin = dp(22);
+        l.addView(pb, pp);
+        TextView ver = tv("Version " + VERSION, 11, 0xFF7FA58A, false, Gravity.CENTER);
+        ver.setPadding(0, dp(14), 0, 0); l.addView(ver);
+        root.addView(l, fill());
+        final int[] p = {0};
+        Runnable r = new Runnable() { public void run() {
+            p[0] += 4; pb.setProgress(p[0]);
+            if (p[0] < 100) handler.postDelayed(this, 160);
             else buildMain();
         }};
-        handler.postDelayed(r,160);
-        l.setOnClickListener(v->{handler.removeCallbacksAndMessages(null);buildMain();});
+        handler.postDelayed(r, 160);
+        l.setOnClickListener(v -> { handler.removeCallbacksAndMessages(null); buildMain(); });
     }
 
-    // ---------- ui helpers ----------
-    LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
-    LinearLayout row(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
-    FrameLayout.LayoutParams fill(){return new FrameLayout.LayoutParams(-1,-1);}
-    LinearLayout.LayoutParams lp(int w,int h){return new LinearLayout.LayoutParams(w,h);}
-    LinearLayout.LayoutParams lpw(float weight){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,weight);return p;}
-    TextView tv(String s,float size,int color,boolean bold,int grav){
-        TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);
-        if(bold)t.setTypeface(Typeface.DEFAULT_BOLD);t.setGravity(grav);
-        t.setPadding(dp(6),dp(3),dp(6),dp(3));return t;
+    // ---------- design-system helpers ----------
+    LinearLayout col() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.VERTICAL); return l; }
+    LinearLayout row() { LinearLayout l = new LinearLayout(this); l.setOrientation(LinearLayout.HORIZONTAL); return l; }
+    FrameLayout.LayoutParams fill() { return new FrameLayout.LayoutParams(-1, -1); }
+    LinearLayout.LayoutParams lp(int w, int h) { return new LinearLayout.LayoutParams(w, h); }
+    LinearLayout.LayoutParams lpw(float weight) { return new LinearLayout.LayoutParams(0, -2, weight); }
+
+    TextView tv(String s, float size, int color, boolean bold, int grav) {
+        TextView t = new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color);
+        t.setTypeface(Typeface.create("sans-serif-medium", bold ? Typeface.BOLD : Typeface.NORMAL));
+        t.setGravity(grav); t.setPadding(dp(6), dp(3), dp(6), dp(3));
+        return t;
     }
-    GradientDrawable bg(int color,int radius,int stroke){
-        GradientDrawable g=new GradientDrawable();g.setColor(color);
-        g.setCornerRadius(dp(radius));if(stroke!=0)g.setStroke(dp(1),stroke);return g;
+    GradientDrawable grad(int c1, int c2, int radius, int stroke) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
+        g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
     }
-    Button btn(String s,int bgc,int tc,float size){
-        Button b=new Button(this);b.setText(s);b.setTextColor(tc);b.setTextSize(size);
-        b.setAllCaps(false);b.setBackground(bg(bgc,14,th.line));
-        b.setPadding(dp(4),dp(4),dp(4),dp(4));b.setMinHeight(0);b.setMinimumHeight(0);
+    GradientDrawable grad3(int c1, int c2, int c3, int radius, int stroke) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{c1, c2, c3});
+        g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+    GradientDrawable bg(int color, int radius, int stroke) {
+        GradientDrawable g = new GradientDrawable(); g.setColor(color);
+        g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+    GradientDrawable ovalGrad(int c1, int c2, int stroke) {
+        GradientDrawable g = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR, new int[]{c1, c2});
+        g.setShape(GradientDrawable.OVAL);
+        if (stroke != 0) g.setStroke(dp(2), stroke);
+        return g;
+    }
+    /** Wrap a drawable in a soft white ripple with a matching rounded mask. */
+    RippleDrawable ripple(GradientDrawable base, int radius) {
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE); mask.setCornerRadius(dp(radius));
+        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), base, mask);
+    }
+    /** Subtle press-down scale so every key/card feels physical. */
+    void pressFx(View v) {
+        v.setOnTouchListener((view, ev) -> {
+            if (ev.getAction() == MotionEvent.ACTION_DOWN) {
+                view.animate().scaleX(0.95f).scaleY(0.95f).setDuration(70).start();
+            } else if (ev.getAction() == MotionEvent.ACTION_UP
+                    || ev.getAction() == MotionEvent.ACTION_CANCEL) {
+                view.animate().scaleX(1f).scaleY(1f).setDuration(120).start();
+            }
+            return false;
+        });
+    }
+    Button btn(String s, int bgc, int tc, float size) {
+        Button b = new Button(this); b.setText(s); b.setTextColor(tc); b.setTextSize(size);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setBackground(ripple(grad(bgc, bgc, 18, th.line), 18));
+        b.setPadding(dp(6), dp(4), dp(6), dp(4));
+        b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setElevation(dp(3)); b.setStateListAnimator(null);
+        pressFx(b);
         return b;
     }
-    void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
-    void copy(String s){
-        ClipboardManager cm=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
-        if(cm!=null)cm.setPrimaryClip(ClipData.newPlainText("result",s));
-        toast("Copied");
+    /** Gradient pill button — the workhorse for actions and selections. */
+    Button pillBtn(String s, int c1, int c2, int tc, float size, int radius) {
+        Button b = new Button(this); b.setText(s); b.setTextColor(tc); b.setTextSize(size);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setBackground(ripple(grad(c1, c2, radius, 0), radius));
+        b.setPadding(dp(8), dp(4), dp(8), dp(4));
+        b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setElevation(dp(4)); b.setStateListAnimator(null);
+        pressFx(b);
+        return b;
     }
-
-    void buildMain(){
-        root.removeAllViews();
-        LinearLayout main=col(); main.setBackgroundColor(th.bg);
-        // top bar
-        LinearLayout top=row(); top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setPadding(dp(10),dp(8),dp(10),dp(4));
-        Button menu=btn("☰",th.card,th.accent,20);
-        menu.setOnClickListener(v->showMenu());
-        top.addView(menu,lp(dp(46),dp(42)));
-        ImageView iv=new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
-        top.addView(iv,lp(dp(36),dp(36)));
-        LinearLayout tt=col();
-        tt.addView(tv("My Calculator Pro",18,th.text,true,Gravity.LEFT));
-        tt.addView(tv("Version 1.0",11,th.muted,false,Gravity.LEFT));
-        top.addView(tt,lpw(1));
-        Button search=btn("🔍",th.card,th.text,16);
-        search.setOnClickListener(v->showPage("tools"));
-        top.addView(search,lp(dp(46),dp(42)));
-        main.addView(top);
-        content=col();
-        ScrollView sv=new ScrollView(this); sv.addView(content);
-        main.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
-        // bottom nav
-        navBar=row(); navBar.setBackground(bg(th.card,0,th.line));
-        navBar.setPadding(dp(6),dp(6),dp(6),dp(6));
-        String[][] nav={{"home","🧮\nHome"},{"tools","🧰\nTools"},{"history","🕘\nHistory"},{"settings","⚙️\nSettings"}};
-        for(String[] n:nav){
-            boolean sel=page.equals(n[0]);
-            Button b=btn(n[1],sel?th.accent:th.card,sel?th.accentText:th.text,12);
-            b.setOnClickListener(v->showPage(n[0]));
-            LinearLayout.LayoutParams p=lpw(1);p.setMargins(dp(3),0,dp(3),0);
-            navBar.addView(b,p);
+    /** Small circular icon button. */
+    Button circleBtn(String s, int c1, int c2, int tc, float size) {
+        Button b = pillBtn(s, c1, c2, tc, size, 999);
+        b.setPadding(0, 0, 0, 0);
+        return b;
+    }
+    int shade(int color, float f) {
+        return Color.rgb(Math.min(255, (int) (Color.red(color) * f)),
+                Math.min(255, (int) (Color.green(color) * f)),
+                Math.min(255, (int) (Color.blue(color) * f)));
+    }
+    /**
+     * Raised physical key: a dark base slab showing at the bottom edge,
+     * a domed gradient face above it, and a pale top highlight stroke —
+     * so the key reads as moulded plastic, not a flat rectangle.
+     */
+    Drawable keyFace(int c1, int c2, int radius) {
+        GradientDrawable base = grad(shade(c2, 0.45f), shade(c2, 0.30f), radius, 0);
+        GradientDrawable face = grad(shade(c1, 1.18f), c2, radius, 0x66FFFFFF);
+        face.setStroke(Math.max(1, dp(1)), 0x59FFFFFF);
+        LayerDrawable layer = new LayerDrawable(new Drawable[]{base, face});
+        layer.setLayerInset(1, 0, 0, 0, dp(5));
+        GradientDrawable mask = new GradientDrawable();
+        mask.setColor(Color.WHITE); mask.setCornerRadius(dp(radius));
+        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), layer, mask);
+    }
+    Button keyBtn(String label, int c1, int c2, int tc, float size) {
+        Button b = new Button(this); b.setText(label); b.setTextColor(tc); b.setTextSize(size);
+        b.setAllCaps(false);
+        b.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        b.setBackground(keyFace(c1, c2, 18));
+        b.setPadding(dp(2), 0, dp(2), dp(5));
+        b.setMinHeight(0); b.setMinimumHeight(0); b.setMinWidth(0); b.setMinimumWidth(0);
+        b.setElevation(dp(6)); b.setStateListAnimator(null);
+        b.setShadowLayer(dp(1), 0, dp(1), 0x66000000);
+        pressFx(b);
+        return b;
+    }
+    /** Elevated gradient card container. */
+    LinearLayout card() {
+        LinearLayout l = col();
+        l.setBackground(grad(th.card, th.card2, 24, th.line));
+        l.setElevation(dp(5));
+        l.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return l;
+    }
+    TextView sectionTitle(String s) {
+        TextView t = tv(s, 15, th.text, true, Gravity.LEFT);
+        t.setPadding(dp(4), dp(14), dp(4), dp(6));
+        return t;
+    }
+    TextView chip(String s, int c1, int c2, int tc) {
+        TextView t = tv(s, 11, tc, true, Gravity.CENTER);
+        t.setBackground(grad(c1, c2, 999, 0));
+        t.setPadding(dp(10), dp(4), dp(10), dp(4));
+        return t;
+    }
+    void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+    void copy(String s) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("result", s));
+        toast("Copied ✓");
+    }
+    void styleDialog(AlertDialog d) {
+        if (d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(grad(th.card, th.card2, 26, th.line));
         }
-        main.addView(navBar);
-        root.addView(main,fill());
+    }
+
+    // ---------- shell: gradient page + banner header + floating nav ----------
+    void buildMain() {
+        root.removeAllViews();
+        getWindow().setStatusBarColor(th.bg1);
+        getWindow().setNavigationBarColor(th.bg3);
+        if (!th.dark) {
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(0);
+        }
+        LinearLayout main = col();
+        main.setBackground(grad3(th.bg1, th.bg2, th.bg3, 0, 0));
+        main.addView(header());
+        content = col();
+        ScrollView sv = new ScrollView(this);
+        sv.setVerticalScrollBarEnabled(false);
+        sv.addView(content);
+        main.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
+        main.addView(bottomNav());
+        root.addView(main, fill());
         render();
-        if(sp.getBoolean("auto_update",true)) checkUpdate(false);
+        if (sp.getBoolean("auto_update", true)) checkUpdate(false);
     }
 
-    void showPage(String p){page=p;buildMain();}
-    void render(){
-        content.removeAllViews(); content.setPadding(dp(12),dp(6),dp(12),dp(16));
-        if(page.equals("home"))renderHome();
-        else if(page.equals("tools"))renderTools("");
-        else if(page.equals("history"))renderHistory();
-        else if(page.equals("settings"))renderSettings();
-        else if(page.startsWith("tool:"))renderTool(toolById(page.substring(5)));
+    View header() {
+        LinearLayout wrap = col();
+        wrap.setPadding(dp(14), dp(12), dp(14), dp(4));
+        LinearLayout bar = row(); bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(grad3(0xFF0A3D28, 0xFF116B42, 0xFF0E5A63, 26, 0xFFD9A62E));
+        bar.setElevation(dp(8));
+        bar.setPadding(dp(12), dp(10), dp(12), dp(10));
+        Button menu = circleBtn("☰", 0x33FFFFFF, 0x1AFFFFFF, 0xFFF2D98C, 17);
+        menu.setOnClickListener(v -> showMenu());
+        bar.addView(menu, lp(dp(44), dp(44)));
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+        ImageView iv = new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(40), dp(40));
+        ip.gravity = Gravity.CENTER; ring.addView(iv, ip);
+        LinearLayout.LayoutParams rp = lp(dp(48), dp(48));
+        rp.setMargins(dp(10), 0, dp(8), 0); bar.addView(ring, rp);
+        LinearLayout tt = col();
+        TextView name = tv("My Calculator Pro", 18, 0xFFFFF8E7, true, Gravity.LEFT);
+        name.setPadding(0, 0, 0, 0); tt.addView(name);
+        TextView sub = tv("✦ Basic • Scientific • Tools   v" + VERSION, 11, 0xFFF2D98C, false, Gravity.LEFT);
+        sub.setPadding(0, dp(1), 0, 0); tt.addView(sub);
+        bar.addView(tt, lpw(1));
+        Button search = circleBtn("🔍", 0x33FFFFFF, 0x1AFFFFFF, 0xFFFFF8E7, 15);
+        search.setOnClickListener(v -> showPage("tools"));
+        bar.addView(search, lp(dp(44), dp(44)));
+        wrap.addView(bar);
+        return wrap;
     }
 
-    // ---------- calculator ----------
-    void renderHome(){
-        // favourite + recent chips
-        List<Tool> favs=favTools(), rec=recentTools();
-        if(!favs.isEmpty()){
-            content.addView(tv("⭐ Favourite",14,th.accent,true,Gravity.LEFT));
+    View bottomNav() {
+        LinearLayout wrap = col();
+        wrap.setPadding(dp(16), dp(6), dp(16), dp(14));
+        navBar = row(); navBar.setGravity(Gravity.CENTER_VERTICAL);
+        navBar.setBackground(grad(th.card, th.card2, 30, th.line));
+        navBar.setElevation(dp(14));
+        navBar.setPadding(dp(8), dp(8), dp(8), dp(8));
+        String[][] nav = {{"home", "🧮", "Home"}, {"tools", "🧰", "Tools"},
+                {"history", "🕘", "History"}, {"settings", "⚙️", "Settings"}};
+        for (String[] n : nav) {
+            boolean sel = page.equals(n[0]) || (n[0].equals("tools") && page.startsWith("tool:"));
+            LinearLayout item = col(); item.setGravity(Gravity.CENTER);
+            if (sel) {
+                item.setBackground(ripple(grad(th.eq1, th.eq2, 24, 0), 24));
+                item.setElevation(dp(5));
+            }
+            TextView icon = tv(n[1], 18, sel ? th.eqText : th.muted, false, Gravity.CENTER);
+            icon.setPadding(0, dp(2), 0, 0);
+            TextView label = tv(n[2], 11, sel ? th.eqText : th.muted, true, Gravity.CENTER);
+            label.setPadding(0, 0, 0, dp(2));
+            item.addView(icon); item.addView(label);
+            item.setOnClickListener(v -> showPage(n[0]));
+            pressFx(item);
+            LinearLayout.LayoutParams p = lpw(1);
+            p.setMargins(dp(3), 0, dp(3), 0);
+            navBar.addView(item, p);
+        }
+        wrap.addView(navBar);
+        return wrap;
+    }
+
+    void showPage(String p) { page = p; buildMain(); }
+    void render() {
+        content.removeAllViews(); content.setPadding(dp(14), dp(6), dp(14), dp(18));
+        if (page.equals("home")) renderHome();
+        else if (page.equals("tools")) renderTools();
+        else if (page.equals("history")) renderHistory();
+        else if (page.equals("settings")) renderSettings();
+        else if (page.startsWith("tool:")) renderTool(toolById(page.substring(5)));
+    }
+
+    // ---------- calculator home ----------
+    void renderHome() {
+        List<Tool> favs = favTools(), rec = recentTools();
+        if (!favs.isEmpty()) {
+            content.addView(sectionTitle("⭐  Favourite"));
             content.addView(chipRow(favs));
         }
-        if(!rec.isEmpty()){
-            content.addView(tv("🕘 Recent",14,th.accent,true,Gravity.LEFT));
+        if (!rec.isEmpty()) {
+            content.addView(sectionTitle("🕘  Recent"));
             content.addView(chipRow(rec));
         }
-        LinearLayout card=col();card.setBackground(bg(th.card,18,th.line));
-        card.setPadding(dp(14),dp(10),dp(14),dp(10));
-        LinearLayout modeRow=row();
-        Button b1=btn("Basic",!sci?th.accent:th.card2,!sci?th.accentText:th.text,13);
-        Button b2=btn("Scientific",sci?th.accent:th.card2,sci?th.accentText:th.text,13);
-        b1.setOnClickListener(v->{sci=false;render();});
-        b2.setOnClickListener(v->{sci=true;render();});
-        modeRow.addView(b1,lpw(1));modeRow.addView(b2,lpw(1));
-        card.addView(modeRow);
-        display=tv(expr.isEmpty()?"0":expr,34,th.text,true,Gravity.RIGHT);
+        content.addView(calculatorBody());
+        content.addView(allToolsBanner());
+    }
+
+    /**
+     * The calculator as a physical device: moulded casing with a bevelled
+     * edge, brand plate + solar strip, an inset LCD panel, a recessed
+     * scientific deck and raised 3D keys.
+     */
+    View calculatorBody() {
+        // outer casing — light catches the top-left, deep shadow bottom-right
+        LinearLayout casing = col();
+        int case1 = th.dark ? 0xFF1B4A33 : 0xFFFFFFFF;
+        int case2 = th.dark ? 0xFF0C2E1F : 0xFFE6EFE0;
+        int case3 = th.dark ? 0xFF051A11 : 0xFFC9DCC2;
+        GradientDrawable caseBg = grad3(case1, case2, case3, 38, th.dark ? 0xFF2E7D52 : 0xFFB9D2AC);
+        caseBg.setStroke(dp(2), th.dark ? 0xFF2E7D52 : 0xFFB9D2AC);
+        casing.setBackground(caseBg);
+        casing.setElevation(dp(18));
+        casing.setPadding(dp(12), dp(12), dp(12), dp(14));
+        LinearLayout.LayoutParams cp = lp(-1, -2); cp.topMargin = dp(10);
+        casing.setLayoutParams(cp);
+        // inner deck, slightly recessed into the casing
+        LinearLayout deck = col();
+        GradientDrawable deckBg = grad(th.dark ? 0xFF082419 : 0xFFF2F7EA,
+                th.dark ? 0xFF0E3826 : 0xFFDFEDD2, 30, th.dark ? 0xFF1E5B3B : 0xFFC4DDB4);
+        deck.setBackground(deckBg);
+        deck.setPadding(dp(12), dp(12), dp(12), dp(12));
+        deck.addView(brandPlate());
+        deck.addView(lcdPanel());
+        deck.addView(modeSwitch());
+        if (sci) deck.addView(scientificPanel());
+        String[][] keys = {
+                {"C", "⌫", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
+                {"1", "2", "3", "+"}, {"±", "0", ".", "="}};
+        LinearLayout pad = col();
+        pad.setPadding(0, dp(6), 0, 0);
+        for (String[] r : keys) pad.addView(keyRow(r, false));
+        deck.addView(pad);
+        // moulded foot line + model engraving
+        TextView foot = tv("MODEL MCP-" + VERSION + "  •  TWO-WAY POWER  •  34-DIGIT PRECISION",
+                8, th.muted, true, Gravity.CENTER);
+        foot.setLetterSpacing(0.18f);
+        foot.setPadding(0, dp(10), 0, 0);
+        deck.addView(foot);
+        casing.addView(deck);
+        return casing;
+    }
+
+    /** Brand plate on the left, segmented solar strip on the right. */
+    View brandPlate() {
+        LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(4), 0, dp(4), dp(10));
+        LinearLayout brand = col();
+        TextView name = tv("MASHRAFE", 15, th.dark ? 0xFFF2D98C : 0xFF0A5C36, true, Gravity.LEFT);
+        name.setLetterSpacing(0.32f); name.setPadding(0, 0, 0, 0);
+        brand.addView(name);
+        TextView model = tv("MY CALCULATOR PRO  •  ✦ PRO ✦", 8, th.muted, true, Gravity.LEFT);
+        model.setLetterSpacing(0.14f); model.setPadding(0, dp(1), 0, 0);
+        brand.addView(model);
+        r.addView(brand);
+        r.addView(new View(this), lpw(1));
+        LinearLayout solarWrap = col(); solarWrap.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout solar = row();
+        solar.setBackground(grad(0xFF2A1E14, 0xFF17100A, 8, 0xFF8A6D2F));
+        solar.setElevation(dp(3));
+        solar.setPadding(dp(3), dp(3), dp(3), dp(3));
+        for (int i = 0; i < 4; i++) {
+            View cell = new View(this);
+            cell.setBackground(grad3(0xFF4A2E1B, 0xFF6B4423, 0xFF33200F, 4, 0xFF1A120A));
+            LinearLayout.LayoutParams p = lp(dp(20), dp(20));
+            p.setMargins(dp(1), 0, dp(1), 0);
+            solar.addView(cell, p);
+        }
+        solarWrap.addView(solar);
+        TextView solarLabel = tv("SOLAR", 7, th.muted, true, Gravity.CENTER);
+        solarLabel.setLetterSpacing(0.3f); solarLabel.setPadding(0, dp(2), 0, 0);
+        solarWrap.addView(solarLabel);
+        r.addView(solarWrap);
+        return r;
+    }
+
+    /** Inset LCD: dark bezel frame, pale green-grey glass, mono digits. */
+    View lcdPanel() {
+        LinearLayout bezel = col();
+        GradientDrawable bezelBg = grad(0xFF1A1F1B, 0xFF050807, 20, 0xFF000000);
+        bezelBg.setStroke(dp(2), 0xFF000000);
+        bezel.setBackground(bezelBg);
+        bezel.setElevation(dp(2));
+        bezel.setPadding(dp(7), dp(7), dp(7), dp(7));
+        LinearLayout lcd = col();
+        // glass: pale at top, deeper at bottom, dark inner edge = inset shadow
+        GradientDrawable glass = grad3(0xFFE3EFD2, 0xFFC9DCAE, 0xFFACC48E, 14, 0xFF5A6E4A);
+        glass.setStroke(dp(2), 0xFF5A6E4A);
+        lcd.setBackground(glass);
+        lcd.setPadding(dp(14), dp(8), dp(14), dp(10));
+        LinearLayout ind = row(); ind.setGravity(Gravity.CENTER_VERTICAL);
+        TextView degInd = lcdText(deg ? "DEG" : "RAD", 10, true);
+        degInd.setOnClickListener(v -> { deg = !deg; render(); });
+        ind.addView(degInd);
+        ind.addView(lcdText(inv ? "  INV" : "", 10, true));
+        ind.addView(new View(this), lpw(1));
+        ansChip = lcdText("ANS=" + CalcEngine.format(ans), 10, true);
+        ind.addView(ansChip);
+        lcd.addView(ind);
+        display = lcdText(expr.isEmpty() ? "0" : expr, 38, true);
+        display.setGravity(Gravity.RIGHT);
         display.setSingleLine(false);
-        card.addView(display);
-        preview=tv(previewText(),16,th.muted,false,Gravity.RIGHT);
-        card.addView(preview);
-        content.addView(card);
-        if(sci){
-            String[][] sciKeys={
-                {deg?"DEG":"RAD","INV",inv?"sin⁻¹":"sin",inv?"cos⁻¹":"cos",inv?"tan⁻¹":"tan"},
-                {"log","ln","√","x²","xʸ"},
-                {"π","e","ANS","(",")"},
-                {"!","%","⌫","C","="}};
-            for(String[] r:sciKeys)content.addView(keyRow(r,true));
-        }
-        String[][] keys={
-            {"C","⌫","%","÷"},{"7","8","9","×"},{"4","5","6","−"},
-            {"1","2","3","+"},{"±","0",".","="}};
-        for(String[] r:keys)content.addView(keyRow(r,false));
-        Button tools=btn("🧰  All Tools — Finance • Health • Converter • Math",th.card2,th.text,14);
-        tools.setOnClickListener(v->showPage("tools"));
-        LinearLayout.LayoutParams tp=lp(-1,dp(50));tp.topMargin=dp(10);
-        content.addView(tools,tp);
+        display.setPadding(0, dp(2), 0, 0);
+        lcd.addView(display);
+        preview = lcdText(previewText(), 16, true);
+        preview.setGravity(Gravity.RIGHT);
+        preview.setTextColor(0xFF3E5A34);
+        preview.setPadding(0, 0, 0, 0);
+        lcd.addView(preview);
+        bezel.addView(lcd);
+        return bezel;
     }
-    LinearLayout chipRow(List<Tool> tools){
-        LinearLayout r=row();
-        for(Tool t:tools){
-            Button b=btn(t.icon+" "+t.name,th.card,th.text,12);
-            b.setOnClickListener(v->openTool(t));
-            LinearLayout.LayoutParams p=lp(-2,dp(40));p.setMargins(dp(3),dp(3),dp(3),dp(6));
-            r.addView(b,p);
+    TextView lcdText(String s, float size, boolean bold) {
+        TextView t = new TextView(this);
+        t.setText(s); t.setTextSize(size); t.setTextColor(0xFF1A2B1A);
+        t.setTypeface(Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL));
+        t.setPadding(0, 0, 0, 0);
+        // faint ghost shadow like real LCD segments
+        t.setShadowLayer(1f, dp(1), dp(1), 0x335A6E4A);
+        return t;
+    }
+
+    /** Physical slider-style Basic/Scientific switch + round side keys. */
+    View modeSwitch() {
+        LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, dp(12), 0, dp(2));
+        LinearLayout track = row();
+        // recessed track
+        track.setBackground(grad(th.dark ? 0xFF04150D : 0xFFCBDCC0,
+                th.dark ? 0xFF0A2A1B : 0xFFDFEDD2, 999, th.dark ? 0xFF1E5B3B : 0xFFAFC9A0));
+        track.setPadding(dp(4), dp(4), dp(4), dp(4));
+        Button b1 = pillBtn("🧮 Basic", !sci ? th.eq1 : 0x00000000, !sci ? th.eq2 : 0x00000000,
+                !sci ? th.eqText : th.muted, 12, 999);
+        Button b2 = pillBtn("🔬 Scientific", sci ? th.eq1 : 0x00000000, sci ? th.eq2 : 0x00000000,
+                sci ? th.eqText : th.muted, 12, 999);
+        if (sci) b1.setElevation(0); else b2.setElevation(0);
+        b1.setOnClickListener(v -> { sci = false; render(); });
+        b2.setOnClickListener(v -> { sci = true; render(); });
+        track.addView(b1, lp(-2, dp(38))); track.addView(b2, lp(-2, dp(38)));
+        r.addView(track);
+        r.addView(new View(this), lpw(1));
+        Button cpBtn = circleBtn("📋", th.sci1, th.sci2, th.sciText, 14);
+        cpBtn.setBackground(keyFace(th.sci1, th.sci2, 999));
+        cpBtn.setOnClickListener(v -> copy(expr.isEmpty() ? "0" : expr));
+        r.addView(cpBtn, lp(dp(42), dp(42)));
+        Button hist = circleBtn("🕘", th.op1, th.op2, th.opText, 14);
+        hist.setBackground(keyFace(th.op1, th.op2, 999));
+        hist.setOnClickListener(v -> showPage("history"));
+        LinearLayout.LayoutParams hp = lp(dp(42), dp(42)); hp.leftMargin = dp(8);
+        r.addView(hist, hp);
+        return r;
+    }
+
+    View scientificPanel() {
+        LinearLayout panel = col();
+        // recessed deck well for the scientific keys
+        panel.setBackground(grad(th.dark ? 0xFF051D12 : 0xFFDCEBD0,
+                th.dark ? 0xFF0A2E1E : 0xFFEAF3DE, 22, th.dark ? 0xFF1E5B3B : 0xFFB9D2AC));
+        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
+        LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(10);
+        panel.setLayoutParams(pp);
+        LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(6), 0, dp(6), dp(4));
+        TextView t = tv("🔬  SCIENTIFIC", 11, th.muted, true, Gravity.LEFT);
+        t.setLetterSpacing(0.16f); t.setPadding(0, 0, 0, 0);
+        head.addView(t);
+        head.addView(new View(this), lpw(1));
+        head.addView(chip((deg ? "DEG" : "RAD") + (inv ? " • INV" : ""), th.sci1, th.sci2, th.sciText));
+        panel.addView(head);
+        String[][] sciKeys = {
+                {deg ? "DEG" : "RAD", "INV", inv ? "sin⁻¹" : "sin", inv ? "cos⁻¹" : "cos", inv ? "tan⁻¹" : "tan"},
+                {"log", "ln", "√", "x²", "xʸ"},
+                {"π", "e", "ANS", "(", ")"},
+                {"!", "%", "⌫", "C", "="}};
+        for (String[] r : sciKeys) panel.addView(keyRow(r, true));
+        return panel;
+    }
+
+    View allToolsBanner() {
+        LinearLayout banner = row(); banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setBackground(grad3(0xFF0E5A63, 0xFF116B42, 0xFF0A3D28, 26, 0xFFD9A62E));
+        banner.setElevation(dp(8));
+        banner.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout.LayoutParams bp = lp(-1, -2); bp.topMargin = dp(14);
+        banner.setLayoutParams(bp);
+        TextView icon = tv("🧰", 26, 0xFFFFF8E7, false, Gravity.CENTER);
+        icon.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+        icon.setPadding(0, dp(8), 0, dp(8));
+        banner.addView(icon, lp(dp(54), dp(54)));
+        LinearLayout mid = col();
+        TextView t1 = tv("All Tools", 17, 0xFFFFF8E7, true, Gravity.LEFT);
+        t1.setPadding(dp(12), 0, 0, 0); mid.addView(t1);
+        TextView t2 = tv("Finance • Health • Converter • Math", 12, 0xFFF2D98C, false, Gravity.LEFT);
+        t2.setPadding(dp(12), dp(1), 0, 0); mid.addView(t2);
+        banner.addView(mid, lpw(1));
+        banner.addView(tv("›", 28, 0xFFF2D98C, true, Gravity.CENTER));
+        banner.setOnClickListener(v -> showPage("tools"));
+        pressFx(banner);
+        return banner;
+    }
+
+    LinearLayout chipRow(List<Tool> tools) {
+        LinearLayout r = row();
+        for (Tool t : tools) {
+            int[] cc = catColors(t.cat);
+            Button b = pillBtn(t.icon + "  " + t.name, th.card, th.card2, th.text, 12, 999);
+            b.setBackground(ripple(grad(th.card, th.card2, 999, cc[0]), 999));
+            b.setOnClickListener(v -> openTool(t));
+            LinearLayout.LayoutParams p = lp(-2, dp(42));
+            p.setMargins(dp(3), dp(2), dp(3), dp(4));
+            r.addView(b, p);
         }
-        ScrollView sv=new ScrollView(this);
-        android.widget.HorizontalScrollView hs=new android.widget.HorizontalScrollView(this);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
         hs.addView(r);
-        LinearLayout wrap=col();wrap.addView(hs);return wrap;
+        LinearLayout wrap = col(); wrap.addView(hs);
+        return wrap;
     }
-    LinearLayout keyRow(String[] keys,boolean sciRow){
-        LinearLayout r=row();
-        for(String k:keys){
-            int bgc,tc;
-            if(k.equals("=")){bgc=th.eq;tc=th.eqText;}
-            else if("÷×−+%".contains(k)||sciRow){bgc=th.op;tc=th.text;}
-            else if(k.equals("C")||k.equals("⌫")){bgc=th.card2;tc=th.accent;}
-            else{bgc=th.btn;tc=th.btnText;}
-            Button b=btn(k,bgc,tc,sciRow?15:20);
-            b.setOnClickListener(v->press(k));
-            LinearLayout.LayoutParams p=lpw(1);
-            p.height=dp(sciRow?46:58);p.setMargins(dp(3),dp(3),dp(3),dp(3));
-            r.addView(b,p);
+
+    LinearLayout keyRow(String[] keys, boolean sciRow) {
+        LinearLayout r = row();
+        for (String k : keys) {
+            Button b;
+            if (k.equals("=")) {
+                b = keyBtn(k, th.eq1, th.eq2, th.eqText, sciRow ? 18 : 26);
+                b.setElevation(dp(9));
+            } else if (k.equals("C")) {
+                b = keyBtn(k, th.danger1, th.danger2, 0xFFFFFFFF, sciRow ? 15 : 20);
+            } else if (k.equals("⌫")) {
+                b = keyBtn(k, 0xFFF5A65B, 0xFFE07B24, 0xFFFFFFFF, sciRow ? 15 : 20);
+            } else if (sciRow) {
+                boolean active = (k.equals("INV") && inv);
+                b = active
+                        ? keyBtn(k, th.eq1, th.eq2, th.eqText, 13)
+                        : keyBtn(k, th.sci1, th.sci2, th.sciText, 13);
+            } else if ("÷×−+%".contains(k)) {
+                b = keyBtn(k, th.op1, th.op2, th.opText, 24);
+                b.setElevation(dp(7));
+            } else if (k.equals("±") || k.equals(".")) {
+                b = keyBtn(k, th.dark ? 0xFF2E6B4A : 0xFFF3E9C8,
+                        th.dark ? 0xFF1B4A33 : 0xFFE3D29A,
+                        th.dark ? 0xFFF2D98C : 0xFF6B4E00, 20);
+            } else {
+                // number keys: pale moulded plastic on dark casing,
+                // white plastic on light casing — like a real keypad
+                b = keyBtn(k, th.dark ? 0xFF356B4E : 0xFFFFFFFF,
+                        th.dark ? 0xFF1E4A34 : 0xFFDCE8D2, th.text, 22);
+                b.setElevation(dp(7));
+            }
+            b.setOnClickListener(v -> press(k));
+            LinearLayout.LayoutParams p = lpw(1);
+            p.height = dp(sciRow ? 48 : 64);
+            p.setMargins(dp(4), dp(4), dp(4), dp(4));
+            r.addView(b, p);
         }
         return r;
     }
-    void press(String k){
-        switch(k){
-            case "C": expr="";break;
-            case "⌫": if(!expr.isEmpty())expr=expr.substring(0,expr.length()-1);break;
+
+    void press(String k) {
+        switch (k) {
+            case "C": expr = ""; break;
+            case "⌫": if (!expr.isEmpty()) expr = expr.substring(0, expr.length() - 1); break;
             case "=": {
-                try{
-                    java.math.BigDecimal v=CalcEngine.eval(expr,deg,ans);
-                    ans=v;
-                    String res=CalcEngine.format(v);
-                    addHistory(expr+" = "+res);
-                    expr=res;
-                }catch(Exception e){toast("Invalid expression");}
-                break;}
-            case "±": expr=expr.startsWith("-")?expr.substring(1):"-"+expr;break;
-            case "x²": expr+="^2";break;
-            case "xʸ": expr+="^";break;
-            case "√": expr+="√(";break;
+                try {
+                    java.math.BigDecimal v = CalcEngine.eval(expr, deg, ans);
+                    ans = v;
+                    String res = CalcEngine.format(v);
+                    addHistory(expr + " = " + res);
+                    expr = res;
+                } catch (Exception e) { toast("Invalid expression"); }
+                break;
+            }
+            case "±": expr = expr.startsWith("-") ? expr.substring(1) : "-" + expr; break;
+            case "x²": expr += "^2"; break;
+            case "xʸ": expr += "^"; break;
+            case "√": expr += "√("; break;
             case "sin": case "cos": case "tan": case "log": case "ln":
             case "sin⁻¹": case "cos⁻¹": case "tan⁻¹":
-                expr+=k+"(";break;
-            case "DEG": case "RAD": deg=!deg; render(); return;
-            case "INV": inv=!inv; render(); return;
-            case "ANS": expr+="ANS";break;
-            default: expr+=k;
+                expr += k + "("; break;
+            case "DEG": case "RAD": deg = !deg; render(); return;
+            case "INV": inv = !inv; render(); return;
+            case "ANS": expr += "ANS"; break;
+            default: expr += k;
         }
-        if(display!=null){display.setText(expr.isEmpty()?"0":expr);preview.setText(previewText());}
+        if (display != null) {
+            display.setText(expr.isEmpty() ? "0" : expr);
+            preview.setText(previewText());
+            if (ansChip != null) ansChip.setText("ANS=" + CalcEngine.format(ans));
+        }
     }
-    String previewText(){
-        if(expr.isEmpty())return "";
-        try{return "= "+CalcEngine.format(CalcEngine.eval(expr,deg,ans));}catch(Exception e){return "";}
+    String previewText() {
+        if (expr.isEmpty()) return "";
+        try { return "= " + CalcEngine.format(CalcEngine.eval(expr, deg, ans)); }
+        catch (Exception e) { return ""; }
     }
-    static String fmt(double v){
-        if(Double.isNaN(v)||Double.isInfinite(v))return "Error";
-        if(v==Math.rint(v)&&Math.abs(v)<1e15)return String.valueOf((long)v);
-        DecimalFormat df=new DecimalFormat("0.##########");
-        return df.format(v);
+    static String fmt2(double v) {
+        return new DecimalFormat("#,##0.00").format(v);
     }
-    static String fmt2(double v){
-        DecimalFormat df=new DecimalFormat("#,##0.00");
-        return df.format(v);
-    }
-
     // ---------- tools registry ----------
     static class Tool{
         String id,name,cat,icon; String[] fields; String note;
@@ -356,162 +783,336 @@ public class MainActivity extends Activity {
     }
 
     String toolSearch=""; String toolCat="All";
-    void renderTools(String unused){
-        content.addView(tv("🧰 All Tools",20,th.text,true,Gravity.LEFT));
-        EditText search=new EditText(this);
-        search.setHint("Search feature…");search.setText(toolSearch);
-        search.setTextColor(th.text);search.setHintTextColor(th.muted);
-        search.setBackground(bg(th.card,14,th.line));search.setPadding(dp(14),dp(10),dp(14),dp(10));
-        search.setSingleLine(true);
-        content.addView(search,lp(-1,dp(48)));
-        LinearLayout cats=row();
-        String[] all={"All","Finance","Health","Converter","Math","⭐"};
-        for(String c:all){
-            boolean sel=toolCat.equals(c);
-            Button b=btn(c,sel?th.accent:th.card,sel?th.accentText:th.text,12);
-            b.setOnClickListener(v->{toolCat=c;render();});
-            LinearLayout.LayoutParams p=lpw(1);p.height=dp(40);p.setMargins(dp(2),dp(6),dp(2),dp(6));
-            cats.addView(b,p);
+
+    /** Per-category gradient colours for icon circles / chips. */
+    int[] catColors(String cat) {
+        switch (cat) {
+            case "Finance":   return new int[]{0xFFF2C94C, 0xFFD9A62E};
+            case "Health":    return new int[]{0xFFFF8FA3, 0xFFE5486C};
+            case "Converter": return new int[]{0xFF4CC9E8, 0xFF1273A8};
+            default:          return new int[]{0xFFB79CFF, 0xFF6D4AC8}; // Math
         }
-        content.addView(cats);
-        LinearLayout list=col();content.addView(list);
-        Runnable fill=()->{
-            list.removeAllViews();
-            String q=toolSearch.trim().toLowerCase(Locale.US);
-            int shown=0;
-            for(Tool t:tools()){
-                if(toolCat.equals("⭐")&&!favSet().contains(t.id))continue;
-                if(!toolCat.equals("All")&&!toolCat.equals("⭐")&&!t.cat.equals(toolCat))continue;
-                if(!q.isEmpty()&&!t.name.toLowerCase(Locale.US).contains(q)
-                        &&!t.cat.toLowerCase(Locale.US).contains(q))continue;
-                list.addView(toolRow(t));shown++;
+    }
+    String catIcon(String cat) {
+        switch (cat) {
+            case "Finance": return "🏦";
+            case "Health": return "❤️";
+            case "Converter": return "🔄";
+            case "Math": return "🔢";
+            default: return "🧰";
+        }
+    }
+
+    void renderTools() {
+        TextView title = tv("🧰  All Tools", 22, th.text, true, Gravity.LEFT);
+        title.setPadding(dp(2), dp(6), dp(2), 0);
+        content.addView(title);
+        TextView sub = tv(tools().size() + " smart tools — Finance • Health • Converter • Math",
+                12, th.muted, false, Gravity.LEFT);
+        sub.setPadding(dp(4), 0, dp(4), dp(10));
+        content.addView(sub);
+        // search pill
+        LinearLayout searchBox = row(); searchBox.setGravity(Gravity.CENTER_VERTICAL);
+        searchBox.setBackground(grad(th.card, th.card2, 999, th.line));
+        searchBox.setElevation(dp(4));
+        searchBox.setPadding(dp(16), 0, dp(8), 0);
+        searchBox.addView(tv("🔍", 15, th.muted, false, Gravity.CENTER));
+        EditText search = new EditText(this);
+        search.setHint("Search feature…"); search.setText(toolSearch);
+        search.setTextColor(th.text); search.setHintTextColor(th.muted);
+        search.setBackground(null); search.setSingleLine(true); search.setTextSize(14);
+        searchBox.addView(search, lpw(1));
+        content.addView(searchBox, lp(-1, dp(52)));
+        // category pills
+        LinearLayout cats = row();
+        String[][] all = {{"All", "🧰 All"}, {"Finance", "🏦 Finance"}, {"Health", "❤️ Health"},
+                {"Converter", "🔄 Converter"}, {"Math", "🔢 Math"}, {"⭐", "⭐ Favourite"}};
+        for (String[] c : all) {
+            boolean sel = toolCat.equals(c[0]);
+            Button b = sel
+                    ? pillBtn(c[1], th.eq1, th.eq2, th.eqText, 12, 999)
+                    : pillBtn(c[1], th.card, th.card2, th.text, 12, 999);
+            if (!sel) b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+            b.setOnClickListener(v -> { toolCat = c[0]; render(); });
+            LinearLayout.LayoutParams p = lp(-2, dp(42));
+            p.setMargins(dp(3), dp(10), dp(3), dp(4));
+            cats.addView(b, p);
+        }
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(cats);
+        content.addView(hs);
+        LinearLayout grid = col(); content.addView(grid);
+        Runnable fill = () -> {
+            grid.removeAllViews();
+            String q = toolSearch.trim().toLowerCase(Locale.US);
+            List<Tool> shown = new ArrayList<>();
+            for (Tool t : tools()) {
+                if (toolCat.equals("⭐") && !favSet().contains(t.id)) continue;
+                if (!toolCat.equals("All") && !toolCat.equals("⭐") && !t.cat.equals(toolCat)) continue;
+                if (!q.isEmpty() && !t.name.toLowerCase(Locale.US).contains(q)
+                        && !t.cat.toLowerCase(Locale.US).contains(q)) continue;
+                shown.add(t);
             }
-            if(shown==0)list.addView(tv("No feature found. Try another word.",14,th.muted,false,Gravity.CENTER));
+            if (shown.isEmpty()) {
+                LinearLayout empty = card(); empty.setGravity(Gravity.CENTER_HORIZONTAL);
+                empty.addView(tv("🔍", 34, th.muted, false, Gravity.CENTER));
+                empty.addView(tv("No feature found.\nTry another word.", 14, th.muted, false, Gravity.CENTER));
+                LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(12);
+                grid.addView(empty, ep);
+                return;
+            }
+            String lastCat = "";
+            for (int i = 0; i < shown.size(); i += 2) {
+                Tool a = shown.get(i);
+                if (!a.cat.equals(lastCat) && toolCat.equals("All") && q.isEmpty()) {
+                    lastCat = a.cat;
+                    LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+                    head.addView(tv(catIcon(a.cat) + "  " + a.cat, 15, th.text, true, Gravity.LEFT));
+                    head.addView(new View(this), lpw(1));
+                    int cnt = 0;
+                    for (Tool t : tools()) if (t.cat.equals(a.cat)) cnt++;
+                    int[] cc = catColors(a.cat);
+                    head.addView(chip(cnt + " tools", cc[0], cc[1], 0xFFFFFFFF));
+                    LinearLayout.LayoutParams hp = lp(-1, -2);
+                    hp.setMargins(0, dp(14), 0, dp(4));
+                    grid.addView(head, hp);
+                }
+                LinearLayout r = row();
+                r.addView(toolCard(a), cardLp(true));
+                if (i + 1 < shown.size() && shown.get(i + 1).cat.equals(a.cat)) {
+                    r.addView(toolCard(shown.get(i + 1)), cardLp(false));
+                } else {
+                    r.addView(new View(this), cardLp(false));
+                    if (i + 1 < shown.size()) i--; // next category starts a fresh row
+                }
+                grid.addView(r);
+            }
         };
         fill.run();
-        search.addTextChangedListener(new TextWatcher(){
-            public void beforeTextChanged(CharSequence s,int a,int b,int c){}
-            public void onTextChanged(CharSequence s,int a,int b,int c){toolSearch=s.toString();fill.run();}
-            public void afterTextChanged(Editable e){}
+        search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            public void onTextChanged(CharSequence s, int a, int b, int c) { toolSearch = s.toString(); fill.run(); }
+            public void afterTextChanged(Editable e) {}
         });
     }
-    View toolRow(Tool t){
-        LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setBackground(bg(th.card,14,th.line));r.setPadding(dp(12),dp(8),dp(8),dp(8));
-        r.addView(tv(t.icon,20,th.accent,true,Gravity.CENTER),lp(dp(44),dp(44)));
-        LinearLayout mid=col();
-        mid.addView(tv(t.name,15,th.text,true,Gravity.LEFT));
-        mid.addView(tv(t.cat,11,th.muted,false,Gravity.LEFT));
-        r.addView(mid,lpw(1));
-        boolean fav=favSet().contains(t.id);
-        Button star=btn(fav?"★":"☆",th.card2,fav?th.accent:th.muted,18);
-        star.setOnClickListener(v->{
-            Set<String> f=favSet();
-            if(f.contains(t.id))f.remove(t.id);else f.add(t.id);
-            sp.edit().putStringSet("favs",f).apply();render();
+    LinearLayout.LayoutParams cardLp(boolean left) {
+        LinearLayout.LayoutParams p = lpw(1);
+        p.setMargins(left ? 0 : dp(5), dp(5), left ? dp(5) : 0, dp(5));
+        return p;
+    }
+    View toolCard(Tool t) {
+        int[] cc = catColors(t.cat);
+        LinearLayout c = col();
+        c.setBackground(ripple(grad(th.card, th.card2, 24, th.line), 24));
+        c.setElevation(dp(5));
+        c.setPadding(dp(14), dp(14), dp(14), dp(14));
+        LinearLayout top = row(); top.setGravity(Gravity.CENTER_VERTICAL);
+        TextView icon = tv(t.icon, 22, 0xFFFFFFFF, false, Gravity.CENTER);
+        icon.setBackground(ovalGrad(cc[0], cc[1], 0));
+        icon.setElevation(dp(4));
+        icon.setPadding(0, dp(10), 0, dp(10));
+        top.addView(icon, lp(dp(52), dp(52)));
+        top.addView(new View(this), lpw(1));
+        boolean fav = favSet().contains(t.id);
+        Button star = circleBtn(fav ? "★" : "☆",
+                fav ? th.eq1 : th.card2, fav ? th.eq2 : th.card2,
+                fav ? th.eqText : th.muted, 16);
+        star.setOnClickListener(v -> {
+            Set<String> f = favSet();
+            if (f.contains(t.id)) f.remove(t.id); else f.add(t.id);
+            sp.edit().putStringSet("favs", f).apply(); render();
         });
-        r.addView(star,lp(dp(44),dp(44)));
-        r.setOnClickListener(v->openTool(t));
-        LinearLayout.LayoutParams p=lp(-1,-2);p.setMargins(0,dp(4),0,dp(4));
-        r.setLayoutParams(p);
-        return r;
+        top.addView(star, lp(dp(38), dp(38)));
+        c.addView(top);
+        TextView name = tv(t.name, 14, th.text, true, Gravity.LEFT);
+        name.setPadding(0, dp(10), 0, dp(6));
+        name.setMinLines(2);
+        c.addView(name);
+        LinearLayout foot = row(); foot.setGravity(Gravity.CENTER_VERTICAL);
+        foot.addView(chip(t.cat, cc[0], cc[1], 0xFFFFFFFF));
+        foot.addView(new View(this), lpw(1));
+        foot.addView(tv("›", 20, th.muted, true, Gravity.CENTER));
+        c.addView(foot);
+        c.setOnClickListener(v -> openTool(t));
+        pressFx(c);
+        return c;
     }
 
     // ---------- generic tool page ----------
-    int selA=0,selB=1; boolean male=true;
-    void renderTool(Tool t){
-        Button back=btn("← Back to Tools",th.card,th.text,13);
-        back.setOnClickListener(v->showPage("tools"));
-        content.addView(back,lp(-1,dp(44)));
-        content.addView(tv(t.icon+"  "+t.name,21,th.text,true,Gravity.LEFT));
-        if(t.note!=null&&!t.note.isEmpty())
-            content.addView(tv(t.note,12,th.muted,false,Gravity.LEFT));
-        final EditText[] inputs=new EditText[t.fields.length];
-        for(int i=0;i<t.fields.length;i++){
-            content.addView(tv(t.fields[i],13,th.muted,true,Gravity.LEFT));
-            EditText e=new EditText(this);
-            e.setHint(t.fields[i]);e.setTextColor(th.text);e.setHintTextColor(th.muted);
-            e.setBackground(bg(th.card,12,th.line));e.setPadding(dp(14),dp(10),dp(14),dp(10));
+    int selA = 0, selB = 1; boolean male = true;
+    void renderTool(Tool t) {
+        int[] cc = catColors(t.cat);
+        Button back = pillBtn("←  Back to Tools", th.card, th.card2, th.text, 13, 999);
+        back.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        back.setOnClickListener(v -> showPage("tools"));
+        content.addView(back, lp(-1, dp(46)));
+        // gradient header banner
+        LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackground(grad(cc[0], cc[1], 26, 0));
+        head.setElevation(dp(8));
+        head.setPadding(dp(16), dp(16), dp(16), dp(16));
+        LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(12);
+        head.setLayoutParams(hp);
+        TextView icon = tv(t.icon, 26, 0xFFFFFFFF, false, Gravity.CENTER);
+        icon.setBackground(ovalGrad(0x59FFFFFF, 0x2EFFFFFF, 0));
+        icon.setPadding(0, dp(12), 0, dp(12));
+        head.addView(icon, lp(dp(62), dp(62)));
+        LinearLayout mid = col();
+        TextView nm = tv(t.name, 19, 0xFFFFFFFF, true, Gravity.LEFT);
+        nm.setPadding(dp(14), 0, 0, 0); mid.addView(nm);
+        TextView ct = tv(catIcon(t.cat) + " " + t.cat + " tool", 12, 0xE6FFFFFF, false, Gravity.LEFT);
+        ct.setPadding(dp(14), dp(2), 0, 0); mid.addView(ct);
+        head.addView(mid, lpw(1));
+        content.addView(head);
+        if (t.note != null && !t.note.isEmpty()) {
+            LinearLayout note = row(); note.setGravity(Gravity.CENTER_VERTICAL);
+            note.setBackground(grad(th.card, th.card2, 18, th.line));
+            note.setPadding(dp(12), dp(8), dp(12), dp(8));
+            note.addView(tv("💡", 15, th.accent, false, Gravity.CENTER));
+            note.addView(tv(t.note, 12, th.muted, false, Gravity.LEFT), lpw(1));
+            LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10);
+            content.addView(note, np);
+        }
+        // inputs card
+        LinearLayout form = card();
+        LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
+        form.setLayoutParams(fp);
+        final EditText[] inputs = new EditText[t.fields.length];
+        for (int i = 0; i < t.fields.length; i++) {
+            TextView label = tv(t.fields[i], 12, th.muted, true, Gravity.LEFT);
+            label.setLetterSpacing(0.04f);
+            label.setPadding(dp(4), i == 0 ? 0 : dp(10), dp(4), dp(4));
+            form.addView(label);
+            EditText e = new EditText(this);
+            e.setHint(t.fields[i]); e.setTextColor(th.text); e.setHintTextColor(th.muted);
+            e.setTextSize(16);
+            e.setBackground(grad(th.dark ? 0xFF06231A : 0xFFF7FAF0,
+                    th.dark ? 0xFF0A2E20 : 0xFFEFF6E4, 16, th.line));
+            e.setPadding(dp(16), dp(10), dp(16), dp(10));
             e.setSingleLine(true);
             e.setInputType(t.id.equals("average")
-                ?InputType.TYPE_CLASS_TEXT
-                :InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL|InputType.TYPE_NUMBER_FLAG_SIGNED);
-            inputs[i]=e;content.addView(e,lp(-1,dp(50)));
+                    ? InputType.TYPE_CLASS_TEXT
+                    : InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL
+                            | InputType.TYPE_NUMBER_FLAG_SIGNED);
+            inputs[i] = e; form.addView(e, lp(-1, dp(54)));
         }
-        // selectors
-        final String[] labelsA,labelsB;
-        if(t.id.startsWith("conv")){
-            int cat=Integer.parseInt(t.id.substring(4));
-            labelsA=CalcEngine.UNITS[cat];labelsB=CalcEngine.UNITS[cat];
-            if(selA>=labelsA.length)selA=0;if(selB>=labelsB.length)selB=Math.min(1,labelsB.length-1);
-            content.addView(selectorRow("From",labelsA,true,t));
-            content.addView(selectorRow("To",labelsB,false,t));
-        }else if(t.id.equals("currency")){
-            labelsA=CalcEngine.CURRENCIES;labelsB=CalcEngine.CURRENCIES;
-            if(selA>=labelsA.length)selA=1;if(selB>=labelsB.length)selB=0;
-            content.addView(selectorRow("From",labelsA,true,t));
-            content.addView(selectorRow("To",labelsB,false,t));
-            content.addView(tv("Rate (units per 1 USD) — offline approximate, editable:",12,th.muted,true,Gravity.LEFT));
-        }else if(t.id.equals("bmr")){
-            LinearLayout r=row();
-            Button m=btn("Male",male?th.accent:th.card,male?th.accentText:th.text,14);
-            Button f=btn("Female",!male?th.accent:th.card,!male?th.accentText:th.text,14);
-            m.setOnClickListener(v->{male=true;render();});
-            f.setOnClickListener(v->{male=false;render();});
-            r.addView(m,lpw(1));r.addView(f,lpw(1));content.addView(r);
-        }
-        final EditText rateEdit=new EditText(this);
-        if(t.id.equals("currency")){
+        content.addView(form);
+        final EditText rateEdit = new EditText(this);
+        if (t.id.startsWith("conv")) {
+            int cat = Integer.parseInt(t.id.substring(4));
+            String[] units = CalcEngine.UNITS[cat];
+            if (selA >= units.length) selA = 0;
+            if (selB >= units.length) selB = Math.min(1, units.length - 1);
+            content.addView(selectorRow("From", units, true));
+            content.addView(selectorRow("To", units, false));
+        } else if (t.id.equals("currency")) {
+            if (selA >= CalcEngine.CURRENCIES.length) selA = 1;
+            if (selB >= CalcEngine.CURRENCIES.length) selB = 0;
+            content.addView(selectorRow("From", CalcEngine.CURRENCIES, true));
+            content.addView(selectorRow("To", CalcEngine.CURRENCIES, false));
+            LinearLayout rateCard = card();
+            LinearLayout.LayoutParams rcp = lp(-1, -2); rcp.topMargin = dp(10);
+            rateCard.setLayoutParams(rcp);
+            rateCard.addView(tv("Rate (units per 1 USD) — offline approximate, editable:",
+                    12, th.muted, true, Gravity.LEFT));
             rateEdit.setText(String.valueOf(CalcEngine.RATES_PER_USD[selA]));
-            rateEdit.setTextColor(th.text);rateEdit.setBackground(bg(th.card,12,th.line));
-            rateEdit.setPadding(dp(14),dp(10),dp(14),dp(10));rateEdit.setSingleLine(true);
-            rateEdit.setInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
-            content.addView(rateEdit,lp(-1,dp(50)));
-            content.addView(tv("Offline rate — not live. Edit it if you know today's rate.",11,th.muted,false,Gravity.LEFT));
+            rateEdit.setTextColor(th.text); rateEdit.setTextSize(16);
+            rateEdit.setBackground(grad(th.dark ? 0xFF06231A : 0xFFF7FAF0,
+                    th.dark ? 0xFF0A2E20 : 0xFFEFF6E4, 16, th.line));
+            rateEdit.setPadding(dp(16), dp(10), dp(16), dp(10)); rateEdit.setSingleLine(true);
+            rateEdit.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            rateCard.addView(rateEdit, lp(-1, dp(54)));
+            rateCard.addView(tv("Offline rate — not live. Edit it if you know today's rate.",
+                    11, th.muted, false, Gravity.LEFT));
+            content.addView(rateCard);
+        } else if (t.id.equals("bmr")) {
+            LinearLayout r = row();
+            Button m = male ? pillBtn("♂  Male", th.eq1, th.eq2, th.eqText, 14, 999)
+                    : pillBtn("♂  Male", th.card, th.card2, th.text, 14, 999);
+            Button f = !male ? pillBtn("♀  Female", th.eq1, th.eq2, th.eqText, 14, 999)
+                    : pillBtn("♀  Female", th.card, th.card2, th.text, 14, 999);
+            m.setOnClickListener(v -> { male = true; render(); });
+            f.setOnClickListener(v -> { male = false; render(); });
+            LinearLayout.LayoutParams mp = lpw(1); mp.height = dp(50);
+            mp.setMargins(0, dp(12), dp(5), 0);
+            LinearLayout.LayoutParams fpp = lpw(1); fpp.height = dp(50);
+            fpp.setMargins(dp(5), dp(12), 0, 0);
+            r.addView(m, mp); r.addView(f, fpp); content.addView(r);
         }
-        TextView result=tv("",16,th.text,false,Gravity.LEFT);
-        result.setBackground(bg(th.card,14,th.line));result.setPadding(dp(14),dp(12),dp(14),dp(12));
-        Button calc=btn("Calculate",th.eq,th.eqText,16);
-        LinearLayout.LayoutParams cp=lp(-1,dp(54));cp.topMargin=dp(10);
-        content.addView(calc,cp);
-        LinearLayout.LayoutParams rp=lp(-1,-2);rp.topMargin=dp(10);
-        content.addView(result,rp);
-        LinearLayout actions=row();
-        Button copyB=btn("📋 Copy result",th.card,th.text,13);
-        Button shareB=btn("↗ Share result",th.card,th.text,13);
-        copyB.setOnClickListener(v->{if(!result.getText().toString().isEmpty())copy(result.getText().toString());else toast("Calculate first");});
-        shareB.setOnClickListener(v->{
-            if(result.getText().toString().isEmpty()){toast("Calculate first");return;}
-            Intent i=new Intent(Intent.ACTION_SEND);i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_TEXT,t.name+"\n"+result.getText().toString());
-            startActivity(Intent.createChooser(i,"Share result"));
+        Button calc = pillBtn("✦  Calculate", th.eq1, th.eq2, th.eqText, 17, 999);
+        calc.setElevation(dp(8));
+        LinearLayout.LayoutParams cp = lp(-1, dp(58)); cp.topMargin = dp(16);
+        content.addView(calc, cp);
+        // result card
+        LinearLayout resultCard = col();
+        resultCard.setBackground(grad(th.disp1, th.disp2, 26, 0xFFD9A62E));
+        resultCard.setElevation(dp(8));
+        resultCard.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout.LayoutParams rpp = lp(-1, -2); rpp.topMargin = dp(14);
+        resultCard.setLayoutParams(rpp);
+        TextView rLabel = tv("✦  RESULT", 11, th.dispMuted, true, Gravity.LEFT);
+        rLabel.setLetterSpacing(0.2f); rLabel.setPadding(0, 0, 0, dp(4));
+        resultCard.addView(rLabel);
+        TextView result = tv("Your result will appear here.", 16, th.dispText, false, Gravity.LEFT);
+        result.setPadding(0, 0, 0, 0);
+        resultCard.addView(result);
+        content.addView(resultCard);
+        LinearLayout actions = row();
+        Button copyB = pillBtn("📋  Copy result", th.card, th.card2, th.text, 13, 999);
+        copyB.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        Button shareB = pillBtn("↗  Share result", th.op1, th.op2, th.opText, 13, 999);
+        copyB.setOnClickListener(v -> {
+            String s = result.getText().toString();
+            if (!s.isEmpty() && !s.startsWith("Your result")) copy(s); else toast("Calculate first");
         });
-        actions.addView(copyB,lpw(1));actions.addView(shareB,lpw(1));
+        shareB.setOnClickListener(v -> {
+            String s = result.getText().toString();
+            if (s.isEmpty() || s.startsWith("Your result")) { toast("Calculate first"); return; }
+            Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TEXT, t.name + "\n" + s);
+            startActivity(Intent.createChooser(i, "Share result"));
+        });
+        LinearLayout.LayoutParams ap1 = lpw(1); ap1.height = dp(50);
+        ap1.setMargins(0, dp(12), dp(5), 0);
+        LinearLayout.LayoutParams ap2 = lpw(1); ap2.height = dp(50);
+        ap2.setMargins(dp(5), dp(12), 0, 0);
+        actions.addView(copyB, ap1); actions.addView(shareB, ap2);
         content.addView(actions);
-        calc.setOnClickListener(v->{
-            try{
-                String out=computeTool(t,inputs,rateEdit);
+        calc.setOnClickListener(v -> {
+            try {
+                String out = computeTool(t, inputs, rateEdit);
                 result.setText(out);
-                addHistory(t.name+": "+out.replace("\n"," | "));
-            }catch(Exception e){
-                result.setText("⚠️ "+(e.getMessage()==null?"Please check the numbers":e.getMessage()));
+                result.setTextSize(17);
+                result.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+                addHistory(t.name + ": " + out.replace("\n", " | "));
+            } catch (Exception e) {
+                result.setText("⚠️ " + (e.getMessage() == null ? "Please check the numbers" : e.getMessage()));
             }
         });
     }
-    View selectorRow(String label,String[] options,boolean isA,Tool t){
-        LinearLayout wrap=col();
-        wrap.addView(tv(label,13,th.muted,true,Gravity.LEFT));
-        LinearLayout r=row();
-        for(int i=0;i<options.length;i++){
-            final int idx=i;
-            boolean sel=isA?selA==i:selB==i;
-            Button b=btn(options[i],sel?th.accent:th.card,sel?th.accentText:th.text,12);
-            b.setOnClickListener(v->{if(isA)selA=idx;else selB=idx;render();});
-            LinearLayout.LayoutParams p=lp(-2,dp(40));p.setMargins(dp(2),dp(2),dp(2),dp(2));
-            r.addView(b,p);
+    View selectorRow(String label, String[] options, boolean isA) {
+        LinearLayout wrap = col();
+        TextView lb = tv(label, 12, th.muted, true, Gravity.LEFT);
+        lb.setLetterSpacing(0.04f);
+        lb.setPadding(dp(4), dp(12), dp(4), dp(4));
+        wrap.addView(lb);
+        LinearLayout r = row();
+        for (int i = 0; i < options.length; i++) {
+            final int idx = i;
+            boolean sel = isA ? selA == i : selB == i;
+            Button b = sel
+                    ? pillBtn(options[i], th.eq1, th.eq2, th.eqText, 12, 999)
+                    : pillBtn(options[i], th.card, th.card2, th.text, 12, 999);
+            if (!sel) b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+            b.setOnClickListener(v -> { if (isA) selA = idx; else selB = idx; render(); });
+            LinearLayout.LayoutParams p = lp(-2, dp(42));
+            p.setMargins(dp(3), dp(2), dp(3), dp(2));
+            r.addView(b, p);
         }
-        android.widget.HorizontalScrollView hs=new android.widget.HorizontalScrollView(this);
-        hs.addView(r);wrap.addView(hs);
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.addView(r); wrap.addView(hs);
         return wrap;
     }
     double num(EditText e){
@@ -615,191 +1216,394 @@ public class MainActivity extends Activity {
         }
     }
 
+
     // ---------- history ----------
-    List<String> historyList(){
-        String h=sp.getString("history","");
-        List<String> o=new ArrayList<>();
-        if(!h.isEmpty())o.addAll(Arrays.asList(h.split("\n")));
+    List<String> historyList() {
+        String h = sp.getString("history", "");
+        List<String> o = new ArrayList<>();
+        if (!h.isEmpty()) o.addAll(Arrays.asList(h.split("\n")));
         return o;
     }
-    void addHistory(String entry){
-        List<String> h=historyList();h.add(0,entry);
-        while(h.size()>200)h.remove(h.size()-1);
-        sp.edit().putString("history",String.join("\n",h)).apply();
+    void addHistory(String entry) {
+        List<String> h = historyList(); h.add(0, entry);
+        while (h.size() > 200) h.remove(h.size() - 1);
+        sp.edit().putString("history", String.join("\n", h)).apply();
     }
-    void renderHistory(){
-        content.addView(tv("🕘 History",20,th.text,true,Gravity.LEFT));
-        List<String> h=historyList();
-        if(h.isEmpty()){
-            content.addView(tv("No calculation yet.\nYour results will appear here.",14,th.muted,false,Gravity.CENTER));
+    void renderHistory() {
+        LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = tv("🕘  History", 22, th.text, true, Gravity.LEFT);
+        title.setPadding(dp(2), dp(6), dp(2), dp(6));
+        head.addView(title);
+        head.addView(new View(this), lpw(1));
+        List<String> h = historyList();
+        head.addView(chip(h.size() + " saved", th.eq1, th.eq2, th.eqText));
+        content.addView(head);
+        if (h.isEmpty()) {
+            LinearLayout empty = card(); empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            LinearLayout.LayoutParams ep = lp(-1, -2); ep.topMargin = dp(16);
+            empty.setLayoutParams(ep);
+            TextView icon = tv("🧮", 30, th.text, false, Gravity.CENTER);
+            icon.setBackground(ovalGrad(th.eq1, th.eq2, 0));
+            icon.setPadding(0, dp(14), 0, dp(14));
+            empty.addView(icon, lp(dp(72), dp(72)));
+            empty.addView(tv("No calculation yet", 16, th.text, true, Gravity.CENTER));
+            empty.addView(tv("Your results will appear here as cards.\nTap a card to reuse its result.",
+                    13, th.muted, false, Gravity.CENTER));
+            content.addView(empty);
             return;
         }
-        Button clear=btn("🗑 Clear all history",th.card,th.accent,13);
-        clear.setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("Clear history?").setMessage("All saved calculations will be deleted.")
-            .setPositiveButton("Yes, clear",(d,w)->{sp.edit().remove("history").apply();render();})
-            .setNegativeButton("No",null).show());
-        content.addView(clear,lp(-1,dp(46)));
-        for(int i=0;i<h.size();i++){
-            final int idx=i;final String entry=h.get(i);
-            LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setBackground(bg(th.card,12,th.line));r.setPadding(dp(12),dp(8),dp(8),dp(8));
-            r.addView(tv(entry,13,th.text,false,Gravity.LEFT),lpw(1));
-            Button cp=btn("📋",th.card2,th.text,15);
-            cp.setOnClickListener(v->copy(entry));
-            r.addView(cp,lp(dp(44),dp(42)));
-            Button del=btn("🗑",th.card2,th.accent,15);
-            del.setOnClickListener(v->{
-                List<String> cur=historyList();
-                if(idx<cur.size())cur.remove(idx);
-                sp.edit().putString("history",String.join("\n",cur)).apply();render();
+        Button clear = pillBtn("🗑  Clear all history", th.danger1, th.danger2, 0xFFFFFFFF, 13, 999);
+        clear.setOnClickListener(v -> {
+            AlertDialog d = new AlertDialog.Builder(this)
+                    .setTitle("Clear history?")
+                    .setMessage("All saved calculations will be deleted.")
+                    .setPositiveButton("Yes, clear", (dd, w) -> { sp.edit().remove("history").apply(); render(); })
+                    .setNegativeButton("No", null).create();
+            d.show(); styleDialog(d);
+        });
+        LinearLayout.LayoutParams clp = lp(-1, dp(48));
+        clp.setMargins(0, dp(4), 0, dp(10));
+        content.addView(clear, clp);
+        for (int i = 0; i < h.size(); i++) {
+            final int idx = i; final String entry = h.get(i);
+            LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(ripple(grad(th.card, th.card2, 22, th.line), 22));
+            r.setElevation(dp(4));
+            r.setPadding(dp(12), dp(10), dp(10), dp(10));
+            TextView icon = tv(i == 0 ? "✦" : "🧮", 16, th.eqText, true, Gravity.CENTER);
+            icon.setBackground(ovalGrad(th.eq1, th.eq2, 0));
+            icon.setPadding(0, dp(9), 0, dp(9));
+            r.addView(icon, lp(dp(44), dp(44)));
+            LinearLayout mid = col();
+            boolean isCalc = entry.contains(" = ");
+            TextView main = tv(entry, 14, th.text, isCalc, Gravity.LEFT);
+            main.setPadding(dp(10), 0, dp(6), 0);
+            mid.addView(main);
+            TextView hint = tv(isCalc ? "Tap to reuse result" : "Tap to copy",
+                    11, th.muted, false, Gravity.LEFT);
+            hint.setPadding(dp(10), dp(1), dp(6), 0);
+            mid.addView(hint);
+            r.addView(mid, lpw(1));
+            Button cp = circleBtn("📋", th.sci1, th.sci2, th.sciText, 14);
+            cp.setOnClickListener(v -> copy(entry));
+            r.addView(cp, lp(dp(42), dp(42)));
+            Button del = circleBtn("🗑", th.danger1, th.danger2, 0xFFFFFFFF, 14);
+            del.setOnClickListener(v -> {
+                List<String> cur = historyList();
+                if (idx < cur.size()) cur.remove(idx);
+                sp.edit().putString("history", String.join("\n", cur)).apply(); render();
             });
-            r.addView(del,lp(dp(44),dp(42)));
-            r.setOnClickListener(v->{
-                int eq=entry.lastIndexOf(" = ");
-                if(eq>0){expr=entry.substring(eq+3).trim();page="home";buildMain();}
+            LinearLayout.LayoutParams dlp = lp(dp(42), dp(42)); dlp.leftMargin = dp(7);
+            r.addView(del, dlp);
+            r.setOnClickListener(v -> {
+                int eq = entry.lastIndexOf(" = ");
+                if (eq > 0) { expr = entry.substring(eq + 3).trim(); page = "home"; buildMain(); }
                 else copy(entry);
             });
-            LinearLayout.LayoutParams p=lp(-1,-2);p.setMargins(0,dp(4),0,dp(4));
-            content.addView(r,p);
+            pressFx(r);
+            LinearLayout.LayoutParams p = lp(-1, -2);
+            p.setMargins(0, dp(4), 0, dp(4));
+            content.addView(r, p);
         }
     }
 
     // ---------- settings / menu / developer ----------
-    void renderSettings(){
-        content.addView(tv("⚙️ Settings",20,th.text,true,Gravity.LEFT));
-        content.addView(tv("Appearance",14,th.accent,true,Gravity.LEFT));
-        LinearLayout themes=row();
-        String[][] tm={{"dark","Dark"},{"mid","Mid"},{"light","Light"},{"system","System"}};
-        for(String[] m:tm){
-            boolean sel=themeMode.equals(m[0]);
-            Button b=btn(m[1],sel?th.accent:th.card,sel?th.accentText:th.text,13);
-            b.setOnClickListener(v->{
-                themeMode=m[0];sp.edit().putString("theme",themeMode).apply();
-                th=makeTheme(themeMode);buildMain();
-            });
-            LinearLayout.LayoutParams p=lpw(1);p.height=dp(46);p.setMargins(dp(2),dp(2),dp(2),dp(2));
-            themes.addView(b,p);
+    View settingRow(String icon, int[] cc, String title, String sub, String right, Runnable action) {
+        LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(6), dp(10), dp(6), dp(10));
+        TextView ic = tv(icon, 17, 0xFFFFFFFF, false, Gravity.CENTER);
+        ic.setBackground(ovalGrad(cc[0], cc[1], 0));
+        ic.setPadding(0, dp(10), 0, dp(10));
+        r.addView(ic, lp(dp(46), dp(46)));
+        LinearLayout mid = col();
+        TextView t1 = tv(title, 14, th.text, true, Gravity.LEFT);
+        t1.setPadding(dp(12), 0, 0, 0); mid.addView(t1);
+        if (sub != null && !sub.isEmpty()) {
+            TextView t2 = tv(sub, 11, th.muted, false, Gravity.LEFT);
+            t2.setPadding(dp(12), dp(1), 0, 0); mid.addView(t2);
         }
-        content.addView(themes);
-        content.addView(tv("Angle unit",14,th.accent,true,Gravity.LEFT));
-        LinearLayout ang=row();
-        Button bd=btn("DEG (degrees)",deg?th.accent:th.card,deg?th.accentText:th.text,13);
-        Button br=btn("RAD (radians)",!deg?th.accent:th.card,!deg?th.accentText:th.text,13);
-        bd.setOnClickListener(v->{deg=true;render();});
-        br.setOnClickListener(v->{deg=false;render();});
-        ang.addView(bd,lpw(1));ang.addView(br,lpw(1));content.addView(ang);
+        r.addView(mid, lpw(1));
+        if (right != null) r.addView(tv(right, 16, th.muted, true, Gravity.CENTER));
+        if (action != null) { r.setOnClickListener(v -> action.run()); pressFx(r); }
+        return r;
+    }
+    View divider() {
+        View v = new View(this);
+        v.setBackgroundColor(th.line);
+        LinearLayout.LayoutParams p = lp(-1, Math.max(1, dp(1)));
+        p.setMargins(dp(58), 0, dp(6), 0);
+        v.setLayoutParams(p);
+        return v;
+    }
 
-        boolean auto=sp.getBoolean("auto_update",true);
-        Button autoB=btn((auto?"✅":"⬜")+"  Check update automatically",
-            th.card,th.text,14);
-        autoB.setOnClickListener(v->{
-            sp.edit().putBoolean("auto_update",!auto).apply();render();});
-        content.addView(autoB,lp(-1,dp(50)));
-        Button upd=btn("🔄 Check for update now",th.card,th.text,14);
-        upd.setOnClickListener(v->checkUpdate(true));
-        content.addView(upd,lp(-1,dp(50)));
-        Button feats=btn("🌟 সব Feature",th.card,th.text,14);
-        feats.setOnClickListener(v->showFeatures());
-        content.addView(feats,lp(-1,dp(50)));
-        Button dev=btn("👨‍💻 Developer Info",th.card,th.text,14);
-        dev.setOnClickListener(v->showDeveloper());
-        content.addView(dev,lp(-1,dp(50)));
-        Button privacy=btn("🔒 Privacy",th.card,th.text,14);
-        privacy.setOnClickListener(v->new AlertDialog.Builder(this)
-            .setTitle("Privacy")
-            .setMessage("My Calculator Pro works offline. Your calculations, history and favourites stay on your phone only. Internet is used only to check for app updates on GitHub. No personal data is collected or sent anywhere.")
-            .setPositiveButton("OK",null).show());
-        content.addView(privacy,lp(-1,dp(50)));
-        content.addView(tv("My Calculator Pro • Version 1.0",12,th.muted,false,Gravity.CENTER));
-    }
-    void showFeatures(){
-        StringBuilder sb=new StringBuilder();
-        sb.append("🧮 Basic + Scientific calculator (DEG/RAD, INV, ANS)\n");
-        for(String c:CATS){
-            sb.append("\n").append(c).append(":\n");
-            for(Tool t:tools())if(t.cat.equals(c))sb.append("• ").append(t.icon).append(" ").append(t.name).append("\n");
+    void renderSettings() {
+        TextView title = tv("⚙️  Settings", 22, th.text, true, Gravity.LEFT);
+        title.setPadding(dp(2), dp(6), dp(2), dp(10));
+        content.addView(title);
+        // app identity card
+        LinearLayout idCard = row(); idCard.setGravity(Gravity.CENTER_VERTICAL);
+        idCard.setBackground(grad3(0xFF0A3D28, 0xFF116B42, 0xFF0E5A63, 26, 0xFFD9A62E));
+        idCard.setElevation(dp(8));
+        idCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+        ImageView iv = new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(48), dp(48));
+        ip.gravity = Gravity.CENTER; ring.addView(iv, ip);
+        idCard.addView(ring, lp(dp(58), dp(58)));
+        LinearLayout mid = col();
+        TextView n1 = tv("My Calculator Pro", 17, 0xFFFFF8E7, true, Gravity.LEFT);
+        n1.setPadding(dp(14), 0, 0, 0); mid.addView(n1);
+        TextView n2 = tv("Version " + VERSION + "  •  Md. Mashrafe Fardoush", 12, 0xFFF2D98C, false, Gravity.LEFT);
+        n2.setPadding(dp(14), dp(2), 0, 0); mid.addView(n2);
+        idCard.addView(mid, lpw(1));
+        idCard.addView(chip("PRO", th.eq1, th.eq2, th.eqText));
+        content.addView(idCard);
+
+        content.addView(sectionTitle("🎨  Appearance"));
+        LinearLayout themeCard = card();
+        LinearLayout themes = row();
+        String[][] tm = {{"dark", "Dark", "🌙"}, {"mid", "Mid", "🌿"}, {"light", "Light", "☀️"}, {"system", "System", "📱"}};
+        int[][] swatches = {{0xFF06301F, 0xFF0A3D28}, {0xFF14532D, 0xFF2E9E63},
+                {0xFFF9F4E0, 0xFFDDF0DF}, {0xFF4CC9E8, 0xFF6D4AC8}};
+        for (int i = 0; i < tm.length; i++) {
+            final String mode = tm[i][0];
+            boolean sel = themeMode.equals(mode);
+            LinearLayout item = col(); item.setGravity(Gravity.CENTER_HORIZONTAL);
+            item.setBackground(ripple(grad(th.card2, th.card, 20,
+                    sel ? 0xFFD9A62E : th.line), 20));
+            if (sel) item.setElevation(dp(5));
+            item.setPadding(dp(4), dp(12), dp(4), dp(10));
+            TextView sw = tv(tm[i][2], 17, 0xFFFFFFFF, false, Gravity.CENTER);
+            sw.setBackground(ovalGrad(swatches[i][0], swatches[i][1], sel ? 0xFFD9A62E : 0));
+            sw.setPadding(0, dp(11), 0, dp(11));
+            item.addView(sw, lp(dp(48), dp(48)));
+            item.addView(tv(tm[i][1], 12, th.text, sel, Gravity.CENTER));
+            item.addView(tv(sel ? "● Selected" : "○", 10,
+                    sel ? th.accent : th.muted, true, Gravity.CENTER));
+            item.setOnClickListener(v -> {
+                themeMode = mode; sp.edit().putString("theme", themeMode).apply();
+                th = makeTheme(themeMode); buildMain();
+            });
+            pressFx(item);
+            LinearLayout.LayoutParams p = lpw(1);
+            p.setMargins(dp(3), 0, dp(3), 0);
+            themes.addView(item, p);
         }
-        sb.append("\n⭐ Favourite • 🕘 Recent • Search\n🕘 History with copy/delete\n🎨 Dark / Mid / Light / System\n🔄 In-app update");
-        new AlertDialog.Builder(this).setTitle("🌟 সব Feature")
-            .setMessage(sb.toString()).setPositiveButton("OK",null).show();
+        themeCard.addView(themes);
+        content.addView(themeCard);
+
+        content.addView(sectionTitle("📐  Angle unit"));
+        LinearLayout angCard = card();
+        LinearLayout ang = row();
+        Button bd = deg ? pillBtn("DEG  (degrees)", th.eq1, th.eq2, th.eqText, 13, 999)
+                : pillBtn("DEG  (degrees)", th.card2, th.card, th.text, 13, 999);
+        Button br = !deg ? pillBtn("RAD  (radians)", th.eq1, th.eq2, th.eqText, 13, 999)
+                : pillBtn("RAD  (radians)", th.card2, th.card, th.text, 13, 999);
+        bd.setOnClickListener(v -> { deg = true; render(); });
+        br.setOnClickListener(v -> { deg = false; render(); });
+        LinearLayout.LayoutParams ap1 = lpw(1); ap1.height = dp(50); ap1.setMargins(0, 0, dp(5), 0);
+        LinearLayout.LayoutParams ap2 = lpw(1); ap2.height = dp(50); ap2.setMargins(dp(5), 0, 0, 0);
+        ang.addView(bd, ap1); ang.addView(br, ap2);
+        angCard.addView(ang);
+        content.addView(angCard);
+
+        content.addView(sectionTitle("🔄  Updates & more"));
+        LinearLayout rowsCard = card();
+        rowsCard.setPadding(dp(10), dp(6), dp(10), dp(6));
+        boolean auto = sp.getBoolean("auto_update", true);
+        rowsCard.addView(settingRow("🔄", catColors("Converter"), "Check update automatically",
+                "Look for a new version on open", auto ? "ON ●" : "○ OFF",
+                () -> { sp.edit().putBoolean("auto_update", !auto).apply(); render(); }));
+        rowsCard.addView(divider());
+        rowsCard.addView(settingRow("⬆️", catColors("Finance"), "Check for update now",
+                "Version " + VERSION + " installed", "›", () -> checkUpdate(true)));
+        rowsCard.addView(divider());
+        rowsCard.addView(settingRow("🌟", catColors("Math"), "সব Feature",
+                tools().size() + " tools + scientific calculator", "›", this::showFeatures));
+        rowsCard.addView(divider());
+        rowsCard.addView(settingRow("👨‍💻", catColors("Health"), "Developer Info",
+                "Md. Mashrafe Fardoush • আমার অন্য Appগুলো", "›", this::showDeveloper));
+        rowsCard.addView(divider());
+        rowsCard.addView(settingRow("🔒", catColors("Converter"), "Privacy",
+                "Offline • your data stays on your phone", "›", () -> {
+                    AlertDialog d = new AlertDialog.Builder(this)
+                            .setTitle("🔒 Privacy")
+                            .setMessage("My Calculator Pro works offline. Your calculations, history and favourites stay on your phone only. Internet is used only to check for app updates on GitHub. No personal data is collected or sent anywhere.")
+                            .setPositiveButton("OK", null).create();
+                    d.show(); styleDialog(d);
+                }));
+        content.addView(rowsCard);
+        TextView foot = tv("My Calculator Pro • Version " + VERSION + " • © 2026",
+                11, th.muted, false, Gravity.CENTER);
+        foot.setPadding(0, dp(18), 0, 0);
+        content.addView(foot);
     }
-    void showMenu(){
-        List<String> names=new ArrayList<>();
-        names.add("🧮 Calculator (Home)");
-        names.add("🔬 Scientific Calculator");
-        for(Tool t:tools())names.add(t.icon+" "+t.name+"  ("+t.cat+")");
-        names.add("🕘 History");names.add("🌟 সব Feature");
-        names.add("⚙️ Settings");names.add("👨‍💻 Developer Info");
-        new AlertDialog.Builder(this).setTitle("☰ Menu — সব Feature")
-            .setItems(names.toArray(new String[0]),(d,w)->{
-                if(w==0){sci=false;showPage("home");}
-                else if(w==1){sci=true;showPage("home");}
-                else if(w<2+tools().size())openTool(tools().get(w-2));
-                else if(w==2+tools().size())showPage("history");
-                else if(w==3+tools().size())showFeatures();
-                else if(w==4+tools().size())showPage("settings");
-                else showDeveloper();
-            }).show();
+
+    void showFeatures() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = col(); l.setPadding(dp(18), dp(16), dp(18), dp(10));
+        l.addView(tv("🌟  সব Feature", 19, th.text, true, Gravity.LEFT));
+        l.addView(tv("🧮 Basic + Scientific calculator (DEG/RAD, INV, ANS, % , !, π, e)",
+                13, th.muted, false, Gravity.LEFT));
+        for (String c : CATS) {
+            int[] cc = catColors(c);
+            LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+            head.addView(tv(catIcon(c) + "  " + c, 15, th.text, true, Gravity.LEFT));
+            head.addView(new View(this), lpw(1));
+            int cnt = 0;
+            for (Tool t : tools()) if (t.cat.equals(c)) cnt++;
+            head.addView(chip(cnt + "", cc[0], cc[1], 0xFFFFFFFF));
+            LinearLayout.LayoutParams hp = lp(-1, -2); hp.setMargins(0, dp(14), 0, dp(6));
+            l.addView(head, hp);
+            LinearLayout wrap = col();
+            LinearLayout r = null; int inRow = 0;
+            for (Tool t : tools()) {
+                if (!t.cat.equals(c)) continue;
+                if (inRow == 0) { r = row(); wrap.addView(r); }
+                TextView chipTv = tv(t.icon + " " + t.name, 11, th.text, true, Gravity.CENTER);
+                chipTv.setBackground(grad(th.card2, th.card, 999, cc[0]));
+                chipTv.setPadding(dp(10), dp(7), dp(10), dp(7));
+                LinearLayout.LayoutParams p = lp(-2, -2);
+                p.setMargins(dp(3), dp(3), dp(3), dp(3));
+                r.addView(chipTv, p);
+                inRow = (inRow + 1) % 2;
+            }
+            l.addView(wrap);
+        }
+        l.addView(tv("\n⭐ Favourite • 🕘 Recent • 🔍 Search\n🕘 History cards with copy/delete\n🎨 Dark / Mid / Light / System\n🔄 In-app update",
+                13, th.muted, false, Gravity.LEFT));
+        sv.addView(l);
+        AlertDialog d = new AlertDialog.Builder(this).setView(sv)
+                .setPositiveButton("OK", null).create();
+        d.show(); styleDialog(d);
     }
-    void showDeveloper(){
-        ScrollView sv=new ScrollView(this);
-        LinearLayout l=col();l.setPadding(dp(18),dp(14),dp(18),dp(14));
-        l.setGravity(Gravity.CENTER_HORIZONTAL);
-        ImageView iv=new ImageView(this);
-        try{iv.setImageResource(R.drawable.dev_photo);}catch(Exception ignored){}
-        l.addView(iv,lp(dp(96),dp(96)));
-        l.addView(tv("DESIGNED & DEVELOPED BY",11,th.muted,true,Gravity.CENTER));
-        l.addView(tv("Md. Mashrafe Fardoush",19,th.text,true,Gravity.CENTER));
-        l.addView(tv("My Calculator Pro • Version 1.0\nPlatform: Android\n© 2026",12,th.muted,false,Gravity.CENTER));
-        l.addView(tv("আমার অন্য Appগুলো",15,th.accent,true,Gravity.LEFT));
-        String[][] apps={
-            {"1","My Strength Builder","You are stronger than the urge.","https://github.com/Mashrafe0274/my-strength-builder-updates/releases/latest","Open Now"},
-            {"2","My Step Counter","Walk daily, stay healthy.","https://github.com/Mashrafe0274/MyStepCounter/releases/latest/download/MyStepCounter.apk","Open Now"},
-            {"3","My Expense","Track easily, spend wisely.","https://github.com/Mashrafe0274/MyExpense/releases/latest/download/MyExpense.apk","Open Now"},
-            {"4","My Social Tracker","All your social followers in one place.","https://github.com/Mashrafe0274/MySocialTracker/releases/latest/download/MySocialTracker.apk","Open Now"},
-            {"5","My Gaming App","Play, win, level up.","https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk","Play Now"},
-            {"6","My GK Master","Grow knowledge, be a Master.","https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk","Open Now"},
+
+    void showMenu() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = col(); l.setPadding(dp(16), dp(14), dp(16), dp(8));
+        l.addView(tv("☰  Menu — সব Feature", 18, th.text, true, Gravity.LEFT));
+        final AlertDialog[] holder = new AlertDialog[1];
+        java.util.function.BiConsumer<String, Runnable> addRow = (label, action) -> {
+            LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(ripple(grad(th.card2, th.card, 16, th.line), 16));
+            r.setPadding(dp(12), dp(11), dp(12), dp(11));
+            r.addView(tv(label, 14, th.text, false, Gravity.LEFT), lpw(1));
+            r.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
+            r.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); action.run(); });
+            pressFx(r);
+            LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(3), 0, dp(3));
+            l.addView(r, p);
         };
-        for(String[] a:apps){
-            LinearLayout r=row();r.setGravity(Gravity.CENTER_VERTICAL);
-            r.setBackground(bg(th.card,14,th.line));r.setPadding(dp(10),dp(8),dp(10),dp(8));
-            r.addView(tv(a[0],15,th.accent,true,Gravity.CENTER),lp(dp(30),dp(40)));
-            LinearLayout mid=col();
-            mid.addView(tv(a[1],14,th.text,true,Gravity.LEFT));
-            mid.addView(tv(a[2],11,th.muted,false,Gravity.LEFT));
-            r.addView(mid,lpw(1));
-            Button open=btn(a[4],a[4].equals("Play Now")?th.accent:th.eq,
-                a[4].equals("Play Now")?th.accentText:th.eqText,12);
-            final String url=a[3];
-            open.setOnClickListener(v->startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url))));
-            r.addView(open,lp(dp(84),dp(42)));
-            LinearLayout.LayoutParams p=lp(-1,-2);p.setMargins(0,dp(4),0,dp(4));
-            l.addView(r,p);
+        addRow.accept("🧮  Calculator (Home)", () -> { sci = false; showPage("home"); });
+        addRow.accept("🔬  Scientific Calculator", () -> { sci = true; showPage("home"); });
+        for (Tool t : tools())
+            addRow.accept(t.icon + "  " + t.name + "   (" + t.cat + ")", () -> openTool(t));
+        addRow.accept("🕘  History", () -> showPage("history"));
+        addRow.accept("🌟  সব Feature", this::showFeatures);
+        addRow.accept("⚙️  Settings", () -> showPage("settings"));
+        addRow.accept("👨‍💻  Developer Info", this::showDeveloper);
+        sv.addView(l);
+        AlertDialog d = new AlertDialog.Builder(this).setView(sv)
+                .setNegativeButton("Close", null).create();
+        holder[0] = d;
+        d.show(); styleDialog(d);
+    }
+
+    void showDeveloper() {
+        ScrollView sv = new ScrollView(this);
+        LinearLayout l = col(); l.setPadding(dp(18), dp(16), dp(18), dp(12));
+        l.setGravity(Gravity.CENTER_HORIZONTAL);
+        // gradient identity header
+        LinearLayout head = col(); head.setGravity(Gravity.CENTER_HORIZONTAL);
+        head.setBackground(grad3(0xFF0A3D28, 0xFF116B42, 0xFF0E5A63, 26, 0xFFD9A62E));
+        head.setElevation(dp(8));
+        head.setPadding(dp(16), dp(18), dp(16), dp(16));
+        ImageView iv = new ImageView(this);
+        try { iv.setImageResource(R.drawable.dev_photo); } catch (Exception ignored) {}
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        iv.setClipToOutline(true);
+        iv.setOutlineProvider(new ViewOutlineProvider() {
+            @Override public void getOutline(View view, Outline outline) {
+                outline.setOval(0, 0, view.getWidth(), view.getHeight());
+            }
+        });
+        FrameLayout ring = new FrameLayout(this);
+        ring.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+        ring.setElevation(dp(6));
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(92), dp(92));
+        ip.gravity = Gravity.CENTER; ring.addView(iv, ip);
+        head.addView(ring, lp(dp(104), dp(104)));
+        TextView cap = tv("DESIGNED & DEVELOPED BY", 10, 0xFFF2D98C, true, Gravity.CENTER);
+        cap.setLetterSpacing(0.22f); cap.setPadding(0, dp(12), 0, 0);
+        head.addView(cap);
+        head.addView(tv("Md. Mashrafe Fardoush", 20, 0xFFFFF8E7, true, Gravity.CENTER));
+        head.addView(tv("My Calculator Pro • Version " + VERSION + "\nPlatform: Android  •  © 2026",
+                12, 0xFFC9D8C5, false, Gravity.CENTER));
+        l.addView(head, lp(-1, -2));
+        TextView appsTitle = tv("📱  আমার অন্য Appগুলো", 15, th.text, true, Gravity.LEFT);
+        appsTitle.setPadding(dp(2), dp(16), dp(2), dp(6));
+        l.addView(appsTitle);
+        String[][] apps = {
+            {"1", "My Strength Builder", "You are stronger than the urge.", "https://github.com/Mashrafe0274/my-strength-builder-updates/releases/latest", "Open Now"},
+            {"2", "My Step Counter", "Walk daily, stay healthy.", "https://github.com/Mashrafe0274/MyStepCounter/releases/latest/download/MyStepCounter.apk", "Open Now"},
+            {"3", "My Expense", "Track easily, spend wisely.", "https://github.com/Mashrafe0274/MyExpense/releases/latest/download/MyExpense.apk", "Open Now"},
+            {"4", "My Social Tracker", "All your social followers in one place.", "https://github.com/Mashrafe0274/MySocialTracker/releases/latest/download/MySocialTracker.apk", "Open Now"},
+            {"5", "My Gaming App", "Play, win, level up.", "https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk", "Play Now"},
+            {"6", "My GK Master", "Grow knowledge, be a Master.", "https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk", "Open Now"},
+        };
+        String[] cats = {"Health", "Health", "Finance", "Converter", "Math", "Math"};
+        for (int i = 0; i < apps.length; i++) {
+            String[] a = apps[i];
+            int[] cc = catColors(cats[i]);
+            LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(grad(th.card, th.card2, 20, th.line));
+            r.setElevation(dp(4));
+            r.setPadding(dp(12), dp(10), dp(12), dp(10));
+            TextView num = tv(a[0], 15, 0xFFFFFFFF, true, Gravity.CENTER);
+            num.setBackground(ovalGrad(cc[0], cc[1], 0));
+            num.setPadding(0, dp(9), 0, dp(9));
+            r.addView(num, lp(dp(42), dp(42)));
+            LinearLayout mid = col();
+            TextView t1 = tv(a[1], 14, th.text, true, Gravity.LEFT);
+            t1.setPadding(dp(12), 0, 0, 0); mid.addView(t1);
+            TextView t2 = tv(a[2], 11, th.muted, false, Gravity.LEFT);
+            t2.setPadding(dp(12), dp(1), 0, 0); mid.addView(t2);
+            r.addView(mid, lpw(1));
+            Button open = a[4].equals("Play Now")
+                    ? pillBtn(a[4], th.eq1, th.eq2, th.eqText, 12, 999)
+                    : pillBtn(a[4], th.op1, th.op2, th.opText, 12, 999);
+            final String url = a[3];
+            open.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+            r.addView(open, lp(dp(88), dp(42)));
+            LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(4), 0, dp(4));
+            l.addView(r, p);
         }
         sv.addView(l);
-        new AlertDialog.Builder(this).setView(sv)
-            .setPositiveButton("Close",null).show();
+        AlertDialog d = new AlertDialog.Builder(this).setView(sv)
+                .setPositiveButton("Close", null).create();
+        d.show(); styleDialog(d);
     }
 
     // ---------- update ----------
-    void checkUpdate(boolean manual){
-        UpdateChecker.check(this,(status,msg,version,changelog,url)->{
-            if(status.equals("update")){
-                new AlertDialog.Builder(this)
-                    .setTitle("Update available: Version "+version)
-                    .setMessage("What Is New In This Version\n\n"+changelog)
-                    .setPositiveButton("Update",(d,w)->UpdateChecker.downloadAndInstall(this,url,
-                        m->toast(m)))
-                    .setNegativeButton("Cancel",null).show();
-            }else if(manual){
+    void checkUpdate(boolean manual) {
+        UpdateChecker.check(this, (status, msg, version, changelog, url) -> {
+            if (status.equals("update")) {
+                AlertDialog d = new AlertDialog.Builder(this)
+                        .setTitle("🔄 Update available: Version " + version)
+                        .setMessage("What Is New In This Version\n\n" + changelog)
+                        .setPositiveButton("Update", (dd, w) ->
+                                UpdateChecker.downloadAndInstall(this, url, m -> toast(m)))
+                        .setNegativeButton("Cancel", null).create();
+                d.show(); styleDialog(d);
+            } else if (manual) {
                 toast(msg);
             }
         });
     }
-    @Override public void onBackPressed(){
-        if(page.startsWith("tool:"))showPage("tools");
-        else if(!page.equals("home"))showPage("home");
+    @Override public void onBackPressed() {
+        if (page.startsWith("tool:")) showPage("tools");
+        else if (!page.equals("home")) showPage("home");
         else super.onBackPressed();
     }
 }

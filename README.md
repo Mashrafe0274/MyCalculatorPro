@@ -7,6 +7,11 @@ tools. Favourite, Recent, Search, History, Dark/Mid/Light/System themes.
 Offline. Internet is used only for GitHub update checks. Currency rates
 are offline approximate and editable — not live.
 
+Design (v1.1): physical-calculator body — moulded casing/bezel, brand
+plate, solar strip, inset LCD panel, raised 3D keys — over a rich
+gradient page, icon-card tool grid, history cards and floating
+bottom navigation.
+
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
