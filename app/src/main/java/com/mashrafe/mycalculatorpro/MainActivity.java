@@ -280,7 +280,6 @@ public class MainActivity extends Activity {
         final int y = pageScrollMap.getOrDefault(page, 0);
         final String pg = page;
         pageScroll.post(() -> { if (pageScroll != null && pg.equals(page)) pageScroll.scrollTo(0, y); });
-        pageScroll.postDelayed(() -> { if (pageScroll != null && pg.equals(page)) pageScroll.scrollTo(0, y); }, 120);
         java.util.List<HorizontalScrollView> hs = new java.util.ArrayList<>();
         if (content != null) collectH(content, hs);
         for (int i = 0; i < hs.size(); i++) {
@@ -440,6 +439,14 @@ public class MainActivity extends Activity {
 
     /** Persist every piece of UI state so process death, rotation and
      *  theme/font changes never lose the user's place or inputs. */
+    String lastSavedState = null;
+    /** Debounced durable flush for typing paths that write prefs
+     *  with apply() (GPA/bazar/timer/currency rows). */
+    void flushPrefsSoon() {
+        handler.removeCallbacksAndMessages("persist");
+        handler.postDelayed(() -> { if (sp != null) sp.edit().commit(); },
+                "persist", 350);
+    }
     void saveState() {
         if (sp == null) return;
         try {
@@ -449,6 +456,8 @@ public class MainActivity extends Activity {
             o.put("male", male);
             o.put("toolSearch", toolSearch); o.put("toolCat", toolCat);
             o.put("historySearch", historySearch);
+            o.put("formulaSearch", formulaSearch);
+            o.put("toolCatFilter", toolCatFilter == null ? "" : toolCatFilter);
             org.json.JSONArray bs = new org.json.JSONArray();
             for (String pg : backStack) bs.put(pg);
             o.put("backStack", bs);
@@ -492,7 +501,13 @@ public class MainActivity extends Activity {
             org.json.JSONArray stale = new org.json.JSONArray();
             for (String v : staleResults) stale.put(v);
             o.put("staleResults", stale);
-            sp.edit().putString("ui_state", o.toString()).apply();
+            String json = o.toString();
+            if (!json.equals(lastSavedState)) {
+                lastSavedState = json;
+                // commit (not apply): inputs/result survive process
+                // death and force-stop, not just a clean exit.
+                sp.edit().putString("ui_state", json).commit();
+            }
         } catch (Exception ignored) {}
     }
     void restoreState() {
@@ -508,6 +523,9 @@ public class MainActivity extends Activity {
             toolSearch = o.optString("toolSearch", "");
             toolCat = o.optString("toolCat", "All");
             historySearch = o.optString("historySearch", "");
+            formulaSearch = o.optString("formulaSearch", "");
+            String tcf = o.optString("toolCatFilter", "");
+            toolCatFilter = tcf.isEmpty() ? null : tcf;
             org.json.JSONArray bs = o.optJSONArray("backStack");
             if (bs != null) for (int i = 0; i < bs.length(); i++) backStack.addLast(bs.optString(i));
             org.json.JSONObject ti = o.optJSONObject("toolInputs");
@@ -604,10 +622,10 @@ public class MainActivity extends Activity {
         Runnable r = new Runnable() { public void run() {
             p[0] += 10; pb.setProgress(p[0]);
             if (p[0] < 100) handler.postDelayed(this, "splash", 160);
-            else { splashShowing = false; buildMain(); }
+            else { splashShowing = false; transitionDir = 2; buildMain(); }
         }};
         handler.postDelayed(r, "splash", 160);
-        l.setOnClickListener(v -> { handler.removeCallbacksAndMessages("splash"); splashShowing = false; buildMain(); });
+        l.setOnClickListener(v -> { handler.removeCallbacksAndMessages("splash"); splashShowing = false; transitionDir = 2; buildMain(); });
     }
 
     // ---------- design-system helpers ----------
@@ -777,6 +795,10 @@ public class MainActivity extends Activity {
         if (d.getWindow() != null) {
             d.getWindow().setBackgroundDrawable(grad(th.card, th.card2, 26, th.line));
             d.getWindow().setDimAmount(0.55f);
+            // Smooth popup scale/fade (system dialog animation),
+            // skipped when the user reduced motion.
+            if (!reducedMotion())
+                d.getWindow().setWindowAnimations(android.R.style.Animation_Dialog);
         }
         // Theme the default title/message/buttons too — custom views
         // inside keep their own intentional colours.
@@ -792,6 +814,17 @@ public class MainActivity extends Activity {
         if (neu != null) { neu.setTextColor(th.muted); neu.setAllCaps(false); }
     }
 
+    // Page transition direction: 1 forward slide, -1 Back slide,
+    // 2 tab fade, 0 rebuild in place (selector/theme/refresh — no
+    // animation, no flicker).
+    int transitionDir = 0;
+    boolean reducedMotion() {
+        try {
+            return android.provider.Settings.Global.getFloat(
+                    getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f;
+        } catch (Exception e) { return false; }
+    }
     // ---------- shell: gradient page + banner header + floating nav ----------
     void buildMain() {
         // A pending auto-recalculate belongs to the old page's views;
@@ -799,7 +832,11 @@ public class MainActivity extends Activity {
         handler.removeCallbacksAndMessages("autocalc");
         handler.removeCallbacksAndMessages("backspace");
         if (mainBuilt && page.equals(builtPage)) captureScroll();
-        root.removeAllViews();
+        // Flicker fix: the window/root always carry the theme
+        // background, and the old page stays on screen until the new
+        // page is fully built — never a black/white flash between.
+        root.setBackground(grad3(th.bg1, th.bg2, th.bg3, 0, 0));
+        getWindow().setBackgroundDrawable(grad3(th.bg1, th.bg2, th.bg3, 0, 0));
         getWindow().setStatusBarColor(th.bg1);
         getWindow().setNavigationBarColor(th.bg3);
         if (!th.dark) {
@@ -835,9 +872,39 @@ public class MainActivity extends Activity {
             main.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         if (!landscapeHome) main.addView(bottomNav());
-        root.addView(main, fill());
+        // Build the whole new page BEFORE swapping it in, so the old
+        // page never disappears into a blank/flashing frame.
+        View oldMain = root.getChildCount() > 0 ? root.getChildAt(0) : null;
         mainBuilt = true; builtPage = page;
         render();
+        int dir = transitionDir; transitionDir = 0;
+        boolean animate = dir != 0 && oldMain != null && !reducedMotion()
+                && !splashShowing;
+        if (animate) {
+            // Smooth professional crossfade + gentle slide; forward
+            // enters from the right, Back from the left, tabs fade.
+            // Opaque slide (no alpha): old page never shows through
+            // the new one — no duplicated text/overlap mid-transition.
+            main.setAlpha(1f);
+            main.setTranslationX(dir == 2 ? 0 : dp(36) * dir);
+            main.setTranslationY(dir == 2 ? dp(10) : 0);
+            root.addView(main, fill());
+            main.animate().translationX(0f).translationY(0f).setDuration(190)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator())
+                    .withEndAction(() -> {
+                        if (oldMain.getParent() == root) root.removeView(oldMain);
+                        main.setAlpha(1f); main.setTranslationX(0f); main.setTranslationY(0f);
+                    }).start();
+            // Safety: never leave the old page stacked underneath.
+            handler.postDelayed(() -> {
+                if (oldMain.getParent() == root && root.getChildCount() > 1)
+                    root.removeView(oldMain);
+            }, 320);
+        } else {
+            root.removeAllViews();
+            main.setAlpha(1f); main.setTranslationX(0f); main.setTranslationY(0f);
+            root.addView(main, fill());
+        }
         if (savedScrollY > 0) { pageScrollMap.put(page, savedScrollY); savedScrollY = 0; }
         restoreScroll();
         // Notification permission is asked once the main UI is up,
@@ -933,7 +1000,14 @@ public class MainActivity extends Activity {
         if (backStack.isEmpty() || !backStack.peekLast().equals(page))
             backStack.addLast(page);
         while (backStack.size() > 50) backStack.removeFirst();
-        page = p; saveState(); buildMain();
+        boolean tabSwitch = isTabPage(page) && isTabPage(p);
+        page = p; saveState();
+        transitionDir = tabSwitch ? 2 : 1;
+        buildMain();
+    }
+    boolean isTabPage(String p) {
+        return p.equals("home") || p.equals("tools")
+                || p.equals("history") || p.equals("settings");
     }
     /** One Back step. Pops the exact previous page (even when the
      *  current page is Home); with an empty trail a non-Home page goes
@@ -946,8 +1020,8 @@ public class MainActivity extends Activity {
             String candidate = backStack.removeLast();
             if (!candidate.equals(page)) { prev = candidate; break; }
         }
-        if (prev != null) { page = prev; buildMain(); return true; }
-        if (!page.equals("home")) { page = "home"; buildMain(); return true; }
+        if (prev != null) { page = prev; transitionDir = -1; buildMain(); return true; }
+        if (!page.equals("home")) { page = "home"; transitionDir = -1; buildMain(); return true; }
         return false;
     }
     String previousPageLabel() {
@@ -973,7 +1047,7 @@ public class MainActivity extends Activity {
     }
     void render() {
         content.removeAllViews();
-        content.setPadding(dp(14), dp(compact() ? 3 : 6), dp(14), dp(compact() ? 10 : 18));
+        content.setPadding(dp(14), dp(compact() ? 3 : 6), dp(14), dp(30));
         if (page.equals("home")) renderHome();
         else if (page.equals("tools")) renderTools();
         else if (page.equals("history")) renderHistory();
@@ -2295,6 +2369,82 @@ public class MainActivity extends Activity {
                 || id.equals("voice") || id.equals("stopwatch")
                 || id.equals("currency") || id.equals("liveprices");
     }
+
+    /** Clear one tool's saved inputs/result/selectors (Reset button).
+     *  History, favourites, tape and settings are untouched. */
+    void clearToolSaved(String id) {
+        toolInputs.remove(id); toolResults.remove(id);
+        staleResults.remove(id); extraSel.remove(id);
+        if (id.startsWith("conv")) {
+            int cat = Integer.parseInt(id.substring(4));
+            convSel[cat][0] = 0; convSel[cat][1] = 1;
+        }
+        SharedPreferences.Editor ed = sp.edit();
+        switch (id) {
+            case "gpa": ed.remove("gpa_rows"); break;
+            case "bazar": ed.remove("bazar_rows").remove("bazar_paid"); break;
+            case "voice": ed.remove("voice_manual"); break;
+            case "stopwatch":
+                swRunning = false; swAccum = 0; swStartAt = 0; swLaps.clear();
+                timerRunning = false; timerPaused = false;
+                timerEndAt = 0; timerTotalMs = 0; timerPausedLeft = 0;
+                cancelTimerAlarm();
+                ed.remove("timer_h").remove("timer_m").remove("timer_s");
+                break;
+            case "currency":
+                for (String k : new java.util.ArrayList<>(sp.getAll().keySet()))
+                    if (k.startsWith("any_")) ed.remove(k);
+                ed.remove("picker_search");
+                break;
+            case "liveprices":
+                for (String k : new java.util.ArrayList<>(sp.getAll().keySet()))
+                    if (k.startsWith("lp_")) ed.remove(k);
+                break;
+        }
+        ed.commit();
+        saveState();
+    }
+    /** Settings: clear every saved input/result in the whole app.
+     *  History, tape, favourites, theme and language stay. */
+    void clearAllSavedInputs() {
+        toolInputs.clear(); toolResults.clear();
+        staleResults.clear(); extraSel.clear();
+        for (int[] pair : convSel) { pair[0] = 0; pair[1] = 1; }
+        currSel[0] = 0; currSel[1] = 1;
+        expr = ""; justEvaluated = false;
+        toolSearch = ""; toolCatFilter = null;
+        historySearch = ""; formulaSearch = "";
+        SharedPreferences.Editor ed = sp.edit();
+        for (String k : new java.util.ArrayList<>(sp.getAll().keySet()))
+            if (k.startsWith("any_") || k.startsWith("lp_")
+                    || k.startsWith("last_used_"))
+                ed.remove(k);
+        ed.remove("gpa_rows").remove("bazar_rows").remove("bazar_paid")
+          .remove("voice_manual").remove("picker_search")
+          .remove("timer_h").remove("timer_m").remove("timer_s");
+        ed.commit();
+        saveState();
+    }
+    void confirmResetTool(Tool t) {
+        AlertDialog d = new AlertDialog.Builder(this)
+                .setTitle(L("এই tool reset করবেন?", "Reset this tool?"))
+                .setMessage(L("Save করা input আর result মুছে যাবে। History থাকবে।",
+                        "Saved inputs and result will be cleared. History stays."))
+                .setPositiveButton(L("হ্যাঁ, reset", "Yes, reset"), (dd, w) -> {
+                    clearToolSaved(t.id);
+                    toast(L("Reset হয়েছে ✓", "Reset ✓"));
+                    renderKeepScroll();
+                })
+                .setNegativeButton(L("না", "No"), null).create();
+        d.show(); styleDialog(d);
+    }
+    Button resetToolBtn(Tool t) {
+        Button b = pillBtn("↺  Reset", th.card, th.card2, th.muted, 13, 999);
+        b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        b.setContentDescription(L("Save করা input মুছুন", "Clear saved inputs"));
+        b.setOnClickListener(v -> confirmResetTool(t));
+        return b;
+    }
     void renderTool(Tool t) {
         if (isSpecialTool(t.id)) { renderSpecialTool(t); return; }
         int[] cc = catColors(t.cat);
@@ -2360,6 +2510,8 @@ public class MainActivity extends Activity {
                     toolInputs.put(t.id, arr);
                 }
                 arr[idx] = e.getText().toString();
+                handler.removeCallbacksAndMessages("persist");
+                handler.postDelayed(this::saveState, "persist", 350);
                 if (autoCalcRef[0] != null) { handler.removeCallbacksAndMessages("autocalc"); handler.postDelayed(autoCalcRef[0], "autocalc", 200); }
             });
             inputs[i] = e; form.addView(e, lp(-1, dp(compact() ? 46 : 54)));
@@ -2471,8 +2623,14 @@ public class MainActivity extends Activity {
         }
         Button calc = pillBtn("✦  Calculate", th.eq1, th.eq2, th.eqText, 17, 999);
         calc.setElevation(dp(8));
-        LinearLayout.LayoutParams cp = lp(-1, dp(58)); cp.topMargin = dp(16);
-        content.addView(calc, cp);
+        LinearLayout calcRow = row();
+        LinearLayout.LayoutParams cp = lpw(2); cp.height = dp(58);
+        cp.topMargin = dp(16); cp.setMargins(0, dp(16), dp(5), 0);
+        calcRow.addView(calc, cp);
+        LinearLayout.LayoutParams rsp = lpw(1); rsp.height = dp(58);
+        rsp.setMargins(dp(5), dp(16), 0, 0);
+        calcRow.addView(resetToolBtn(t), rsp);
+        content.addView(calcRow);
         // professional result card (whole-app system)
         LinearLayout resultCard = col();
         resultCard.setBackground(grad(th.disp1, th.disp2, 26, 0xFFD9A62E));
@@ -2498,6 +2656,10 @@ public class MainActivity extends Activity {
                 if (changed) markUsed(t.id);
                 resultCard.removeAllViews();
                 renderResultInto(resultCard, t, out, false);
+                if (changed && !reducedMotion()) {
+                    resultCard.setAlpha(0.82f);
+                    resultCard.animate().alpha(1f).setDuration(150).start();
+                }
                 saveState();
             } catch (Exception e) {
                 String prev = toolResults.get(t.id);
@@ -2512,8 +2674,6 @@ public class MainActivity extends Activity {
                 }
             }
         };
-        resultCard.setAlpha(0f);
-        resultCard.animate().alpha(1f).setDuration(280).start();
         content.addView(resultCard);
         LinearLayout actions = row();
         Button copyB = pillBtn("📋  Copy result", th.card, th.card2, th.text, 13, 999);
@@ -2690,6 +2850,7 @@ public class MainActivity extends Activity {
         android.app.Dialog d = new android.app.Dialog(this);
         LinearLayout box = col();
         box.setBackground(grad(th.card, th.card2, 26, th.line));
+        box.setElevation(dp(16));
         box.setPadding(dp(16), dp(14), dp(16), dp(12));
         box.addView(tv(title, 17, th.text, true, Gravity.START));
         EditText search = null;
@@ -2730,8 +2891,16 @@ public class MainActivity extends Activity {
                     if (pn.equals(options[i]))
                         r.addView(Icons.make(this, Icons.keyForPlanet(pn), 40, th.dark), lp(dp(40), dp(40)));
                 LinearLayout texts = col(); texts.setPadding(dp(10), 0, 0, 0);
-                texts.addView(tv(options[i], 15, sel ? th.eqText : th.text, sel, Gravity.START));
-                if (!sub.isEmpty()) texts.addView(tv(sub, 11, sel ? th.eqText : th.muted, false, Gravity.START));
+                TextView nameTv = tv(options[i], 15, sel ? th.eqText : th.text, sel, Gravity.START);
+                nameTv.setSingleLine(true);
+                nameTv.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                nameTv.setPadding(0, dp(1), 0, 0);
+                texts.addView(nameTv);
+                if (!sub.isEmpty()) {
+                    TextView subTv = tv(sub, 11, sel ? th.eqText : th.muted, false, Gravity.START);
+                    subTv.setSingleLine(true); subTv.setPadding(0, 0, 0, dp(1));
+                    texts.addView(subTv);
+                }
                 r.addView(texts, lpw(1));
                 if (sel) { r.addView(tv("✓", 18, th.eqText, true, Gravity.CENTER)); selView = r; }
                 r.setContentDescription(options[i] + (sel ? " selected" : ""));
@@ -2756,8 +2925,11 @@ public class MainActivity extends Activity {
         d.setCanceledOnTouchOutside(true);
         if (d.getWindow() != null) {
             d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            d.getWindow().setDimAmount(0.62f);
             d.getWindow().setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92),
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (!reducedMotion())
+                d.getWindow().setWindowAnimations(android.R.style.Animation_Dialog);
         }
         d.show();
     }
@@ -3302,6 +3474,9 @@ public class MainActivity extends Activity {
         ct.setPadding(dp(14), dp(2), 0, 0); mid.addView(ct);
         head.addView(mid, lpw(1));
         content.addView(head);
+        LinearLayout.LayoutParams sRsp = lp(-1, dp(44));
+        sRsp.topMargin = dp(8);
+        content.addView(resetToolBtn(t), sRsp);
         if (t.id.equals("voice") || t.id.equals("stopwatch") || t.id.equals("liveprices"))
             content.addView(lastLine(lastUsedLine(t.id)));
         if (t.note != null && !t.note.isEmpty()) {
@@ -3369,7 +3544,7 @@ public class MainActivity extends Activity {
                   .append(pair[1].getText().toString().trim()).append(',')
                   .append(pair[2].getText().toString().trim());
             }
-            sp.edit().putString("gpa_rows", sb.toString()).apply();
+            sp.edit().putString("gpa_rows", sb.toString()).apply(); flushPrefsSoon();
             if (gpaAutoRef[0] != null) {
                 handler.removeCallbacksAndMessages("autocalc");
                 handler.postDelayed(gpaAutoRef[0], "autocalc", 200);
@@ -3636,6 +3811,11 @@ public class MainActivity extends Activity {
         form.setLayoutParams(fp);
         form.addView(tv("অথবা লিখে দিন (voice না চললে)", 12, th.muted, true, Gravity.START));
         EditText manual = toolInput(ex(L("পাঁচ যোগ তিন", "five plus three")), true);
+        manual.setText(sp.getString("voice_manual", ""));
+        preserveOnType(manual, () -> {
+            sp.edit().putString("voice_manual", manual.getText().toString()).apply();
+            flushPrefsSoon();
+        });
         form.addView(manual, lp(-1, dp(56)));
         Button go = pillBtn("✦  হিসাব বসাও", th.eq1, th.eq2, th.eqText, 15, 999);
         go.setOnClickListener(v -> applyVoiceText(manual.getText().toString()));
@@ -3895,9 +4075,9 @@ public class MainActivity extends Activity {
         thIn.setText(sp.getString("timer_h", ""));
         tmIn.setText(sp.getString("timer_m", ""));
         tsIn.setText(sp.getString("timer_s", ""));
-        preserveOnType(thIn, () -> sp.edit().putString("timer_h", thIn.getText().toString()).apply());
-        preserveOnType(tmIn, () -> sp.edit().putString("timer_m", tmIn.getText().toString()).apply());
-        preserveOnType(tsIn, () -> sp.edit().putString("timer_s", tsIn.getText().toString()).apply());
+        preserveOnType(thIn, () -> { sp.edit().putString("timer_h", thIn.getText().toString()).apply(); flushPrefsSoon(); });
+        preserveOnType(tmIn, () -> { sp.edit().putString("timer_m", tmIn.getText().toString()).apply(); flushPrefsSoon(); });
+        preserveOnType(tsIn, () -> { sp.edit().putString("timer_s", tsIn.getText().toString()).apply(); flushPrefsSoon(); });
         LinearLayout.LayoutParams c1 = lpw(1); c1.height = dp(52);
         c1.setMargins(0, dp(6), dp(5), dp(4));
         LinearLayout.LayoutParams c2 = lpw(1); c2.height = dp(52);
@@ -4029,7 +4209,7 @@ public class MainActivity extends Activity {
                   .append('\t')
                   .append(pair[1].getText().toString().trim());
             }
-            sp.edit().putString("bazar_rows", sb.toString()).apply();
+            sp.edit().putString("bazar_rows", sb.toString()).apply(); flushPrefsSoon();
             if (bazarAutoRef[0] != null) {
                 handler.removeCallbacksAndMessages("autocalc");
                 handler.postDelayed(bazarAutoRef[0], "autocalc", 200);
@@ -4080,7 +4260,7 @@ public class MainActivity extends Activity {
         EditText paid = toolInput(ex("1000"), false);
         paid.setText(sp.getString("bazar_paid", ""));
         preserveOnType(paid, () -> {
-            sp.edit().putString("bazar_paid", paid.getText().toString().trim()).apply();
+            sp.edit().putString("bazar_paid", paid.getText().toString().trim()).apply(); flushPrefsSoon();
             if (bazarAutoRef[0] != null) {
                 handler.removeCallbacksAndMessages("autocalc");
                 handler.postDelayed(bazarAutoRef[0], "autocalc", 200);
@@ -4155,8 +4335,8 @@ public class MainActivity extends Activity {
         bazarAutoRef[0] = () -> {
             boolean any = !paid.getText().toString().trim().isEmpty();
             for (EditText[] pair : edits)
-                if (!pair[1].getText().toString().trim().isEmpty()
-                        || !pair[2].getText().toString().trim().isEmpty()) any = true;
+                if (!pair[0].getText().toString().trim().isEmpty()
+                        || !pair[1].getText().toString().trim().isEmpty()) any = true;
             if (!any) return;
             try {
                 double total = 0; int n = 0;
@@ -4569,7 +4749,7 @@ public class MainActivity extends Activity {
         EditText amount = toolInput(ex("1000"), false);
         amount.setText(sp.getString("any_amount", ""));
         preserveOnType(amount, () -> {
-            sp.edit().putString("any_amount", amount.getText().toString().trim()).apply();
+            sp.edit().putString("any_amount", amount.getText().toString().trim()).apply(); flushPrefsSoon();
             if (currAutoRef[0] != null) {
                 handler.removeCallbacksAndMessages("autocalc");
                 handler.postDelayed(currAutoRef[0], "autocalc", 200);
@@ -4713,7 +4893,7 @@ public class MainActivity extends Activity {
         final String manualKey = "any_manual_" + from + "_" + to;
         manual.setText(sp.getString(manualKey, ""));
         preserveOnType(manual, () -> {
-            sp.edit().putString(manualKey, manual.getText().toString().trim()).apply();
+            sp.edit().putString(manualKey, manual.getText().toString().trim()).apply(); flushPrefsSoon();
             if (currAutoRef[0] != null) {
                 handler.removeCallbacksAndMessages("autocalc");
                 handler.postDelayed(currAutoRef[0], "autocalc", 200);
@@ -4730,6 +4910,11 @@ public class MainActivity extends Activity {
         LinearLayout lookupRow = row();
         EditText symbolIn = toolInput(ex("PEPE"), true);
         symbolIn.setSingleLine(true);
+        symbolIn.setText(sp.getString("any_symbol", ""));
+        preserveOnType(symbolIn, () -> {
+            sp.edit().putString("any_symbol", symbolIn.getText().toString()).apply();
+            flushPrefsSoon();
+        });
         Button lookupBtn = pillBtn("🔍 খুঁজুন", th.op1, th.op2, th.opText, 14, 999);
         lookupBtn.setOnClickListener(v -> lookupCoin(symbolIn.getText().toString()));
         LinearLayout.LayoutParams lip = lpw(1); lip.height = dp(52);
@@ -5232,7 +5417,7 @@ public class MainActivity extends Activity {
                 "Offline • your data stays on your phone", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                             .setTitle("🔒 Privacy")
-                            .setMessage(L("বেশিরভাগ হিসাব offline হয়। History, tape, bazar, favourite ফোনেই থাকে। Internet ব্যবহার হয়: GitHub থেকে update check, currency/crypto/gold/silver live দাম আনা। Voice হিসাব ফোনের নিজের speech recognition দিয়ে হয়, কোনো ফোনে internet লাগতে পারে। Timer/update notification ফোনেই তৈরি হয়। এই app আপনার ব্যক্তিগত তথ্য সংগ্রহ বা কোথাও পাঠায় না। Backup share করলে সেটা আপনি যেখানে পাঠাবেন সেখানেই যাবে।", "Most calculations work offline. History, tape, bazar and favourites stay on your phone. Internet is used for GitHub update checks and live currency/crypto/gold/silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer/update notifications are created on-device. This app does not collect or send personal data. A backup goes only where you share it."))
+                            .setMessage(L("বেশিরভাগ হিসাব offline হয়। History, tape, bazar, favourite আর প্রতিটা tool-এর শেষ input/result ফোনেই থাকে (local), যাতে app থেকে বের হয়ে আবার এলে একই হিসাব দেখা যায়। Internet ব্যবহার হয়: GitHub থেকে update check, currency/crypto/gold/silver live দাম আনা। Voice হিসাব ফোনের নিজের speech recognition দিয়ে হয়, কোনো ফোনে internet লাগতে পারে। Timer/update notification ফোনেই তৈরি হয়। এই app আপনার ব্যক্তিগত তথ্য সংগ্রহ বা কোথাও পাঠায় না। Backup-এ save করা input-ও থাকে; share করলে সেটা আপনি যেখানে পাঠাবেন সেখানেই যাবে। Settings থেকে save করা input যেকোনো সময় মোছা যায়।", "Most calculations work offline. History, tape, bazar, favourites and each tool's last inputs/result stay on your phone (local only), so reopening the app shows the same calculation. Internet is used for GitHub update checks and live currency/crypto/gold/silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer/update notifications are created on-device. This app does not collect or send personal data. A backup also includes saved inputs and goes only where you share it. Saved inputs can be cleared anytime in Settings."))
                             .setPositiveButton("OK", null).create();
                     d.show(); styleDialog(d);
                 }));
@@ -5289,8 +5474,24 @@ public class MainActivity extends Activity {
                     d.show(); styleDialog(d);
                 }));
         rowsCard.addView(divider());
+        rowsCard.addView(settingRow("🧹", catColors("🧮 গণিত"),
+                L("Save করা input মুছুন", "Clear saved inputs"),
+                L("সব tool-এর শেষ input/result মুছবে; history থাকবে",
+                        "Clears last inputs/results of all tools; history stays"),
+                "›", () -> {
+                    AlertDialog d = new AlertDialog.Builder(this)
+                        .setTitle(L("Save করা input মুছবেন?", "Clear saved inputs?"))
+                        .setMessage(L("সব tool-এর save করা input আর result মুছে যাবে। History, tape, favourite থাকবে।",
+                                "Saved inputs and results of all tools will be cleared. History, tape and favourites stay."))
+                        .setPositiveButton(L("হ্যাঁ, মুছুন", "Yes, clear"), (dd, w) -> {
+                            clearAllSavedInputs(); renderKeepScroll();
+                            toast(L("Save করা input মোছা হয়েছে ✓", "Saved inputs cleared ✓")); })
+                        .setNegativeButton(L("না", "No"), null).create();
+                    d.show(); styleDialog(d);
+                }));
+        rowsCard.addView(divider());
         rowsCard.addView(settingRow("💾", catColors("🏠 জমি ও নির্মাণ"), "Backup / Export",
-                L("History, tape, bazar, favourite backup share করুন", "Share a backup of history, tape, bazar, favourites"), "›", () -> {
+                L("History, tape, bazar, favourite ও save করা input backup share করুন", "Share a backup of history, tape, bazar, favourites and saved inputs"), "›", () -> {
                     try {
                         org.json.JSONObject o = new org.json.JSONObject();
                         o.put("app", "MyCalculatorPro"); o.put("version", VERSION);
@@ -5304,6 +5505,17 @@ public class MainActivity extends Activity {
                         o.put("theme", themeMode); o.put("lang", langMode);
                         saveState();
                         o.put("ui_state", sp.getString("ui_state", ""));
+                        org.json.JSONObject savedIn = new org.json.JSONObject();
+                        for (java.util.Map.Entry<String, ?> e : sp.getAll().entrySet()) {
+                            String k = e.getKey();
+                            if ((k.startsWith("any_") || k.startsWith("lp_")
+                                    || k.startsWith("timer_")
+                                    || k.equals("voice_manual")
+                                    || k.equals("picker_search"))
+                                    && e.getValue() instanceof String)
+                                savedIn.put(k, e.getValue());
+                        }
+                        o.put("saved_inputs", savedIn);
                         Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
                         i.putExtra(Intent.EXTRA_TEXT, "MCP-BACKUP:" + o.toString());
                         startActivity(Intent.createChooser(i, "Backup / Export"));
@@ -5339,7 +5551,19 @@ public class MainActivity extends Activity {
                                 ed.putStringSet("favs", f);
                                 if (!o.optString("ui_state", "").isEmpty())
                                     ed.putString("ui_state", o.optString("ui_state"));
-                                ed.apply();
+                                org.json.JSONObject savedIn = o.optJSONObject("saved_inputs");
+                                if (savedIn != null) {
+                                    java.util.Iterator<String> it = savedIn.keys();
+                                    while (it.hasNext()) {
+                                        String k = it.next();
+                                        if (k.startsWith("any_") || k.startsWith("lp_")
+                                                || k.startsWith("timer_")
+                                                || k.equals("voice_manual")
+                                                || k.equals("picker_search"))
+                                            ed.putString(k, savedIn.optString(k));
+                                    }
+                                }
+                                ed.commit();
                                 restoreState();
                                 toast(L("Restore হয়েছে ✓", "Restored ✓"));
                                 renderKeepScroll();
@@ -5812,7 +6036,13 @@ public class MainActivity extends Activity {
             default: priceEx = "100"; break;
         }
         EditText in = toolInput(ex(priceEx), false);
-        in.setText(val);
+        // Unsaved draft survives exit too; Save promotes it to the price.
+        in.setText(sp.getString("lp_" + key + "_draft", val));
+        preserveOnType(in, () -> {
+            sp.edit().putString("lp_" + key + "_draft",
+                    in.getText().toString()).apply();
+            flushPrefsSoon();
+        });
         Button save = pillBtn(L("Save", "Save"), th.eq1, th.eq2, th.eqText, 13, 999);
         save.setOnClickListener(v -> {
             String t = ExtraTools.banglaDigitsToAscii(in.getText().toString().trim());
@@ -5820,7 +6050,8 @@ public class MainActivity extends Activity {
                 double dv = Double.parseDouble(t);
                 if (!(dv > 0)) throw new Exception();
                 sp.edit().putString("lp_" + key, t)
-                        .putLong("lp_" + key + "_at", System.currentTimeMillis()).apply();
+                        .remove("lp_" + key + "_draft")
+                        .putLong("lp_" + key + "_at", System.currentTimeMillis()).commit();
                 markUsed("liveprices"); toast(L("Save হয়েছে ✓", "Saved ✓"));
                 renderKeepScroll();
             } catch (Exception e) { toast(L("সঠিক দাম বসান", "Enter a valid price")); }
@@ -6033,7 +6264,7 @@ UpdateChecker.snooze(this, 24L*3600*1000, version);
     @Override public void onBackPressed() {
         if (splashShowing) {
             handler.removeCallbacksAndMessages("splash");
-            splashShowing = false; buildMain(); return;
+            splashShowing = false; transitionDir = 2; buildMain(); return;
         }
         // Back returns to the exact previous page — including from a
         // Home reached via a tab. The app exits only from Home when

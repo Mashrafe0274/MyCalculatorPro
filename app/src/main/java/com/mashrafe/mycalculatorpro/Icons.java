@@ -639,13 +639,27 @@ public final class Icons {
             arc(g, 50, 58, 27, 200, 130, 6, 0x55B26A2E);
             arc(g, 50, 50, 17, 300, 120, 5, 0x66FFF3E0);
         } else if (name.equals("earth")) {
-            gc(g, 50, 50, 34, 0xFF81D4FA, 0xFF1565C0);
-            int land = 0xFF43A047, land2 = 0xFF66BB6A;
-            e(g, 38, 40, 13, 9, land); e(g, 46, 34, 8, 6, land2);
-            e(g, 62, 58, 11, 13, land); e(g, 58, 50, 7, 6, land2);
-            e(g, 34, 64, 6, 5, land2);
-            arc(g, 50, 50, 26, 210, 80, 4.5f, 0x88FFFFFF);
-            arc(g, 50, 50, 20, 20, 70, 4, 0x77FFFFFF);
+            // Deep ocean sphere with recognisable continent shapes
+            // (Africa/Europe/Asia side), not cartoon green spots.
+            gc(g, 50, 50, 34, 0xFF4FA3E0, 0xFF0B3D91);
+            g.save();
+            Path eclip = new Path(); eclip.addCircle(50, 50, 34, Path.Direction.CW);
+            g.clipPath(eclip);
+            int land = 0xFF2E7D32, land2 = 0xFF558B2F, dry = 0xFFC2A15C;
+            // Africa
+            pl(g, land, 42,38, 56,36, 60,44, 56,52, 52,66, 47,72, 43,60, 40,48);
+            pl(g, dry, 43,40, 55,38, 58,44, 48,47, 42,45); // Sahara
+            // Europe + Asia
+            pl(g, land2, 36,30, 48,24, 66,26, 78,34, 70,42, 58,38, 46,36, 38,36);
+            pl(g, land, 60,42, 72,44, 68,54, 62,50); // SE Asia
+            e(g, 30, 52, 5, 8, land2); // South America edge
+            // cloud swirls
+            arc(g, 50, 44, 28, 195, 75, 3.5f, 0x99FFFFFF);
+            arc(g, 50, 62, 25, 15, 85, 3.5f, 0x88FFFFFF);
+            arc(g, 50, 54, 30, 300, 55, 3, 0x77FFFFFF);
+            e(g, 50, 18, 10, 3.5f, 0xFFFFFFFF); // polar ice
+            g.restore();
+            ring(g, 50, 50, 34.5f, 1.6f, 0x665FB4E8); // atmosphere rim
         } else if (name.equals("mars")) {
             gc(g, 50, 50, 33, 0xFFFFAB91, 0xFFC1440E);
             e(g, 50, 20, 11, 5.5f, 0xFFFFF3E0); // polar cap
@@ -718,10 +732,6 @@ public final class Icons {
             arc(g, 50, 66, 24, 30, 110, 4, 0x44A85E28);
             shadeSphere(g, 33);
         } else if (name.equals("earth")) {
-            e(g, 40, 44, 7, 5, 0xFF8D6E63); e(g, 64, 62, 6, 5, 0xFF8D6E63); // brown land
-            arc(g, 50, 40, 27, 200, 70, 3.5f, 0xAAFFFFFF);
-            arc(g, 50, 62, 24, 20, 80, 3.5f, 0x99FFFFFF);
-            e(g, 50, 19, 9, 3.5f, 0xFFFFFFFF); // polar ice
             shadeSphere(g, 34);
         } else if (name.equals("mars")) {
             e(g, 52, 62, 14, 5, 0x668E2F08); // dark basalt band
@@ -1483,8 +1493,8 @@ public final class Icons {
             pl(g, 0xFF80CBC4, 14, 46, 86, 46, 83, 58, 17, 58);
             for (int i = 0; i < 4; i++) ln(g, 30 + i * 13, 50, 33 + i * 11, 82, 4, 0xFF00796B);
             break;
-        case "planet": // planet weight: Saturn + kg badge
-            planet(g, "saturn", dark);
+        case "planet": // planet weight: Earth + kg badge
+            planet(g, "earth", dark);
             gc(g, 76, 76, 17, 0xFFFF8A65, 0xFFD84315);
             tx(g, "kg", 76, 77, 16, 0xFFFFFFFF);
             break;

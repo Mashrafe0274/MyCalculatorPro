@@ -47,9 +47,17 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 520 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 525 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.
 
 Every input box shows a small generic example placeholder
 (e.g. Obtained marks → "Example: 85") in Bangla/English by language;
 the label stays above the box and the example disappears on typing.
+
+Every tool remembers its last inputs, selector choices and result
+(local only, on the phone): exit the app, reopen the same tool and
+the same calculation is shown and recomputed. Each tool has a Reset
+button; Settings can clear all saved inputs. Backup includes saved
+inputs only when the user shares a backup. Page/tab/popup/result
+transitions are smooth fade/slide with no flicker, and respect the
+system reduced-motion setting.

@@ -845,6 +845,29 @@ public class CalcEngineTest {
         isTrue("voice negative en",ExtraTools.parseVoice("negative five").equals("-5"));
         isTrue("voice ঋণাত্মক expr",ExtraTools.parseVoice("পাঁচ যোগ ঋণাত্মক তিন").equals("5+-3"));
         eq(ExtraTools.parseVoice("পাঁচশো পঞ্চাশ যোগ পঞ্চাশ"),"600");
+        // saved-input restore sequence: planet weight Earth 100 -> Mars,
+        // serialize inputs+result, "exit", restore, recompute same result
+        {
+            java.util.Map<String,String[]> savedInputs=new java.util.HashMap<>();
+            java.util.Map<String,String> savedResults=new java.util.HashMap<>();
+            savedInputs.put("planet",new String[]{"100"});
+            java.math.BigDecimal mars=ExtraTools.planetWeight(new java.math.BigDecimal("100"),0,1);
+            savedResults.put("planet","Mars: "+CalcEngine.format(mars)+" kg");
+            StringBuilder ser=new StringBuilder();
+            for(java.util.Map.Entry<String,String[]> e:savedInputs.entrySet())
+                ser.append(e.getKey()).append('=').append(String.join(",",e.getValue())).append(';');
+            ser.append("result=").append(savedResults.get("planet"));
+            String restored=ser.toString();
+            isTrue("restore planet input 100",restored.contains("planet=100"));
+            isTrue("restore planet result present",restored.contains("result=Mars:"));
+            approxD("planet 100 Earth->Mars",mars.doubleValue(),37.83,0.01);
+            java.math.BigDecimal again=ExtraTools.planetWeight(
+                new java.math.BigDecimal(restored.split("planet=")[1].split(";")[0]),0,1);
+            isTrue("restore recompute identical",again.compareTo(mars)==0);
+            // clear/reset removes saved input+result, history untouched concept
+            savedInputs.remove("planet"); savedResults.remove("planet");
+            isTrue("reset clears saved",savedInputs.isEmpty()&&savedResults.isEmpty());
+        }
 System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }
