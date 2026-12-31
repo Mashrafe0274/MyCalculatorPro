@@ -6,7 +6,7 @@ tools in 8 categories:
 
 - 💰 টাকা ও বাজার (14) — Loan/EMI with month-by-month schedule,
   interest, discount (with reverse), profit/loss, detailed Zakat,
-  tax/VAT, currency, tip & split, salary, unit-price compare,
+  tax/VAT, any-to-any currency+crypto converter (live rates), tip & split, salary, unit-price compare,
   electricity bill estimate, fuel cost, gold (ভরি/আনা/রতি)
 - 🏠 জমি ও নির্মাণ (2) — land (শতাংশ/কাঠা/বিঘা/একর/ছটাক/গণ্ডা),
   wall construction estimate
@@ -25,8 +25,10 @@ Search (Bangla + English, searches all categories), Favourite,
 Recent, History, Dark/Mid/Light/System themes. Back returns to the
 previous page; exits only from Home.
 
-Offline. Internet is used only for GitHub update checks. Currency
-rates are offline approximate and editable — not live. Electricity
+Internet is used for GitHub update checks and live currency/crypto
+rates (ExchangeRate-API daily fiat rates, Binance public crypto
+prices), cached offline with their date; manual rate override is
+available. Prices are information only, not financial advice. Electricity
 and construction results are estimates. Voice calculation uses the
 phone's own speech recognition.
 
@@ -38,5 +40,5 @@ and floating bottom navigation.
 Developer: Md. Mashrafe Fardoush
 
 ## Tests
-`tests/CalcEngineTest.java` — 283 JVM self-tests for arithmetic,
+`tests/CalcEngineTest.java` — 295 JVM self-tests for arithmetic,
 finance, health, converters, math and the everyday tools.

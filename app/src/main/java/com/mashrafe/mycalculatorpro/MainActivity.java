@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static String VERSION = "2.1"; // set from PackageInfo in onCreate (single source)
+    static String VERSION = "2.2"; // set from PackageInfo in onCreate (single source)
 
     // ---------- theme ----------
     static class Th {
@@ -596,6 +596,20 @@ public class MainActivity extends Activity {
             // starts at the top — header first, items right below.
             sv.setFillViewport(false);
             sv.addView(content, new FrameLayout.LayoutParams(-1, -2));
+            // Pull-to-refresh on converter / tools: drag down from top.
+            final float[] downY = {0};
+            sv.setOnTouchListener((v, ev) -> {
+                if (page.equals("tool:currency") || page.equals("tools")) {
+                    if (ev.getAction() == MotionEvent.ACTION_DOWN)
+                        downY[0] = ev.getY();
+                    else if (ev.getAction() == MotionEvent.ACTION_UP
+                            && sv.getScrollY() == 0
+                            && ev.getY() - downY[0] > dp(90)) {
+                        refreshRates();
+                    }
+                }
+                return false;
+            });
             main.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
         }
         if (!landscapeHome) main.addView(bottomNav());
@@ -1230,7 +1244,7 @@ public class MainActivity extends Activity {
         l.add(new Tool("profit","Profit / Loss","💰 টাকা ও বাজার","⚖️",new String[]{"Cost price","Selling price"},""));
         l.add(new Tool("zakat","Zakat (বিস্তারিত)","💰 টাকা ও বাজার","🤲",new String[]{"Cash / bank money","Gold (gram)","Gold price per gram","Silver (gram)","Silver price per gram","Business goods value","Debts to pay (optional)"},"সোনা, রুপা, নগদ টাকা ও ব্যবসার মাল মিলিয়ে যাকাত 2.5%। Nisab = 87.48g সোনা বা 612.36g রুপার দাম; দুটো দামই দিলে ছোট nisab ধরা হয়। ঋণ বাদ দিয়ে হিসাব হয়।"));
         l.add(new Tool("tax","Tax / VAT","💰 টাকা ও বাজার","🧾",new String[]{"Amount","Tax %"},"Shows amount with tax added and tax removed."));
-        l.add(new Tool("currency","Currency Converter","💰 টাকা ও বাজার","💱",new String[]{"Amount"},"Offline approximate rates — you can edit the rate. Not live."));
+        l.add(new Tool("currency","Currency Converter","💰 টাকা ও বাজার","💱",new String[]{},"যেকোনো থেকে যেকোনো — BDT→ETH, BDT→INR, USD→BTC। 20টা currency + 12টা crypto, live rate, manual rate-ও বসানো যায়।"));
         l.add(new Tool("split","Tip & Split Bill","💰 টাকা ও বাজার","🍽️",new String[]{"Bill amount","Tip %","People"},""));
         l.add(new Tool("bmi","BMI","❤️ শরীর","❤️",new String[]{"Weight (kg)","Height (cm)"},"WHO categories for adults (18+). Source: WHO."));
         l.add(new Tool("bmr","BMR & Calories","❤️ শরীর","🔥",new String[]{"Weight (kg)","Height (cm)","Age (years)"},"Mifflin–St Jeor formula for adults (18+). Choose Male/Female below."));
@@ -1336,7 +1350,7 @@ public class MainActivity extends Activity {
             case "profit": return base + " লাভ ক্ষতি";
             case "zakat": return base + " যাকাত জাকাত";
             case "tax": return base + " কর ভ্যাট ট্যাক্স";
-            case "currency": return base + " টাকা ডলার মুদ্রা currency taka dollar";
+            case "currency": return base + " টাকা ডলার মুদ্রা currency taka dollar rate live bitcoin বিটকয়েন crypto usdt btc eth bnb digital coin converter";
             case "split": return base + " বিল ভাগ টিপ";
             case "bmi": return base + " ওজন উচ্চতা";
             case "bmr": return base + " ক্যালরি calorie";
@@ -1396,9 +1410,17 @@ public class MainActivity extends Activity {
     }
 
     void renderTools() {
+        LinearLayout titleRow = row(); titleRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = tv("🧰  All Tools", 22, th.text, true, Gravity.START);
         title.setPadding(dp(2), dp(6), dp(2), 0);
-        content.addView(title);
+        titleRow.addView(title, lpw(1));
+        Button refreshTools = pillBtn(
+                (fetchingRates || fetchingCoins) ? "⏳ Refresh…" : "🔄 Refresh",
+                th.op1, th.op2, th.opText, 12, 999);
+        refreshTools.setContentDescription("Refresh rates and check update");
+        refreshTools.setOnClickListener(v -> { refreshRates(); checkUpdate(true); });
+        titleRow.addView(refreshTools, lp(dp(118), dp(46)));
+        content.addView(titleRow);
         TextView sub = tv(tools().size() + "টা tool — " + CATS.length + "টা category-তে সাজানো",
                 12, th.muted, false, Gravity.START);
         sub.setPadding(dp(4), 0, dp(4), dp(10));
@@ -1638,7 +1660,8 @@ public class MainActivity extends Activity {
     }
     boolean isSpecialTool(String id) {
         return id.equals("gpa") || id.equals("tape") || id.equals("bazar")
-                || id.equals("voice") || id.equals("stopwatch");
+                || id.equals("voice") || id.equals("stopwatch")
+                || id.equals("currency");
     }
     void renderTool(Tool t) {
         if (isSpecialTool(t.id)) { renderSpecialTool(t); return; }
@@ -2386,6 +2409,7 @@ public class MainActivity extends Activity {
             case "voice": renderVoice(); break;
             case "stopwatch": renderStopwatch(); break;
             case "bazar": renderBazar(); break;
+            case "currency": renderAnyConverter(); break;
         }
     }
 
@@ -3145,6 +3169,437 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ----- Live currency + digital currency -----
+    static final String[][] FIAT = {
+        {"BDT", "টাকা (Taka)"}, {"USD", "ডলার (US Dollar)"}, {"EUR", "Euro"},
+        {"GBP", "Pound"}, {"INR", "রুপি (Rupee)"}, {"SAR", "Saudi Riyal"},
+        {"AED", "Dirham"}, {"MYR", "Ringgit"}, {"SGD", "Singapore Dollar"},
+        {"JPY", "Yen"}, {"CNY", "Yuan"}, {"AUD", "Australian Dollar"},
+        {"CAD", "Canadian Dollar"}, {"KWD", "Kuwaiti Dinar"}, {"QAR", "Qatari Riyal"},
+        {"PKR", "Pakistani Rupee"}, {"CHF", "Swiss Franc"}, {"NZD", "NZ Dollar"},
+        {"THB", "Baht"}, {"KRW", "Won"}};
+    static final String[][] COINS = {
+        {"BTC", "Bitcoin বিটকয়েন"}, {"ETH", "Ethereum"}, {"BNB", "BNB"},
+        {"USDT", "Tether USDT"}, {"SOL", "Solana"}, {"XRP", "XRP"},
+        {"DOGE", "Dogecoin"}, {"ADA", "Cardano"}, {"TRX", "TRON"},
+        {"TON", "Toncoin"}, {"LTC", "Litecoin"}, {"LINK", "Chainlink"}};
+    boolean fetchingRates = false, fetchingCoins = false;
+    String fiatStatus = "", coinStatus = "";
+
+    String httpGet(String url) throws Exception {
+        java.net.HttpURLConnection c =
+                (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+        c.setConnectTimeout(10000); c.setReadTimeout(10000);
+        c.setRequestProperty("User-Agent", "MyCalculatorPro");
+        int code = c.getResponseCode();
+        java.io.InputStream in = code >= 200 && code < 300
+                ? c.getInputStream() : c.getErrorStream();
+        StringBuilder sb = new StringBuilder();
+        if (in != null) {
+            java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(in, "UTF-8"));
+            String line;
+            while ((line = br.readLine()) != null) sb.append(line);
+            br.close();
+        }
+        if (code < 200 || code >= 300)
+            throw new Exception("HTTP " + code);
+        return sb.toString();
+    }
+    String fmtTime(long ms) {
+        return new java.text.SimpleDateFormat("d MMM, h:mm a", Locale.US)
+                .format(new java.util.Date(ms));
+    }
+    /** Cached fiat rates (per 1 USD) or null. */
+    org.json.JSONObject fiatCache() {
+        try {
+            String raw = sp.getString("fiat_rates", "");
+            return raw.isEmpty() ? null : new org.json.JSONObject(raw);
+        } catch (Exception e) { return null; }
+    }
+    void fetchFiat(boolean force) {
+        long cachedAt = sp.getLong("fiat_at", 0);
+        if (!force && cachedAt > 0
+                && System.currentTimeMillis() - cachedAt < 6L * 3600 * 1000) return;
+        if (fetchingRates) return;
+        fetchingRates = true;
+        fiatStatus = "Rate আনা হচ্ছে…";
+        new Thread(() -> {
+            try {
+                String body = httpGet("https://open.er-api.com/v6/latest/USD");
+                org.json.JSONObject o = new org.json.JSONObject(body);
+                if (!"success".equals(o.optString("result")))
+                    throw new Exception("API error");
+                org.json.JSONObject rates = o.getJSONObject("rates");
+                org.json.JSONObject keep = new org.json.JSONObject();
+                for (String[] f : FIAT)
+                    if (rates.has(f[0])) keep.put(f[0], rates.getDouble(f[0]));
+                long updated = o.optLong("time_last_update_unix", 0) * 1000L;
+                sp.edit().putString("fiat_rates", keep.toString())
+                        .putLong("fiat_at", System.currentTimeMillis())
+                        .putLong("fiat_updated", updated).apply();
+                fiatStatus = "✓ Live rate আনা হয়েছে — " + fmtTime(System.currentTimeMillis());
+            } catch (Exception e) {
+                fiatStatus = sp.getLong("fiat_at", 0) > 0
+                        ? "Internet পাওয়া যায়নি — আগের save করা rate দেখানো হচ্ছে"
+                        : "Internet পাওয়া যায়নি — rate আনা যায়নি, manual rate বসাতে পারেন";
+            }
+            fetchingRates = false;
+            handler.post(() -> { if (page.equals("tool:currency")) renderKeepScroll(); });
+        }).start();
+    }
+    org.json.JSONObject coinCache() {
+        try {
+            String raw = sp.getString("coin_prices", "");
+            return raw.isEmpty() ? null : new org.json.JSONObject(raw);
+        } catch (Exception e) { return null; }
+    }
+    void fetchCoins(boolean force) {
+        long cachedAt = sp.getLong("coin_at", 0);
+        if (!force && cachedAt > 0
+                && System.currentTimeMillis() - cachedAt < 5L * 60 * 1000) return;
+        if (fetchingCoins) return;
+        fetchingCoins = true;
+        coinStatus = "দাম আনা হচ্ছে…";
+        new Thread(() -> {
+            try {
+                StringBuilder syms = new StringBuilder();
+                for (String[] coin : COINS) {
+                    if (coin[0].equals("USDT")) continue;
+                    if (syms.length() > 0) syms.append(',');
+                    syms.append("%22").append(coin[0]).append("USDT%22");
+                }
+                String body = httpGet("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=%5B"
+                        + syms + "%5D");
+                org.json.JSONArray arr = new org.json.JSONArray(body);
+                org.json.JSONObject keep = new org.json.JSONObject();
+                for (int i = 0; i < arr.length(); i++) {
+                    org.json.JSONObject t = arr.getJSONObject(i);
+                    String sym = t.getString("symbol").replace("USDT", "");
+                    org.json.JSONObject v = new org.json.JSONObject();
+                    v.put("price", t.getString("lastPrice"));
+                    v.put("change", t.getString("priceChangePercent"));
+                    keep.put(sym, v);
+                }
+                org.json.JSONObject usdt = new org.json.JSONObject();
+                usdt.put("price", "1"); usdt.put("change", "0");
+                keep.put("USDT", usdt);
+                sp.edit().putString("coin_prices", keep.toString())
+                        .putLong("coin_at", System.currentTimeMillis()).apply();
+                coinStatus = "✓ Live দাম আনা হয়েছে — " + fmtTime(System.currentTimeMillis());
+            } catch (Exception e) {
+                coinStatus = sp.getLong("coin_at", 0) > 0
+                        ? "Internet/rate-limit সমস্যা — আগের save করা দাম দেখানো হচ্ছে"
+                        : "Internet পাওয়া যায়নি — দাম আনা যায়নি";
+            }
+            fetchingCoins = false;
+            handler.post(() -> { if (page.equals("tool:currency")) renderKeepScroll(); });
+        }).start();
+    }
+    java.math.BigDecimal fiatRate(String code) {
+        org.json.JSONObject c = fiatCache();
+        if (c == null || !c.has(code)) return null;
+        try { return java.math.BigDecimal.valueOf(c.getDouble(code)); }
+        catch (Exception e) { return null; }
+    }
+
+    /** USD value of 1 unit: fiat = 1/ratePerUsd, crypto = price USD. */
+    java.math.BigDecimal unitUsdValue(String code) {
+        for (String[] f : FIAT) if (f[0].equals(code)) {
+            java.math.BigDecimal r = fiatRate(code);
+            return r == null ? null
+                    : java.math.BigDecimal.ONE.divide(r, CalcEngine.MC);
+        }
+        org.json.JSONObject c = coinCache();
+        if (c == null || !c.has(code)) return null;
+        try {
+            return new java.math.BigDecimal(
+                    c.getJSONObject(code).getString("price"));
+        } catch (Exception e) { return null; }
+    }
+    boolean isCoin(String code) {
+        for (String[] coin : COINS) if (coin[0].equals(code)) return true;
+        return false;
+    }
+    String unitName(String code) {
+        for (String[] f : FIAT) if (f[0].equals(code)) return f[1];
+        for (String[] coin : COINS) if (coin[0].equals(code)) return coin[1];
+        return code;
+    }
+
+    /** ONE any-to-any converter: BDT→ETH, BDT→INR, USD→BTC, ETH→BDT…
+     *  Fiat and crypto share the same From/To pickers. */
+    /** Refresh live fiat + crypto rates (no duplicate parallel fetch). */
+    void refreshRates() {
+        if (fetchingRates || fetchingCoins) {
+            toast("Refresh চলছে, একটু অপেক্ষা করুন…");
+            return;
+        }
+        toast("🔄 Rate refresh হচ্ছে…");
+        fetchFiat(true);
+        fetchCoins(true);
+        renderKeepScroll();
+    }
+    void renderAnyConverter() {
+        fetchFiat(false);
+        fetchCoins(false);
+        String from = sp.getString("any_from", "BDT");
+        String to = sp.getString("any_to", "ETH");
+        Set<String> favUnits = new HashSet<>(
+                sp.getStringSet("fav_units", new HashSet<>()));
+        // status
+        LinearLayout status = card();
+        LinearLayout.LayoutParams stp = lp(-1, -2); stp.topMargin = dp(12);
+        status.setLayoutParams(stp);
+        long fiatAt = sp.getLong("fiat_at", 0);
+        long coinAt = sp.getLong("coin_at", 0);
+        boolean fiatStale = fiatAt == 0
+                || System.currentTimeMillis() - fiatAt > 24L * 3600 * 1000;
+        boolean coinStale = coinAt == 0
+                || System.currentTimeMillis() - coinAt > 30L * 60 * 1000;
+        status.addView(tv((fiatAt > 0 && coinAt > 0 && !fiatStale && !coinStale)
+                        ? "✓ Live rate" : "🕘 Save করা rate থাকতে পারে (সময় দেখুন)",
+                14, th.text, true, Gravity.START));
+        status.addView(tv("Currency rate: "
+                        + (fiatAt > 0 ? fmtTime(fiatAt) : "আনা হয়নি")
+                        + " (ExchangeRate-API)\nCrypto দাম: "
+                        + (coinAt > 0 ? fmtTime(coinAt) : "আনা হয়নি")
+                        + " (Binance public data)",
+                11, th.muted, false, Gravity.START));
+        if (!fiatStatus.isEmpty())
+            status.addView(tv(fiatStatus, 12, th.accent, false, Gravity.START));
+        if (!coinStatus.isEmpty())
+            status.addView(tv(coinStatus, 12, th.accent, false, Gravity.START));
+        boolean refreshing = fetchingRates || fetchingCoins;
+        Button refresh = pillBtn(refreshing ? "⏳  Refresh হচ্ছে…" : "🔄  Refresh",
+                th.op1, th.op2, th.opText, 15, 999);
+        refresh.setEnabled(!refreshing);
+        refresh.setContentDescription("Refresh live rates");
+        refresh.setOnClickListener(v -> refreshRates());
+        LinearLayout.LayoutParams rp = lp(-1, dp(48)); rp.topMargin = dp(8);
+        status.addView(refresh, rp);
+        content.addView(status);
+        // favourites
+        if (!favUnits.isEmpty()) {
+            content.addView(sectionTitle("⭐  Favourite"));
+            LinearLayout favRow = row();
+            for (String code : favUnits) {
+                Button b = pillBtn(code, th.card, th.card2, th.text, 12, 999);
+                b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+                b.setOnClickListener(v -> {
+                    sp.edit().putString("any_from", code).apply(); renderKeepScroll(); });
+                LinearLayout.LayoutParams p = lp(-2, dp(42));
+                p.setMargins(dp(3), dp(2), dp(3), dp(4));
+                favRow.addView(b, p);
+            }
+            HorizontalScrollView hs = new HorizontalScrollView(this);
+            hs.setHorizontalScrollBarEnabled(false); hs.addView(favRow);
+            content.addView(hs);
+        }
+        // amount + search
+        LinearLayout form = card();
+        LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
+        form.setLayoutParams(fp);
+        form.addView(tv("Amount — " + from + " (" + unitName(from) + ")",
+                12, th.muted, true, Gravity.START));
+        EditText amount = toolInput("Amount", false);
+        amount.setText(sp.getString("any_amount", ""));
+        preserveOnType(amount, () -> sp.edit()
+                .putString("any_amount", amount.getText().toString().trim()).apply());
+        form.addView(amount, lp(-1, dp(56)));
+        form.addView(tv("খুঁজুন — ডলার, dollar, বিটকয়েন, bitcoin, BDT, ETH…",
+                12, th.muted, true, Gravity.START));
+        EditText search = toolInput("Search currency / crypto", true);
+        form.addView(search, lp(-1, dp(50)));
+        content.addView(form);
+        LinearLayout selectorBox = col();
+        content.addView(selectorBox);
+        Runnable buildSelectors = () -> {
+            selectorBox.removeAllViews();
+            String qRaw = search.getText().toString().trim();
+            String q = qRaw.toLowerCase(Locale.US);
+            String[][] sides = {{"From", sp.getString("any_from", "BDT")},
+                    {"To", sp.getString("any_to", "ETH")}};
+            for (String[] side : sides) {
+                selectorBox.addView(tv(side[0] + " — " + side[1]
+                        + " (" + unitName(side[1]) + ")",
+                        13, th.text, true, Gravity.START));
+                String[][][] groups = {FIAT, COINS};
+                String[] groupNames = {"💱 Currency", "🪙 Crypto"};
+                for (int g = 0; g < 2; g++) {
+                    selectorBox.addView(tv(groupNames[g], 11, th.muted, true, Gravity.START));
+                    LinearLayout r = row();
+                    for (String[] unit : groups[g]) {
+                        if (!q.isEmpty() && !(unit[0].toLowerCase(Locale.US).contains(q)
+                                || unit[1].toLowerCase(Locale.US).contains(q)
+                                || unit[1].contains(qRaw))) continue;
+                        boolean sel = side[1].equals(unit[0]);
+                        Button b = sel ? pillBtn(unit[0], th.eq1, th.eq2, th.eqText, 12, 999)
+                                : pillBtn(unit[0], th.card, th.card2, th.text, 12, 999);
+                        if (!sel) b.setBackground(
+                                ripple(grad(th.card, th.card2, 999, th.line), 999));
+                        final String code = unit[0], label = side[0];
+                        b.setContentDescription(unit[0] + " " + unit[1]);
+                        b.setOnClickListener(v -> {
+                            sp.edit().putString(label.equals("From")
+                                    ? "any_from" : "any_to", code).apply();
+                            renderKeepScroll();
+                        });
+                        LinearLayout.LayoutParams p = lp(-2, dp(44));
+                        p.setMargins(dp(3), dp(2), dp(3), dp(2));
+                        r.addView(b, p);
+                    }
+                    HorizontalScrollView hs = new HorizontalScrollView(this);
+                    hs.setHorizontalScrollBarEnabled(false); hs.addView(r);
+                    selectorBox.addView(hs);
+                }
+            }
+        };
+        buildSelectors.run();
+        preserveOnType(search, buildSelectors);
+        // swap + favourite + manual
+        LinearLayout actions = row();
+        Button swap = pillBtn("⇅  Swap", th.card, th.card2, th.text, 13, 999);
+        swap.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        swap.setOnClickListener(v -> {
+            sp.edit().putString("any_from", sp.getString("any_to", "ETH"))
+                    .putString("any_to", sp.getString("any_from", "BDT")).apply();
+            renderKeepScroll();
+        });
+        boolean isFav = favUnits.contains(from);
+        Button favBtn = pillBtn(isFav ? "★ Favourite" : "☆ Favourite করো",
+                th.card, th.card2, th.text, 13, 999);
+        favBtn.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        favBtn.setOnClickListener(v -> {
+            Set<String> f = new HashSet<>(sp.getStringSet("fav_units", new HashSet<>()));
+            if (f.contains(from)) f.remove(from); else f.add(from);
+            sp.edit().putStringSet("fav_units", f).apply();
+            renderKeepScroll();
+        });
+        LinearLayout.LayoutParams a1 = lpw(1); a1.height = dp(50);
+        a1.setMargins(0, dp(12), dp(5), 0);
+        LinearLayout.LayoutParams a2 = lpw(1); a2.height = dp(50);
+        a2.setMargins(dp(5), dp(12), 0, 0);
+        actions.addView(swap, a1); actions.addView(favBtn, a2);
+        content.addView(actions);
+        LinearLayout manualCard = card();
+        LinearLayout.LayoutParams mcp = lp(-1, -2); mcp.topMargin = dp(12);
+        manualCard.setLayoutParams(mcp);
+        manualCard.addView(tv("Manual rate (optional) — 1 " + from + " = কত " + to
+                + " ? বসালে live rate-এর বদলে এটাই চলবে",
+                12, th.muted, true, Gravity.START));
+        EditText manual = toolInput("Manual rate", false);
+        manual.setText(sp.getString("any_manual", ""));
+        preserveOnType(manual, () -> sp.edit()
+                .putString("any_manual", manual.getText().toString().trim()).apply());
+        manualCard.addView(manual, lp(-1, dp(54)));
+        content.addView(manualCard);
+        Button calc = pillBtn("✦  Convert  " + from + " → " + to,
+                th.eq1, th.eq2, th.eqText, 17, 999);
+        calc.setElevation(dp(8));
+        LinearLayout.LayoutParams cp = lp(-1, dp(58)); cp.topMargin = dp(14);
+        content.addView(calc, cp);
+        LinearLayout rc = resultCardView("💱  RESULT");
+        TextView result = tv("Amount বসিয়ে Convert চাপুন — যেমন BDT → ETH, BDT → INR।",
+                16, th.dispText, false, Gravity.START);
+        result.setPadding(0, 0, 0, 0);
+        rc.addView(result);
+        content.addView(rc);
+        // compact secondary rate list
+        java.math.BigDecimal bdtRate = fiatRate("BDT");
+        org.json.JSONObject coins = coinCache();
+        if (bdtRate != null || coins != null) {
+            content.addView(sectionTitle("📋  Rate list (ছোট করে)"));
+            if (bdtRate != null) {
+                for (String[] f : FIAT) {
+                    if (f[0].equals("BDT")) continue;
+                    java.math.BigDecimal r = fiatRate(f[0]);
+                    if (r == null) continue;
+                    java.math.BigDecimal inBdt = ExtraTools.convertRate(
+                            java.math.BigDecimal.ONE, r, bdtRate);
+                    content.addView(rateRow(f[0] + " " + f[1],
+                            "1 " + f[0] + " = ৳" + fmt2(inBdt.doubleValue()), null, f[0]));
+                }
+            }
+            if (coins != null) {
+                for (String[] coin : COINS) {
+                    if (!coins.has(coin[0])) continue;
+                    try {
+                        org.json.JSONObject v = coins.getJSONObject(coin[0]);
+                        java.math.BigDecimal price =
+                                new java.math.BigDecimal(v.getString("price"));
+                        double change = Double.parseDouble(v.getString("change"));
+                        String bdtText = bdtRate == null ? ""
+                                : " • ৳" + fmt2(price.multiply(bdtRate, CalcEngine.MC).doubleValue());
+                        content.addView(rateRow(coin[0] + " " + coin[1],
+                                "$" + CalcEngine.format(price) + bdtText,
+                                change, coin[0]));
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+        content.addView(tv("দাম/rate বদলাতে পারে। Bank-এর rate আলাদা হতে পারে। এটা শুধু তথ্যের জন্য — কেনা-বেচা বা আর্থিক পরামর্শ নয়।",
+                11, th.muted, false, Gravity.CENTER));
+        calc.setOnClickListener(v -> {
+            try {
+                java.math.BigDecimal amt = new java.math.BigDecimal(
+                        ExtraTools.banglaDigitsToAscii(amount.getText().toString().trim()));
+                if (amt.signum() < 0)
+                    throw new CalcEngine.CalcException("Amount cannot be negative");
+                String f = sp.getString("any_from", "BDT");
+                String t = sp.getString("any_to", "ETH");
+                String manualS = manual.getText().toString().trim();
+                java.math.BigDecimal out;
+                String rateNote;
+                if (!manualS.isEmpty()) {
+                    java.math.BigDecimal mr = new java.math.BigDecimal(manualS);
+                    if (mr.signum() <= 0)
+                        throw new CalcEngine.CalcException("Manual rate must be greater than 0");
+                    out = amt.multiply(mr, CalcEngine.MC);
+                    rateNote = "Manual rate: 1 " + f + " = " + manualS + " " + t;
+                } else {
+                    java.math.BigDecimal fv = unitUsdValue(f);
+                    java.math.BigDecimal tv2 = unitUsdValue(t);
+                    if (fv == null || tv2 == null)
+                        throw new CalcEngine.CalcException(
+                                "Live rate এখনো আসেনি — Refresh চাপুন বা manual rate বসান");
+                    out = ExtraTools.convertAny(amt, fv, tv2);
+                    java.math.BigDecimal one = ExtraTools.convertAny(
+                            java.math.BigDecimal.ONE, fv, tv2);
+                    rateNote = "1 " + f + " = " + CalcEngine.format(one) + " " + t;
+                }
+                String text = CalcEngine.format(amt) + " " + f + " = "
+                        + (isCoin(t) ? CalcEngine.format(out) : fmt2(out.doubleValue()))
+                        + " " + t + "\n" + rateNote;
+                result.setText(text);
+                addHistory("Currency Converter: " + text.replace("\n", " | "));
+            } catch (Exception e) {
+                result.setText("⚠️ " + (e.getMessage() == null
+                        ? "Please check the amount" : e.getMessage()));
+            }
+        });
+    }
+    View rateRow(String left, String right, Double change, String code) {
+        LinearLayout rowL = row(); rowL.setGravity(Gravity.CENTER_VERTICAL);
+        rowL.setBackground(ripple(grad(th.card, th.card2, 18, th.line), 18));
+        rowL.setPadding(dp(12), dp(9), dp(12), dp(9));
+        rowL.addView(tv(left, 13, th.text, true, Gravity.START), lpw(1));
+        if (change != null) {
+            rowL.addView(tv((change >= 0 ? "▲ +" : "▼ ")
+                            + String.format(Locale.US, "%.2f", change) + "%  ",
+                    12, change >= 0 ? 0xFF2ECC71 : 0xFFF26D6D, true, Gravity.END));
+        }
+        rowL.addView(tv(right, 13, th.accent, true, Gravity.END));
+        rowL.setOnClickListener(v -> {
+            sp.edit().putString("any_from", code).apply();
+            renderKeepScroll();
+        });
+        LinearLayout.LayoutParams p = lp(-1, -2);
+        p.setMargins(0, dp(3), 0, dp(3));
+        rowL.setLayoutParams(p);
+        return rowL;
+    }
+
     // ---------- history ----------
     List<String> historyList() {
         String h = sp.getString("history", "");
@@ -3388,6 +3843,10 @@ public class MainActivity extends Activity {
                 "Look for a new version on open", auto ? "ON ●" : "○ OFF",
                 () -> { sp.edit().putBoolean("auto_update", !auto).apply(); render(); }));
         rowsCard.addView(divider());
+        rowsCard.addView(settingRow("🔄", catColors("🔄 Converter"), "Refresh rate + update check",
+                "Currency/crypto live rate আর app update একসঙ্গে", "›",
+                () -> { refreshRates(); checkUpdate(true); }));
+        rowsCard.addView(divider());
         rowsCard.addView(settingRow("⬆️", catColors("💰 টাকা ও বাজার"), "Check for update now",
                 "Version " + VERSION + " installed", "›", () -> checkUpdate(true)));
         rowsCard.addView(divider());
@@ -3401,7 +3860,7 @@ public class MainActivity extends Activity {
                 "Offline • your data stays on your phone", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                             .setTitle("🔒 Privacy")
-                            .setMessage("My Calculator Pro works offline. Your calculations, history, tape and favourites stay on your phone only. Internet is used only to check for app updates on GitHub. Voice calculation uses your phone\u2019s own speech recognition, which on some phones may use the internet. No personal data is collected or sent anywhere by this app.")
+                            .setMessage("My Calculator Pro works offline. Your calculations, history, tape and favourites stay on your phone only. Internet is used to check for app updates on GitHub and to fetch live currency/crypto rates when you open those tools. Voice calculation uses your phone\u2019s own speech recognition, which on some phones may use the internet. No personal data is collected or sent anywhere by this app.")
                             .setPositiveButton("OK", null).create();
                     d.show(); styleDialog(d);
                 }));

@@ -416,6 +416,52 @@ public class CalcEngineTest {
         eq("1÷7×7","1");
         err("5÷(3-3)");
 
+
+        // live currency / crypto conversion math (exact BigDecimal)
+        isTrue("curr usd->bdt",ExtraTools.convertRate(new BigDecimal("100"),
+            BigDecimal.ONE,new BigDecimal("125.294792"))
+            .compareTo(new BigDecimal("12529.4792"))==0);
+        isTrue("curr bdt->usd roundtrip",ExtraTools.convertRate(
+            ExtraTools.convertRate(new BigDecimal("100"),BigDecimal.ONE,
+                new BigDecimal("125.294792")),
+            new BigDecimal("125.294792"),BigDecimal.ONE)
+            .compareTo(new BigDecimal("100"))==0);
+        approxD("curr eur->bdt",ExtraTools.convertRate(new BigDecimal("50"),
+            new BigDecimal("0.943107"),new BigDecimal("125.294792")).doubleValue(),
+            50/0.943107*125.294792,1e-6);
+        try{ExtraTools.convertRate(BigDecimal.ONE,BigDecimal.ZERO,BigDecimal.ONE);
+            isTrue("curr rate 0",false);}catch(Exception e){isTrue("curr rate 0",true);}
+        isTrue("coin to fiat",ExtraTools.coinToFiat(new BigDecimal("0.5"),
+            new BigDecimal("50799.95")).compareTo(new BigDecimal("25399.975"))==0);
+        approxD("fiat to coin",ExtraTools.fiatToCoin(new BigDecimal("50799.95"),
+            new BigDecimal("50799.95")).doubleValue(),1,1e-12);
+        try{ExtraTools.fiatToCoin(BigDecimal.ONE,BigDecimal.ZERO);
+            isTrue("coin price 0",false);}catch(Exception e){isTrue("coin price 0",true);}
+
+
+        // any-to-any via USD bridge (sample live rates 2026-12-31)
+        // BDT->INR: 12529.4792 BDT = 100 USD = 9376.6649 INR
+        approxD("BDT->INR",ExtraTools.convertAny(new BigDecimal("12529.4792"),
+            BigDecimal.ONE.divide(new BigDecimal("125.294792"),CalcEngine.MC),
+            BigDecimal.ONE.divide(new BigDecimal("93.766649"),CalcEngine.MC))
+            .doubleValue(),9376.6649,1e-6);
+        // BDT->ETH: 125294.792 BDT = 1000 USD, ETH $3000 -> 0.3333 ETH
+        approxD("BDT->ETH",ExtraTools.convertAny(new BigDecimal("125294.792"),
+            BigDecimal.ONE.divide(new BigDecimal("125.294792"),CalcEngine.MC),
+            new BigDecimal("3000")).doubleValue(),1.0/3.0,1e-9);
+        // ETH->BDT reverse
+        approxD("ETH->BDT",ExtraTools.convertAny(new BigDecimal("0.333333333333"),
+            new BigDecimal("3000"),
+            BigDecimal.ONE.divide(new BigDecimal("125.294792"),CalcEngine.MC))
+            .doubleValue(),125294.792,0.01);
+        // USD->BTC at sample BTC 50799.95
+        approxD("USD->BTC",ExtraTools.convertAny(new BigDecimal("50799.95"),
+            BigDecimal.ONE,new BigDecimal("50799.95")).doubleValue(),1,1e-12);
+        // INR->USDT
+        approxD("INR->USDT",ExtraTools.convertAny(new BigDecimal("93.766649"),
+            BigDecimal.ONE.divide(new BigDecimal("93.766649"),CalcEngine.MC),
+            BigDecimal.ONE).doubleValue(),1,1e-12);
+
         System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }

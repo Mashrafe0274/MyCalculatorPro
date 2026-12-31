@@ -369,6 +369,39 @@ public final class ExtraTools {
         return rows;
     }
 
+    // ---------- live currency / crypto conversion (exact) ----------
+    /** amount in From -> To, rates are units per 1 USD. BigDecimal. */
+    public static BigDecimal convertRate(BigDecimal amount,BigDecimal rateFrom,BigDecimal rateTo){
+        if(amount==null||rateFrom==null||rateTo==null
+                ||rateFrom.signum()<=0||rateTo.signum()<=0)
+            throw err("Rate must be greater than 0");
+        return amount.divide(rateFrom,CalcEngine.MC).multiply(rateTo,CalcEngine.MC);
+    }
+    /** Coin amount -> fiat value at price per coin. */
+    public static BigDecimal coinToFiat(BigDecimal coinAmount,BigDecimal pricePerCoin){
+        if(coinAmount==null||pricePerCoin==null||pricePerCoin.signum()<=0)
+            throw err("Price must be greater than 0");
+        return coinAmount.multiply(pricePerCoin,CalcEngine.MC);
+    }
+    /** Fiat value -> coin amount at price per coin. */
+    public static BigDecimal fiatToCoin(BigDecimal fiat,BigDecimal pricePerCoin){
+        if(fiat==null||pricePerCoin==null||pricePerCoin.signum()<=0)
+            throw err("Price must be greater than 0");
+        return fiat.divide(pricePerCoin,CalcEngine.MC);
+    }
+
+    /** Any-to-any conversion via USD bridge: fromUsdValue/toUsdValue
+     *  are the USD value of 1 unit (fiat: 1/ratePerUsd, crypto: price).
+     *  e.g. BDT->ETH, BDT->INR, USD->BTC all use this one formula. */
+    public static BigDecimal convertAny(BigDecimal amount,
+            BigDecimal fromUsdValue,BigDecimal toUsdValue){
+        if(amount==null||fromUsdValue==null||toUsdValue==null
+                ||fromUsdValue.signum()<=0||toUsdValue.signum()<=0)
+            throw err("Rate must be greater than 0");
+        return amount.multiply(fromUsdValue,CalcEngine.MC)
+                .divide(toUsdValue,CalcEngine.MC);
+    }
+
     // ---------- 14. Voice expression parsing ----------
     static final Map<String,Long> BN_WORDS=new HashMap<>();
     static final Map<String,Long> EN_WORDS=new HashMap<>();
