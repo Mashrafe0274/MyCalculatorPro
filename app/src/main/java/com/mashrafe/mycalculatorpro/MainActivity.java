@@ -183,7 +183,7 @@ public class MainActivity extends Activity {
                 {"All Tools","সব Tool"},{"Search feature…","Feature খুঁজুন…"},
                 {"Search history…","History খুঁজুন…"},{"History","History"},
                 {"Settings","Settings"},{"Tools","Tools"},{"Home","Home"},
-                {"Appearance","Appearance"},{"Dark","Dark"},{"Mid","Mid"},
+                {"Appearance","Appearance"},{"Dark","Dark"},{"White","White"},
                 {"Light","Light"},{"System","System"},{"Selected","বাছাই করা"},
                 {"Check update automatically","নিজে থেকে update check"},
                 {"Look for a new version on open","App খুললেই নতুন version খুঁজবে"},
@@ -375,18 +375,7 @@ public class MainActivity extends Activity {
         else dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
         Th t = new Th(); t.dark = dark;
-        if (mode.equals("mid")) {
-            t.bg1 = 0xFF0C3524; t.bg2 = 0xFF14532D; t.bg3 = 0xFF1B6B45;
-            t.card = 0xFF1E5B3B; t.card2 = 0xFF174A30;
-            t.text = 0xFFFFF8E7; t.muted = 0xFFC9D8C5; t.line = 0xFF2E7D52;
-            t.accent = 0xFFF2D98C; t.accent2 = 0xFFD9A62E; t.accentText = 0xFF123524;
-            t.op1 = 0xFF2E9E63; t.op2 = 0xFF1B7A4B; t.opText = 0xFFFFFFFF;
-            t.eq1 = 0xFFF6DE9C; t.eq2 = 0xFFE0AC33; t.eqText = 0xFF123524;
-            t.util1 = 0xFF155E75; t.util2 = 0xFF0E4256; t.utilText = 0xFFBDEFFF;
-            t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFD93A3A;
-            t.disp1 = 0xFF08291A; t.disp2 = 0xFF0F4D2E;
-            t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFE8C766;
-        } else if (dark) {
+        if (dark) {
             t.bg1 = 0xFF02140C; t.bg2 = 0xFF06301F; t.bg3 = 0xFF0A3D28;
             t.card = 0xFF0E3B27; t.card2 = 0xFF08291A;
             t.text = 0xFFFFF8E7; t.muted = 0xFFA9C4AE; t.line = 0xFF1E5B3B;
@@ -417,6 +406,11 @@ public class MainActivity extends Activity {
         sp = getSharedPreferences("calc", MODE_PRIVATE);
         VERSION = UpdateChecker.current(this);
         themeMode = sp.getString("theme", "dark");
+        if (!themeMode.equals("light") && !themeMode.equals("dark")
+                && !themeMode.equals("system")) {
+            themeMode = "dark"; // Mid removed: migrate to Dark
+            sp.edit().putString("theme", themeMode).apply();
+        }
         langMode = sp.getString("lang", "system"); Lang.setMode(langMode);
         restoreState();
         th = makeTheme(themeMode);
@@ -5536,12 +5530,11 @@ public class MainActivity extends Activity {
         content.addView(sectionTitle(L("🎨  চেহারা", "🎨  Appearance")));
         LinearLayout themeCard = card();
         LinearLayout themes = row();
-        String[][] tm = {{"dark", L("গাঢ়", "Dark"), "🌙"},
-                {"mid", L("মাঝারি", "Mid"), "🌿"},
-                {"light", L("হালকা", "Light"), "☀️"},
+        String[][] tm = {{"light", L("সাদা", "White"), "☀️"},
+                {"dark", L("গাঢ়", "Dark"), "🌙"},
                 {"system", L("সিস্টেম", "System"), "📱"}};
-        int[][] swatches = {{0xFF06301F, 0xFF0A3D28}, {0xFF14532D, 0xFF2E9E63},
-                {0xFFF9F4E0, 0xFFDDF0DF}, {0xFF4CC9E8, 0xFF6D4AC8}};
+        int[][] swatches = {{0xFFFFFFFF, 0xFFDDF0DF},
+                {0xFF06301F, 0xFF0A3D28}, {0xFF4CC9E8, 0xFF6D4AC8}};
         for (int i = 0; i < tm.length; i++) {
             final String mode = tm[i][0];
             boolean sel = themeMode.equals(mode);
@@ -5752,7 +5745,7 @@ public class MainActivity extends Activity {
             }
             l.addView(wrap);
         }
-        l.addView(tv("\n⭐ Favourite • 🕘 Recent • 🔍 Search (সব category)\n🕘 History cards with copy/delete\n🎨 Dark / Mid / Light / System\n🔄 In-app update\n🧮 টাকার হিসাব 2 decimal পর্যন্ত, HALF_UP rounding (2.675 → 2.68)",
+        l.addView(tv("\n⭐ Favourite • 🕘 Recent • 🔍 Search (সব category)\n🕘 History cards with copy/delete\n🎨 White / Dark / System\n🔄 In-app update\n🧮 টাকার হিসাব 2 decimal পর্যন্ত, HALF_UP rounding (2.675 → 2.68)",
                 13, th.muted, false, Gravity.START));
         sv.addView(l); dialogScroll("features", sv);
         AlertDialog d = new AlertDialog.Builder(this).setView(sv)
