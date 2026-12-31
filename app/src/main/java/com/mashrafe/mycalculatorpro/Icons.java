@@ -1744,6 +1744,73 @@ public final class Icons {
             arc(g, 50, 50, 30, -90, 270, 10, 0xFF26A69A);
             pl(g, 0xFF26A69A, 50, 6, 68, 26, 42, 30);
             break;
+
+        case "formula": { // formula sheet: triangle, pi and x-squared
+            shadow(g, dark);
+            doc(g, 18, 10, 82, 90, dark);
+            Path tri = new Path();
+            tri.moveTo(32, 68); tri.lineTo(52, 34); tri.lineTo(72, 68); tri.close();
+            F.setShader(new LinearGradient(0, 34, 0, 68, 0xFF4FC3F7, 0xFF1565C0,
+                    Shader.TileMode.CLAMP));
+            g.drawPath(tri, F); F.setShader(null);
+            ln(g, 41, 55, 63, 55, 4, 0xFFFFFFFF);
+            tx(g, "π", 50, 27, 19, 0xFF6A1B9A);
+            tx(g, "x²", 68, 82, 17, 0xFFC62828);
+            break; }
+        case "privacy": case "shield": { // shield with lock
+            shadow(g, dark);
+            Path sh = new Path();
+            sh.moveTo(50, 8); sh.lineTo(82, 20); sh.lineTo(82, 48);
+            sh.cubicTo(82, 72, 68, 86, 50, 94);
+            sh.cubicTo(32, 86, 18, 72, 18, 48);
+            sh.lineTo(18, 20); sh.close();
+            F.setShader(new LinearGradient(0, 8, 0, 94, 0xFF66BB6A, 0xFF1B5E20,
+                    Shader.TileMode.CLAMP));
+            g.drawPath(sh, F); F.setShader(null);
+            arc(g, 50, 42, 12, 180, 180, 6, 0xFFFFECB3);
+            grr(g, 36, 42, 64, 72, 6, 0xFFFFD54F, 0xFFFF8F00);
+            c(g, 50, 55, 5, 0xFF4E342E);
+            ln(g, 50, 58, 50, 66, 5, 0xFF4E342E);
+            break; }
+        case "bug": { // beetle under a magnifier
+            shadow(g, dark);
+            ln(g, 34, 42, 16, 30, 6, 0xFF4E342E);
+            ln(g, 34, 58, 15, 58, 6, 0xFF4E342E);
+            ln(g, 36, 72, 20, 86, 6, 0xFF4E342E);
+            ln(g, 58, 42, 72, 28, 6, 0xFF4E342E);
+            e(g, 46, 58, 23, 30, 0xFF8E24AA);
+            gc(g, 46, 30, 13, 0xFF4A148C, 0xFF311B92);
+            ln(g, 46, 36, 46, 86, 4, 0xFF311B92);
+            c(g, 36, 54, 5, 0xFFFFECB3); c(g, 57, 66, 6, 0xFFFFECB3);
+            c(g, 39, 76, 4, 0xFFFFECB3);
+            ln(g, 40, 20, 30, 8, 5, 0xFF4E342E);
+            ln(g, 52, 20, 62, 8, 5, 0xFF4E342E);
+            ring(g, 70, 68, 17, 7, 0xFF42A5F5);
+            c(g, 70, 68, 13, alpha(0xFFBBDEFB, 90));
+            ln(g, 82, 80, 94, 94, 9, 0xFF1565C0);
+            break; }
+        case "bell": case "notification": { // ringing bell
+            shadow(g, dark);
+            arc(g, 28, 34, 12, 200, 90, 5, 0xFF26A69A);
+            arc(g, 72, 34, 12, 250, 90, 5, 0xFF26A69A);
+            Path bell = new Path();
+            bell.moveTo(50, 14);
+            bell.cubicTo(34, 14, 28, 30, 28, 52);
+            bell.lineTo(22, 70); bell.lineTo(78, 70); bell.lineTo(72, 52);
+            bell.cubicTo(72, 30, 66, 14, 50, 14); bell.close();
+            F.setShader(new LinearGradient(0, 14, 0, 72, 0xFFFFD54F, 0xFFFF8F00,
+                    Shader.TileMode.CLAMP));
+            g.drawPath(bell, F); F.setShader(null);
+            c(g, 50, 14, 6, 0xFFEF6C00);
+            gc(g, 50, 80, 9, 0xFFFFB74D, 0xFFEF6C00);
+            break; }
+        case "update": { // download arrow into a tray
+            shadow(g, dark);
+            grr(g, 24, 14, 76, 34, 8, 0xFF66BB6A, 0xFF2E7D32);
+            ln(g, 50, 30, 50, 62, 11, 0xFF1565C0);
+            pl(g, 0xFF1565C0, 32, 54, 68, 54, 50, 76);
+            arc(g, 50, 72, 28, 20, 140, 8, 0xFF26A69A);
+            break; }
         case "copy":
             shadow(g, dark);
             grr(g, 34, 26, 84, 88, 7, 0xFFB0BEC5, 0xFF78909C);

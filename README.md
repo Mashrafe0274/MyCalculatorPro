@@ -24,7 +24,7 @@ tools in 14 categories:
 - 📈 Live দাম (1) — gold/silver/remittance live; fuel, electricity,
   LPG, DSE, essentials, cement/rod honest manual last-known prices
 
-Formula page (Menu → 📐 Formula): all 63 tool formulas grouped by
+Formula page (Menu → 📐 Formula list): all 63 tool formulas grouped by
 the 14 categories, serial numbers, examples, search, tap to open
 the tool. Result cards show result and breakdown only, no formula.
 
@@ -56,13 +56,11 @@ the label stays above the box and the example disappears on typing.
 
 Calculations are not remembered: exiting and reopening the app
 starts the Basic Calculator and every tool fresh, with example
-placeholders only (previously saved inputs are cleared on upgrade).
+placeholders only.
 While the app stays open, moving between pages keeps the current
 calculation. History, tape, favourites, settings and manual
 prices/rates are kept; a running stopwatch/timer also continues.
-Each tool has a Reset button; Settings can clear all current
-calculations. Backup contains history, tape, favourites, settings
-and manual prices — never calculation inputs. Page/tab/popup/result
+Each tool has a Reset button. Page/tab/popup/result
 transitions are smooth fade/slide with no flicker, and respect the
 system reduced-motion setting.
 

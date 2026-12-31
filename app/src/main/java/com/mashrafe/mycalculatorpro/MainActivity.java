@@ -191,7 +191,7 @@ public class MainActivity extends Activity {
                 {"Developer Info","Developer Info"},{"Privacy","Privacy"},
                 {"Update notifications","Update notification"},
                 {"Bug Report","Bug Report"},{"Clear history","History মুছুন"},
-                {"Clear favourites","Favourite মুছুন"},{"Backup / Export","Backup / Export"},
+                {"Clear favourites","Favourite মুছুন"},
                 {"Calculate","Calculate"},{"Copy result","Copy result"},
                 {"Share result","Share result"},{"Back to ","Back: "},
                 {"No calculation yet","এখনো কোনো হিসাব নেই"},
@@ -2445,7 +2445,7 @@ public class MainActivity extends Activity {
         final Runnable[] autoCalcRef = new Runnable[1];
         String[] saved = toolInputs.get(t.id);
         // Field-count migration (e.g. Age gained optional birth
-        // time in v3.1): pad old saved inputs so typing in one
+        // time in v3.1): pad old in-session values so typing in one
         // box never wipes the restored values in the others.
         if (saved != null && saved.length != t.fields.length) {
             String[] padded = new String[t.fields.length];
@@ -5438,17 +5438,37 @@ public class MainActivity extends Activity {
     View settingRow(String icon, int[] cc, String title, String sub, String right, Runnable action) {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(dp(6), dp(compact() ? 7 : 10), dp(6), dp(compact() ? 7 : 10));
-        String ik = title.contains("Backup") ? "tape"
-                : title.contains("Privacy") ? "check"
-                : title.contains("Developer") ? "developer"
-                : title.contains("Feature") ? "features"
-                : title.contains("notification") ? "history"
-                : title.contains("Bug") ? "search"
-                : title.contains("favourite") ? "favourite"
-                : title.contains("history") ? "history"
-                : title.contains("update") || title.contains("Update")
-                        || title.contains("Refresh") ? "refresh" : "settings";
-        View ic = Icons.make(this, ik, 42, th.dark);
+        String low = title.toLowerCase(java.util.Locale.ROOT);
+        String ik = low.contains("formula") || title.contains("সূত্র") ? "formula"
+                : low.contains("privacy") || title.contains("গোপনীয়তা") ? "privacy"
+                : low.contains("developer") ? "developer"
+                : low.contains("feature") ? "features"
+                : low.contains("notification") || title.contains("নোটিফিকেশন") ? "bell"
+                : low.contains("bug") || title.contains("সমস্যা") ? "bug"
+                : low.contains("clear") || title.contains("মুছুন") ? "clear"
+                : low.contains("refresh") || title.contains("হালনাগাদ") ? "refresh"
+                : low.contains("update") || title.contains("আপডেট") ? "update" : "settings";
+        View ic;
+        if (ik.equals("developer")) {
+            // Developer's real photo, not a blank/dark placeholder.
+            FrameLayout ring = new FrameLayout(this);
+            ring.setBackground(ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
+            ImageView photo = new ImageView(this);
+            photo.setImageResource(R.drawable.dev_photo);
+            photo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            photo.setClipToOutline(true);
+            photo.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+            FrameLayout.LayoutParams pp = new FrameLayout.LayoutParams(dp(40), dp(40));
+            pp.gravity = Gravity.CENTER;
+            ring.addView(photo, pp);
+            ic = ring;
+        } else {
+            ic = Icons.make(this, ik, 42, th.dark);
+        }
         ic.setContentDescription(title + " icon");
         r.addView(ic, lp(dp(46), dp(46)));
         LinearLayout mid = col();
@@ -5473,7 +5493,7 @@ public class MainActivity extends Activity {
     }
 
     void renderSettings() {
-        TextView title = tv("⚙️  Settings", 22, th.text, true, Gravity.START);
+        TextView title = tv(L("⚙️  সেটিংস", "⚙️  Settings"), 22, th.text, true, Gravity.START);
         title.setPadding(dp(2), dp(6), dp(2), dp(10));
         content.addView(title);
         // app identity card
@@ -5490,16 +5510,45 @@ public class MainActivity extends Activity {
         LinearLayout mid = col();
         TextView n1 = tv("My Calculator Pro", 17, 0xFFFFF8E7, true, Gravity.START);
         n1.setPadding(dp(14), 0, 0, 0); mid.addView(n1);
-        TextView n2 = tv("Version " + VERSION + "  •  Md. Mashrafe Fardoush", 12, 0xFFF2D98C, false, Gravity.START);
+        TextView n2 = tv(L("সংস্করণ ", "Version ") + Lang.num(VERSION)
+                + "  •  Md. Mashrafe Fardoush", 12, 0xFFF2D98C, false, Gravity.START);
         n2.setPadding(dp(14), dp(2), 0, 0); mid.addView(n2);
         idCard.addView(mid, lpw(1));
         idCard.addView(chip("PRO", th.eq1, th.eq2, th.eqText));
         content.addView(idCard);
 
-        content.addView(sectionTitle("🎨  Appearance"));
+        // 1) Language
+        content.addView(sectionTitle(L("🌐  ভাষা", "🌐  Language")));
+        LinearLayout langCard = card();
+        LinearLayout langs = row();
+        String[][] lg = {{"bn", "বাংলা"}, {"en", "English"},
+                {"system", L("সিস্টেম", "System")}};
+        for (String[] o : lg) {
+            boolean sel = langMode.equals(o[0]);
+            Button b = sel ? pillBtn(o[1], th.eq1, th.eq2, th.eqText, 13, 999)
+                    : pillBtn(o[1], th.card2, th.card, th.text, 13, 999);
+            b.setContentDescription(L("ভাষা ", "Language ") + o[1]
+                    + (sel ? L(" বাছাই করা", " selected") : ""));
+            b.setOnClickListener(v -> {
+                langMode = o[0]; Lang.setMode(langMode); sp.edit().putString("lang", langMode).apply();
+                captureScroll(); buildMain();
+                toast(L("ভাষা বদলানো হয়েছে ✓", "Language changed ✓"));
+            });
+            LinearLayout.LayoutParams lp2 = lpw(1); lp2.height = dp(48);
+            lp2.setMargins(dp(3), 0, dp(3), 0);
+            langs.addView(b, lp2);
+        }
+        langCard.addView(langs);
+        content.addView(langCard);
+
+        // 2) Appearance
+        content.addView(sectionTitle(L("🎨  চেহারা", "🎨  Appearance")));
         LinearLayout themeCard = card();
         LinearLayout themes = row();
-        String[][] tm = {{"dark", "Dark", "🌙"}, {"mid", "Mid", "🌿"}, {"light", "Light", "☀️"}, {"system", "System", "📱"}};
+        String[][] tm = {{"dark", L("গাঢ়", "Dark"), "🌙"},
+                {"mid", L("মাঝারি", "Mid"), "🌿"},
+                {"light", L("হালকা", "Light"), "☀️"},
+                {"system", L("সিস্টেম", "System"), "📱"}};
         int[][] swatches = {{0xFF06301F, 0xFF0A3D28}, {0xFF14532D, 0xFF2E9E63},
                 {0xFFF9F4E0, 0xFFDDF0DF}, {0xFF4CC9E8, 0xFF6D4AC8}};
         for (int i = 0; i < tm.length; i++) {
@@ -5515,7 +5564,7 @@ public class MainActivity extends Activity {
             sw.setPadding(0, dp(11), 0, dp(11));
             item.addView(sw, lp(dp(48), dp(48)));
             item.addView(tv(tm[i][1], 12, th.text, sel, Gravity.CENTER));
-            item.addView(tv(sel ? "● Selected" : "○", 10,
+            item.addView(tv(sel ? L("● বাছাই করা", "● Selected") : "○", 10,
                     sel ? th.accent : th.muted, true, Gravity.CENTER));
             item.setOnClickListener(v -> {
                 themeMode = mode; sp.edit().putString("theme", themeMode).apply();
@@ -5529,79 +5578,119 @@ public class MainActivity extends Activity {
         themeCard.addView(themes);
         content.addView(themeCard);
 
-        content.addView(sectionTitle("🌐  Language / ভাষা"));
-        LinearLayout langCard = card();
-        LinearLayout langs = row();
-        String[][] lg = {{"bn", "বাংলা"}, {"en", "English"}, {"system", "System"}};
-        for (String[] o : lg) {
-            boolean sel = langMode.equals(o[0]);
-            Button b = sel ? pillBtn(o[1], th.eq1, th.eq2, th.eqText, 13, 999)
-                    : pillBtn(o[1], th.card2, th.card, th.text, 13, 999);
-            b.setContentDescription("Language " + o[1] + (sel ? " selected" : ""));
-            b.setOnClickListener(v -> {
-                langMode = o[0]; Lang.setMode(langMode); sp.edit().putString("lang", langMode).apply();
-                captureScroll(); buildMain();
-                toast(L("ভাষা বদলানো হয়েছে ✓", "Language changed ✓"));
-            });
-            LinearLayout.LayoutParams lp2 = lpw(1); lp2.height = dp(48);
-            lp2.setMargins(dp(3), 0, dp(3), 0);
-            langs.addView(b, lp2);
-        }
-        langCard.addView(langs);
-        langCard.addView(lastLine(sp.getLong("last_refresh_all", 0) > 0
-                    ? updatedLine(sp.getLong("last_refresh_all", 0))
-                    : L("সর্বশেষ হালনাগাদ: এখনো refresh হয়নি", "Last updated: not refreshed yet")));
-        content.addView(langCard);
-        content.addView(sectionTitle("🔄  Updates & more"));
-        LinearLayout rowsCard = card();
-        rowsCard.setPadding(dp(10), dp(6), dp(10), dp(6));
+        // 3) Refresh / update (notifications live with this group)
+        content.addView(sectionTitle(L("🔄  হালনাগাদ ও আপডেট", "🔄  Refresh & update")));
+        LinearLayout updateCard = card();
+        updateCard.setPadding(dp(10), dp(6), dp(10), dp(6));
         boolean auto = sp.getBoolean("auto_update", true);
-        rowsCard.addView(settingRow("🔄", catColors("📱 ডিজিটাল"), "Check update automatically",
-                "Look for a new version on open", auto ? "ON ●" : "○ OFF",
+        updateCard.addView(settingRow("🔄", catColors("📱 ডিজিটাল"),
+                L("নিজে থেকে আপডেট যাচাই", "Check update automatically"),
+                L("অ্যাপ খুললেই নতুন সংস্করণ খুঁজবে", "Look for a new version on open"),
+                auto ? L("চালু ●", "ON ●") : L("○ বন্ধ", "○ OFF"),
                 () -> { UpdateChecker.setAutoUpdate(this, !auto); renderKeepScroll(); }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🔄", catColors("📱 ডিজিটাল"), "Refresh rate + update check",
-                "Currency/crypto live rate আর app update একসঙ্গে", "›",
+        updateCard.addView(divider());
+        updateCard.addView(settingRow("🔄", catColors("📱 ডিজিটাল"),
+                L("দাম হালনাগাদ ও আপডেট যাচাই", "Refresh rates + update check"),
+                L("মুদ্রা ও ক্রিপ্টোর লাইভ দাম এবং অ্যাপ আপডেট একসঙ্গে",
+                        "Currency/crypto live rates and app update together"), "›",
                 () -> { refreshRates(); checkUpdate(true); }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("⬆️", catColors("💰 টাকা ও বাজার"), "Check for update now",
-                "Version " + VERSION + " installed" + (UpdateChecker.lastChecked(this) > 0 ? " • " + updatedLine(UpdateChecker.lastChecked(this)) : ""), "›", () -> checkUpdate(true)));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("📐", catColors("🧮 গণিত"), "Formula / সূত্রের তালিকা",
-                L("সব tool-এর সূত্র, উদাহরণসহ", "Every tool formula with examples"), "›",
-                () -> { sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
-                        showPage("formulas"); }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🌟", catColors("🧮 গণিত"), "সব Feature",
-                "Basic calculator + " + tools().size() + " tools", "›", this::showFeatures));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("👨‍💻", catColors("❤️ শরীর"), "Developer Info",
-                "Md. Mashrafe Fardoush • আমার অন্য Appগুলো", "›", this::showDeveloper));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🔒", catColors("📱 ডিজিটাল"), "Privacy",
-                "Offline • your data stays on your phone", "›", () -> {
-                    AlertDialog d = new AlertDialog.Builder(this)
-                            .setTitle("🔒 Privacy")
-                            .setMessage(L("বেশিরভাগ হিসাব offline হয়। হিসাবের input/result মনে থাকে না — app থেকে বের হয়ে আবার খুললে Basic Calculator আর সব tool নতুন করে শুরু হবে, শুধু উদাহরণ দেখা যাবে। App খোলা থাকা অবস্থায় page বদলালে এখনকার হিসাব থাকবে। History, tape, favourite, settings আর নিজের বসানো manual দাম/rate ফোনেই থাকে (local)। Internet ব্যবহার হয়: GitHub থেকে update check, currency/crypto/gold/silver live দাম আনা। Voice হিসাব ফোনের নিজের speech recognition দিয়ে হয়, কোনো ফোনে internet লাগতে পারে। Timer/update notification ফোনেই তৈরি হয়। এই app আপনার ব্যক্তিগত তথ্য সংগ্রহ বা কোথাও পাঠায় না। Backup-এ history, tape, favourite, settings আর manual দাম থাকে, হিসাবের input থাকে না; share করলে সেটা আপনি যেখানে পাঠাবেন সেখানেই যাবে।", "Most calculations work offline. Calculation inputs/results are not remembered — exiting and reopening the app starts the Basic Calculator and every tool fresh, with example placeholders only. While the app stays open, moving between pages keeps the current calculation. History, tape, favourites, settings and your manual prices/rates stay on your phone (local only). Internet is used for GitHub update checks and live currency/crypto/gold/silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer/update notifications are created on-device. This app does not collect or send personal data. A backup contains history, tape, favourites, settings and manual prices, not calculation inputs, and goes only where you share it."))
-                            .setPositiveButton("OK", null).create();
-                    d.show(); styleDialog(d);
-                }));
-        rowsCard.addView(divider());
+        updateCard.addView(divider());
+        updateCard.addView(settingRow("⬆️", catColors("💰 টাকা ও বাজার"),
+                L("এখনই আপডেট যাচাই করুন", "Check for update now"),
+                L("সংস্করণ ", "Version ") + Lang.num(VERSION)
+                        + L(" ইনস্টল করা আছে", " installed")
+                        + (UpdateChecker.lastChecked(this) > 0
+                            ? " • " + updatedLine(UpdateChecker.lastChecked(this)) : ""),
+                "›", () -> checkUpdate(true)));
+        updateCard.addView(divider());
         boolean notifOn = android.os.Build.VERSION.SDK_INT < 33
                 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        rowsCard.addView(settingRow("🔔", catColors("❤️ শরীর"), "Update notifications",
-                notifOn ? "Allowed — you will hear about new versions"
-                        : "Not allowed — tap to allow update notifications",
-                notifOn ? "ON ●" : "›", () -> {
+        updateCard.addView(settingRow("🔔", catColors("❤️ শরীর"),
+                L("আপডেট নোটিফিকেশন", "Update notifications"),
+                notifOn ? L("চালু আছে — নতুন সংস্করণ এলে জানতে পারবেন",
+                            "Allowed — you will hear about new versions")
+                        : L("বন্ধ আছে — চালু করতে চাপুন",
+                            "Not allowed — tap to allow update notifications"),
+                notifOn ? L("চালু ●", "ON ●") : "›", () -> {
                     if (android.os.Build.VERSION.SDK_INT >= 33 && !notifOn)
                         requestPermissions(new String[]{
                             android.Manifest.permission.POST_NOTIFICATIONS}, 3);
                     else UpdateChecker.openNotificationSettings(this);
                 }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🐞", catColors("🧮 গণিত"), "Bug Report",
-                "Tell the developer about a problem", "›", () -> {
+        content.addView(updateCard);
+
+        // 4) Formula + all features
+        content.addView(sectionTitle(L("📐  সূত্র ও ফিচার", "📐  Formulas & features")));
+        LinearLayout featureCard = card();
+        featureCard.setPadding(dp(10), dp(6), dp(10), dp(6));
+        featureCard.addView(settingRow("📐", catColors("🧮 গণিত"),
+                L("সূত্রের তালিকা", "Formula list"),
+                L("সব টুলের সূত্র, উদাহরণসহ", "Every tool formula with examples"), "›",
+                () -> { sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
+                        showPage("formulas"); }));
+        featureCard.addView(divider());
+        featureCard.addView(settingRow("🌟", catColors("🧮 গণিত"),
+                L("সব ফিচার", "All Features"),
+                L("মূল ক্যালকুলেটর ও ", "Basic calculator + ")
+                        + Lang.num(String.valueOf(tools().size()))
+                        + L("টি টুল", " tools"), "›", this::showFeatures));
+        content.addView(featureCard);
+
+        // 5) Clear history / favourites
+        content.addView(sectionTitle(L("🧹  মোছা", "🧹  Clear")));
+        LinearLayout clearCard = card();
+        clearCard.setPadding(dp(10), dp(6), dp(10), dp(6));
+        clearCard.addView(settingRow("🗑", catColors("💰 টাকা ও বাজার"),
+                L("ইতিহাস মুছুন", "Clear history"),
+                Lang.num(String.valueOf(historyList().size()))
+                        + L("টি সংরক্ষিত হিসাব", " saved calculations"), "›", () -> {
+                    AlertDialog d = new AlertDialog.Builder(this)
+                            .setTitle(L("ইতিহাস মুছবেন?", "Clear history?"))
+                            .setMessage(L("সব সংরক্ষিত হিসাব মুছে যাবে।",
+                                    "All saved calculations will be deleted."))
+                            .setPositiveButton(L("হ্যাঁ, মুছুন", "Yes, clear"), (dd, w) -> {
+                                sp.edit().remove("history").apply(); renderKeepScroll(); })
+                            .setNegativeButton(L("না", "No"), null).create();
+                    d.show(); styleDialog(d);
+                }));
+        clearCard.addView(divider());
+        clearCard.addView(settingRow("🗑", catColors("📱 ডিজিটাল"),
+                L("প্রিয় টুল মুছুন", "Clear favourites"),
+                Lang.num(String.valueOf(favSet().size()))
+                        + L("টি প্রিয় টুল", " favourite tools"), "›", () -> {
+                    AlertDialog d = new AlertDialog.Builder(this)
+                        .setTitle(L("প্রিয় টুল মুছবেন?", "Clear favourites?"))
+                        .setMessage(L("সব প্রিয় টুল মুছে যাবে।",
+                                "All favourite tools will be removed."))
+                        .setPositiveButton(L("হ্যাঁ, মুছুন", "Yes, clear"), (dd, w) -> {
+                            sp.edit().remove("favs").apply(); renderKeepScroll();
+                            toast(L("প্রিয় টুল মোছা হয়েছে", "Favourites cleared")); })
+                        .setNegativeButton(L("না", "No"), null).create();
+                    d.show(); styleDialog(d);
+                }));
+        content.addView(clearCard);
+
+        // 6) Privacy + bug report, 7) Developer Info last
+        content.addView(sectionTitle(L("ℹ️  আরও", "ℹ️  More")));
+        LinearLayout moreCard = card();
+        moreCard.setPadding(dp(10), dp(6), dp(10), dp(6));
+        moreCard.addView(settingRow("🔒", catColors("📱 ডিজিটাল"),
+                L("গোপনীয়তা", "Privacy"),
+                L("অফলাইন • আপনার তথ্য ফোনেই থাকে",
+                        "Offline • your data stays on your phone"), "›", () -> {
+                    AlertDialog d = new AlertDialog.Builder(this)
+                            .setTitle(L("🔒 গোপনীয়তা", "🔒 Privacy"))
+                            .setMessage(L("বেশিরভাগ হিসাব অফলাইনে হয়। হিসাবের তথ্য ও ফলাফল মনে থাকে না — অ্যাপ থেকে বের হয়ে আবার খুললে মূল ক্যালকুলেটর ও সব টুল নতুন করে শুরু হবে, শুধু উদাহরণ দেখা যাবে। অ্যাপ খোলা থাকা অবস্থায় পাতা বদলালে এখনকার হিসাব থাকবে। ইতিহাস, টেপ, প্রিয় টুল, সেটিংস ও নিজের বসানো দাম ফোনেই থাকে। ইন্টারনেট ব্যবহার হয় আপডেট যাচাই এবং মুদ্রা, ক্রিপ্টো, সোনা ও রুপার লাইভ দাম আনতে। কণ্ঠের হিসাব ফোনের নিজের বক্তব্য শনাক্তকরণ দিয়ে হয়, কোনো ফোনে ইন্টারনেট লাগতে পারে। টাইমার ও আপডেট নোটিফিকেশন ফোনেই তৈরি হয়। এই অ্যাপ আপনার ব্যক্তিগত তথ্য সংগ্রহ করে না বা কোথাও পাঠায় না।",
+                                    "Most calculations work offline. Calculation inputs and results are not remembered — exiting and reopening the app starts the Basic Calculator and every tool fresh, with example placeholders only. While the app stays open, moving between pages keeps the current calculation. History, tape, favourites, settings and your manual prices/rates stay on your phone. Internet is used for update checks and live currency, crypto, gold and silver prices. Voice uses your phone speech recognition, which may use internet on some phones. Timer and update notifications are created on-device. This app does not collect or send personal data."))
+                            .setPositiveButton(L("ঠিক আছে", "OK"), null).create();
+                    d.show(); styleDialog(d);
+                }));
+        moreCard.addView(divider());
+        moreCard.addView(settingRow("🐞", catColors("🧮 গণিত"),
+                L("সমস্যা জানান", "Bug Report"),
+                L("সমস্যার কথা ডেভেলপারকে জানান",
+                        "Tell the developer about a problem"), "›", () -> {
                     Intent i = new Intent(Intent.ACTION_SENDTO,
                             Uri.parse("mailto:whyitworks.science@gmail.com"));
                     i.putExtra(Intent.EXTRA_SUBJECT,
@@ -5613,136 +5702,18 @@ public class MainActivity extends Activity {
                             + "\nAndroid: " + android.os.Build.VERSION.RELEASE
                             + "\nApp version: " + VERSION + "\n");
                     try { startActivity(i); }
-                    catch (Exception e) { toast("No email app found"); }
+                    catch (Exception e) { toast(L("ইমেইল অ্যাপ পাওয়া যায়নি",
+                            "No email app found")); }
                 }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🗑", catColors("💰 টাকা ও বাজার"), "Clear history",
-                historyList().size() + " saved calculations", "›", () -> {
-                    AlertDialog d = new AlertDialog.Builder(this)
-                            .setTitle("Clear history?")
-                            .setMessage("All saved calculations will be deleted.")
-                            .setPositiveButton("Yes, clear", (dd, w) -> {
-                                sp.edit().remove("history").apply(); renderKeepScroll(); })
-                            .setNegativeButton("No", null).create();
-                    d.show(); styleDialog(d);
-                }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("⭐", catColors("📱 ডিজিটাল"), "Clear favourites",
-                favSet().size() + " favourite tools", "›", () -> {
-                    AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle(L("Favourite মুছবেন?", "Clear favourites?"))
-                        .setMessage(L("সব favourite tool মুছে যাবে।", "All favourite tools will be removed."))
-                        .setPositiveButton(L("হ্যাঁ, মুছুন", "Yes, clear"), (dd, w) -> {
-                            sp.edit().remove("favs").apply(); renderKeepScroll();
-                            toast("Favourites cleared"); })
-                        .setNegativeButton(L("না", "No"), null).create();
-                    d.show(); styleDialog(d);
-                }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🧹", catColors("🧮 গণিত"),
-                L("এখনকার সব হিসাব মুছুন", "Clear current calculations"),
-                L("Basic Calculator ও সব tool নতুন করে শুরু হবে; history থাকবে",
-                        "Basic Calculator and all tools start fresh; history stays"),
-                "›", () -> {
-                    AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle(L("এখনকার সব হিসাব মুছবেন?", "Clear current calculations?"))
-                        .setMessage(L("Basic Calculator ও সব tool-এর এখনকার input/result মুছে নতুন করে শুরু হবে। History, tape, favourite, settings আর manual দাম থাকবে।",
-                                "Current inputs/results of the Basic Calculator and all tools will be cleared for a fresh start. History, tape, favourites, settings and manual prices stay."))
-                        .setPositiveButton(L("হ্যাঁ, মুছুন", "Yes, clear"), (dd, w) -> {
-                            clearAllSavedInputs(); renderKeepScroll();
-                            toast(L("এখনকার হিসাব মোছা হয়েছে ✓", "Current calculations cleared ✓")); })
-                        .setNegativeButton(L("না", "No"), null).create();
-                    d.show(); styleDialog(d);
-                }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("💾", catColors("🏠 জমি ও নির্মাণ"), "Backup / Export",
-                L("History, tape, favourite, settings ও manual দাম backup share করুন", "Share a backup of history, tape, favourites, settings and manual prices"), "›", () -> {
-                    try {
-                        org.json.JSONObject o = new org.json.JSONObject();
-                        o.put("app", "MyCalculatorPro"); o.put("version", VERSION);
-                        o.put("history", sp.getString("history", ""));
-                        o.put("tape", sp.getString("tape", ""));
-                        o.put("recent", sp.getString("recent", ""));
-                        o.put("favs", new org.json.JSONArray(favSet()));
-                        o.put("theme", themeMode); o.put("lang", langMode);
-                        org.json.JSONArray rates = new org.json.JSONArray();
-                        for (double r : currencyRates) rates.put(r);
-                        o.put("currencyRates", rates);
-                        org.json.JSONObject manual = new org.json.JSONObject();
-                        for (java.util.Map.Entry<String, ?> e : sp.getAll().entrySet()) {
-                            String k = e.getKey();
-                            if (k.startsWith("lp_") && !k.endsWith("_draft")
-                                    && e.getValue() instanceof String)
-                                manual.put(k, e.getValue());
-                        }
-                        o.put("manual_prices", manual);
-                        Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
-                        i.putExtra(Intent.EXTRA_TEXT, "MCP-BACKUP:" + o.toString());
-                        startActivity(Intent.createChooser(i, "Backup / Export"));
-                    } catch (Exception e) { toast("Backup তৈরি করা যায়নি"); }
-                }));
-        rowsCard.addView(divider());
-        rowsCard.addView(settingRow("↩️", catColors("🏠 জমি ও নির্মাণ"), L("Restore backup", "Restore backup"),
-                L("Backup লেখা paste করে ফিরিয়ে আনুন", "Paste a backup to restore it"), "›", () -> {
-                    EditText in = toolInput(ex("MCP-BACKUP:…"), true);
-                    in.setMinLines(4);
-                    AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle(L("Restore backup", "Restore backup"))
-                        .setMessage(L("Backup লেখাটা paste করুন। বর্তমান history/tape বদলে যাবে। পুরনো backup-এর হিসাবের input ফিরবে না — হিসাব নতুন করে শুরু হবে।",
-                                "Paste the backup text. Current history/tape will be replaced. Calculation inputs from old backups are not restored — calculations start fresh."))
-                        .setView(in)
-                        .setPositiveButton(L("Restore করুন", "Restore"), (dd, w) -> {
-                            try {
-                                String raw = in.getText().toString().trim();
-                                if (raw.startsWith("MCP-BACKUP:")) raw = raw.substring(11);
-                                org.json.JSONObject o = new org.json.JSONObject(raw);
-                                if (!"MyCalculatorPro".equals(o.optString("app")))
-                                    throw new Exception("bad");
-                                SharedPreferences.Editor ed = sp.edit();
-                                ed.putString("history", o.optString("history", ""));
-                                ed.putString("tape", o.optString("tape", ""));
-                                ed.putString("recent", o.optString("recent", ""));
-                                java.util.Set<String> f = new HashSet<>();
-                                org.json.JSONArray fa = o.optJSONArray("favs");
-                                if (fa != null) for (int i = 0; i < fa.length(); i++) f.add(fa.optString(i));
-                                ed.putStringSet("favs", f);
-                                if (!o.optString("theme", "").isEmpty())
-                                    ed.putString("theme", o.optString("theme"));
-                                if (!o.optString("lang", "").isEmpty())
-                                    ed.putString("lang", o.optString("lang"));
-                                org.json.JSONObject manual = o.optJSONObject("manual_prices");
-                                if (manual != null) {
-                                    java.util.Iterator<String> it = manual.keys();
-                                    while (it.hasNext()) {
-                                        String k = it.next();
-                                        if (k.startsWith("lp_") && !k.endsWith("_draft"))
-                                            ed.putString(k, manual.optString(k));
-                                    }
-                                }
-                                ed.commit();
-                                org.json.JSONArray rates = o.optJSONArray("currencyRates");
-                                if (rates != null) for (int i = 0;
-                                        i < Math.min(rates.length(), currencyRates.length); i++) {
-                                    double r = rates.optDouble(i, 0);
-                                    if (r > 0) currencyRates[i] = r;
-                                }
-                                themeMode = sp.getString("theme", themeMode);
-                                langMode = sp.getString("lang", langMode);
-                                Lang.setMode(langMode);
-                                th = makeTheme(themeMode);
-                                clearAllSavedInputs();
-                                toast(L("Restore হয়েছে ✓", "Restored ✓"));
-                                renderKeepScroll();
-                            } catch (Exception e) {
-                                toast(L("Backup লেখাটা ঠিক নেই", "That backup text is not valid"));
-                            }
-                        })
-                        .setNegativeButton(L("বাতিল", "Cancel"), null).create();
-                    d.show(); styleDialog(d);
-                }));
-        content.addView(rowsCard);
-        TextView foot = tv("My Calculator Pro • Version " + VERSION + " • © "
-                + Calendar.getInstance().get(Calendar.YEAR),
+        moreCard.addView(divider());
+        moreCard.addView(settingRow("👨‍💻", catColors("❤️ শরীর"), "Developer Info",
+                L("Md. Mashrafe Fardoush • আমার অন্য অ্যাপগুলো",
+                        "Md. Mashrafe Fardoush • My other apps"),
+                "›", this::showDeveloper));
+        content.addView(moreCard);
+        TextView foot = tv("My Calculator Pro • " + L("সংস্করণ ", "Version ")
+                + Lang.num(VERSION) + " • © "
+                + Lang.num(String.valueOf(Calendar.getInstance().get(Calendar.YEAR))),
                 11, th.muted, false, Gravity.CENTER);
         foot.setPadding(0, dp(18), 0, 0);
         content.addView(foot);
@@ -5752,7 +5723,7 @@ public class MainActivity extends Activity {
     void showFeatures() {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = col(); l.setPadding(dp(18), dp(16), dp(18), dp(10));
-        l.addView(tv("🌟  সব Feature", 19, th.text, true, Gravity.START));
+        l.addView(tv(L("🌟  সব ফিচার", "🌟  All Features"), 19, th.text, true, Gravity.START));
         l.addView(tv("🧮 Basic calculator — big keys, brackets, %, ANS, memory (MC/MR/M+/M−), voice হিসাব, calculation tape",
                 13, th.muted, false, Gravity.START));
         for (String c : CATS) {
@@ -5975,11 +5946,12 @@ public class MainActivity extends Activity {
             String text = spIdx > 0 ? label.substring(spIdx + 2) : label;
             String menuKey = "calculator";
             for (Tool mt : tools()) if (mt.name.equals(text)) menuKey = Icons.keyForTool(mt.id);
-            if (text.contains("History")) menuKey = "history";
-            else if (text.contains("Settings")) menuKey = "settings";
+            if (text.contains("Search") || text.contains("খুঁজুন")) menuKey = "search";
+            else if (text.contains("History") || text.contains("ইতিহাস")) menuKey = "history";
+            else if (text.contains("Settings") || text.contains("সেটিংস")) menuKey = "settings";
             else if (text.contains("Developer")) menuKey = "developer";
-            else if (text.contains("Formula") || text.contains("সূত্র")) menuKey = "power";
-            else if (text.contains("Feature")) menuKey = "features";
+            else if (text.contains("Formula") || text.contains("সূত্র")) menuKey = "formula";
+            else if (text.contains("Feature") || text.contains("ফিচার")) menuKey = "features";
             View iv = Icons.make(this, menuKey, 34, th.dark);
             iv.setContentDescription(text + " icon");
             LinearLayout.LayoutParams ivp = lp(dp(34), dp(34));
@@ -5993,8 +5965,8 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(3), 0, dp(3));
             l.addView(r, p);
         };
-        addRow.accept("🔍  Search", () -> { focusToolSearch = true; showPage("tools"); });
-        addRow.accept("🧮  Calculator (Home)", () -> showPage("home"));
+        addRow.accept("🔍  " + L("খুঁজুন", "Search"), () -> { focusToolSearch = true; showPage("tools"); });
+        addRow.accept("🧮  " + L("ক্যালকুলেটর (হোম)", "Calculator (Home)"), () -> showPage("home"));
         for (String c : CATS) {
             TextView head = tv(c, 13, th.accent, true, Gravity.START);
             head.setLetterSpacing(0.08f);
@@ -6004,12 +5976,12 @@ public class MainActivity extends Activity {
                 if (t.cat.equals(c))
                     addRow.accept(t.icon + "  " + t.name, () -> openTool(t));
         }
-        addRow.accept("📐  Formula / সূত্রের তালিকা", () -> {
+        addRow.accept("📐  " + L("সূত্রের তালিকা", "Formula list"), () -> {
             sp.edit().putLong("formula_page_at", System.currentTimeMillis()).apply();
             showPage("formulas"); });
-        addRow.accept("🕘  History", () -> showPage("history"));
-        addRow.accept("🌟  সব Feature", this::showFeatures);
-        addRow.accept("⚙️  Settings", () -> showPage("settings"));
+        addRow.accept("🕘  " + L("ইতিহাস", "History"), () -> showPage("history"));
+        addRow.accept("🌟  " + L("সব ফিচার", "All Features"), this::showFeatures);
+        addRow.accept("⚙️  " + L("সেটিংস", "Settings"), () -> showPage("settings"));
         addRow.accept("👨‍💻  Developer Info", this::showDeveloper);
         menuSearch.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence a, int b, int c, int e) {}

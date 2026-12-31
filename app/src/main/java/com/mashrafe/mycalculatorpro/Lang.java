@@ -442,7 +442,6 @@ public final class Lang {
         put("sound", "শব্দ", "Sound");
         put("vibration", "ভাইব্রেশন", "Vibration");
         put("font_size", "লেখার আকার", "Font size");
-        put("backup", "ব্যাকআপ", "Backup");
         put("restore", "ফিরিয়ে আনুন", "Restore");
         put("rate_app", "অ্যাপটি রেট করুন", "Rate this app");
         put("share_app", "অ্যাপটি শেয়ার করুন", "Share this app");
