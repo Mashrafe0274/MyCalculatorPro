@@ -24,10 +24,11 @@ public class UpdateReceiver extends BroadcastReceiver {
                 if (UpdateChecker.cmp(r[0], UpdateChecker.current(c)) > 0) {
                     // Digest stays bound to the version it came with.
                     UpdateChecker.saveDigest(c, r[0], r.length > 3 ? r[3] : "");
-                    // "Later" snooze is per version: the snoozed version
-                    // stays quiet, a newer one still notifies.
-                    if (!UpdateChecker.isSnoozedFor(c, r[0]))
-                        UpdateChecker.notifyOnce(c, r[0]);
+                    // No snooze: Cancel only dismisses the popup, so
+                    // the 15-minute check still notifies (once per
+                    // version) until the update is installed.
+                    UpdateChecker.clearSnooze(c);
+                    UpdateChecker.notifyOnce(c, r[0]);
                 } else {
                     UpdateChecker.clearDigest(c);
                 }

@@ -47,9 +47,6 @@ public class UpdateChecker {
     public static final String KEY_PENDING_VERSION="pending_install_version";
     public static final String KEY_PENDING_AT="pending_install_at";
 
-    /** "Later" snoozes at most this long; anything longer in prefs is
-     *  treated as corrupt (clock jump / old bug) and cleared. */
-    public static final long MAX_SNOOZE_MS=24L*3600*1000;
     /** A pending install (waiting for the install-permission grant)
      *  auto-resumes only within this window; older than that it is
      *  stale and dropped — the normal update check re-offers it. */
@@ -99,7 +96,7 @@ public class UpdateChecker {
         String tag=m.group(1);
         // Even rate-limited, fetch the tag page and recover the MSC1
         // changelog so the popup still shows the serial list.
-        String log="New version is ready.";
+        String log=""; // no MSC1 recovered: popup shows its serial fallback
         try{
             HttpURLConnection pc=(HttpURLConnection)new URL(loc).openConnection();
             pc.setConnectTimeout(8000);pc.setReadTimeout(8000);pc.setRequestProperty("User-Agent","MyCalculatorPro");
@@ -134,39 +131,13 @@ public class UpdateChecker {
     public static long lastChecked(Context ctx){return prefs(ctx).getLong(KEY_LAST_CHECKED,0);}
     public static long lastCheckAttempt(Context ctx){return prefs(ctx).getLong(KEY_LAST_CHECK_ATTEMPT,0);}
 
-    // ---------- snooze ("Later"), per version, self-healing ----------
-    public static void snooze(Context ctx,long ms){snooze(ctx,ms,"");}
-    public static void snooze(Context ctx,long ms,String version){
-        long clamped=Math.max(0,Math.min(ms,MAX_SNOOZE_MS));
-        prefs(ctx).edit()
-            .putLong(KEY_SNOOZE_UNTIL,System.currentTimeMillis()+clamped)
-            .putString(KEY_SNOOZE_VERSION,version==null?"":norm(version))
-            .apply();
-    }
+    // ---------- legacy snooze cleanup ----------
+    // Older versions had a "Later" button that snoozed the popup for
+    // 24 hours. Now the button is Cancel: it only dismisses, and the
+    // popup returns on the next open/resume. Any snooze an old
+    // version left in prefs is cleared, never honoured.
     public static void clearSnooze(Context ctx){
         prefs(ctx).edit().remove(KEY_SNOOZE_UNTIL).remove(KEY_SNOOZE_VERSION).apply();
-    }
-    /** Snooze expiry millis, or 0 when not snoozed. An expiry further
-     *  than MAX_SNOOZE_MS (+5 min slack) in the future cannot have
-     *  come from snooze() — clock moved backwards or an old bug — so
-     *  it is cleared instead of silencing updates for days (audit 94).
-     *  Expired snoozes are cleared too. */
-    public static long snoozeUntil(Context ctx){
-        long until=prefs(ctx).getLong(KEY_SNOOZE_UNTIL,0);
-        if(until==0)return 0;
-        long now=System.currentTimeMillis();
-        if(until<=now||until>now+MAX_SNOOZE_MS+5*60*1000){clearSnooze(ctx);return 0;}
-        return until;
-    }
-    public static boolean isSnoozed(Context ctx){return snoozeUntil(ctx)>0;}
-    /** True only when {@code version} is the snoozed one (a legacy
-     *  snooze with no version recorded applies to any version until
-     *  it expires). A newer release is never silenced by an older
-     *  version's "Later". */
-    public static boolean isSnoozedFor(Context ctx,String version){
-        if(!isSnoozed(ctx))return false;
-        String v=prefs(ctx).getString(KEY_SNOOZE_VERSION,"");
-        return v==null||v.isEmpty()||v.equals(norm(version));
     }
 
     // ---------- digest, bound to its version (audit 50) ----------
@@ -358,7 +329,8 @@ public class UpdateChecker {
                     h.post(()->cb.onResult("latest","You have the latest version ("+current+").","","",""));return;
                 }
                 saveDigest(act,tag,r.length>3?r[3]:"");
-                if(!isSnoozedFor(act,tag))notifyOnce(act,tag);
+                clearSnooze(act); // legacy "Later" snooze: no longer honoured
+                notifyOnce(act,tag);
                 h.post(()->cb.onResult("update","",tag,r[1],r[2]));
             }catch(Exception e){
                 markChecked(act,false);
@@ -375,11 +347,13 @@ public class UpdateChecker {
         return 0;
     }
     static int parseInt(String s){try{return Integer.parseInt(s.replaceAll("[^0-9].*",""));}catch(Exception e){return 0;}}
+    /** Decoded MSC1 changelog, or "" when missing/unreadable — the
+     *  popup then shows a serial Bangla/English fallback list. */
     static String decode(String body){
         Matcher m=Pattern.compile("MSC1:([A-Za-z0-9+/=]+)").matcher(body==null?"":body);
-        if(!m.find())return "New version is ready.";
-        try{return new String(Base64.decode(m.group(1),Base64.DEFAULT),StandardCharsets.UTF_8);}
-        catch(Exception e){return "New version is ready.";}
+        if(!m.find())return "";
+        try{return new String(Base64.decode(m.group(1),Base64.DEFAULT),StandardCharsets.UTF_8).trim();}
+        catch(Exception e){return "";}
     }
 
     // ---------- download + install (audit 43, 50, 94) ----------
@@ -502,7 +476,8 @@ public class UpdateChecker {
                 if(out.exists())out.delete();
                 if(!tmp.renameTo(out))throw new java.io.IOException("save failed");
                 int flags=Build.VERSION.SDK_INT>=28
-                    ?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES:0;
+                    ?android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+                    :android.content.pm.PackageManager.GET_SIGNATURES;
                 android.content.pm.PackageInfo pi=act.getPackageManager().getPackageArchiveInfo(out.getAbsolutePath(),flags);
                 android.content.pm.PackageInfo cur=act.getPackageManager().getPackageInfo(act.getPackageName(),flags);
                 long newCode=Build.VERSION.SDK_INT>=28?pi==null?0:pi.getLongVersionCode()
@@ -513,13 +488,19 @@ public class UpdateChecker {
                         ||(!ver.isEmpty()&&cmp(pi.versionName,ver)!=0)){
                     throw new java.io.IOException("not a newer valid update");
                 }
-                // Signature must match the installed app before install.
-                if(Build.VERSION.SDK_INT>=28&&pi.signingInfo!=null&&cur.signingInfo!=null){
-                    android.content.pm.Signature[] a=pi.signingInfo.getApkContentsSigners();
-                    android.content.pm.Signature[] b=cur.signingInfo.getApkContentsSigners();
-                    if(a==null||b==null||a.length==0||b.length==0||!a[0].equals(b[0]))
-                        throw new java.io.IOException("signature mismatch");
+                // Signature must match the installed app before install,
+                // on every supported API: 28+ via signingInfo, 26/27 via
+                // the legacy signatures array. Missing signer info fails
+                // closed instead of skipping the check.
+                android.content.pm.Signature[] a,b;
+                if(Build.VERSION.SDK_INT>=28){
+                    a=pi.signingInfo==null?null:pi.signingInfo.getApkContentsSigners();
+                    b=cur.signingInfo==null?null:cur.signingInfo.getApkContentsSigners();
+                }else{
+                    a=pi.signatures; b=cur.signatures;
                 }
+                if(!sameSigners(a,b))
+                    throw new java.io.IOException("signature mismatch");
                 Uri uri=new Uri.Builder().scheme("content")
                     .authority(act.getPackageName()+".fileprovider")
                     .appendPath("cache").appendPath(out.getName()).build();
@@ -549,6 +530,16 @@ public class UpdateChecker {
                 downloading=false;
             }
         }).start();
+    }
+
+    /** True only when both signer sets are non-empty and identical. */
+    static boolean sameSigners(android.content.pm.Signature[] a,
+                               android.content.pm.Signature[] b){
+        if(a==null||b==null||a.length==0||a.length!=b.length)return false;
+        java.util.Set<android.content.pm.Signature> set=new java.util.HashSet<>();
+        for(android.content.pm.Signature s:a)if(s==null)return false;else set.add(s);
+        for(android.content.pm.Signature s:b)if(s==null||!set.contains(s))return false;
+        return set.size()==a.length;
     }
 
     /**

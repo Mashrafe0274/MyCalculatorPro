@@ -61,7 +61,7 @@ fi
 "$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
   --out MyCalculatorPro.apk "$OUT/aligned.apk"
 "$BT/apksigner" verify --verbose MyCalculatorPro.apk | head -5
-EXPECTED_CERT_SHA256=""
+EXPECTED_CERT_SHA256="0932415a9a317dc2f77d51dc613bed5144cd7e10ab9906018ad839a1b4c5bd54"
 ACTUAL_CERT_SHA256="$("$BT/apksigner" verify --print-certs MyCalculatorPro.apk | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)"
 echo "signer SHA-256: $ACTUAL_CERT_SHA256"
 if [ -n "$EXPECTED_CERT_SHA256" ] && [ "${ALLOW_NEW_KEYSTORE:-0}" != "1" ] && [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then

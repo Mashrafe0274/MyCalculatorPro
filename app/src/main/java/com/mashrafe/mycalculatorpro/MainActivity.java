@@ -6765,10 +6765,16 @@ public class MainActivity extends Activity {
     }
     // ---------- update ----------
     String updatePopupShownFor=null;
+    boolean updateCheckInFlight=false;
     void checkUpdateNow(){
         if(!sp.getBoolean("auto_update",true))return;
+        if(updateCheckInFlight)return; // onCreate+onResume double-fire guard
+        updateCheckInFlight=true;
         UpdateChecker.check(this,(status,msg,version,changelog,url)->{
-            if(status.equals("update") && !UpdateChecker.isSnoozedFor(this,version))
+            updateCheckInFlight=false;
+            // No snooze: Cancel only dismisses, so the popup returns
+            // on the next open/resume until the update is installed.
+            if(status.equals("update"))
                 showUpdatePopup(version,changelog,url);
         });
     }
@@ -6782,6 +6788,16 @@ public class MainActivity extends Activity {
             checkUpdate(true);
         }
     }
+    /** Serial changelog fallback when the release carried no readable
+     *  MSC1 text — Bangla in Bangla mode, English otherwise. */
+    String updateFallbackLog(){
+        return L("১. নতুন Version তৈরি হয়েছে।\n"
+                +"২. App আরও ভালো ও স্থিরভাবে চলবে।\n"
+                +"৩. Update শেষ হলে নতুন সুবিধাগুলো ব্যবহার করতে পারবেন।",
+                 "1. A new version is ready.\n"
+                +"2. The app runs better and more reliably.\n"
+                +"3. Update to use the newest improvements.");
+    }
     void showUpdatePopup(String version,String changelog,String url){
         if (version == null || version.equals(updatePopupShownFor)) return;
         if (!mainBuilt) { // splash still up: show the moment main UI is ready
@@ -6790,20 +6806,66 @@ public class MainActivity extends Activity {
         }
         if (isFinishing() || isDestroyed()) return;
         updatePopupShownFor = version;
-        AlertDialog d=new AlertDialog.Builder(this)
-            .setTitle("🔄 Update available: Version "+version)
-            .setMessage("What Is New In This Version\n\n"+changelog)
-            .setPositiveButton("Update",(dd,w)->{
-                // Remember the URL only for the install-permission
-                // round trip; otherwise clear it so returning from
-                // the installer never re-downloads.
-UpdateChecker.downloadAndInstall(this,url,version,m->toast(m));
-            })
-            .setNegativeButton("Later",(dd,w)->{
-                // Snooze a day; manual check still shows it at once.
-UpdateChecker.snooze(this, 24L*3600*1000, version);
-                updatePopupShownFor = null;
-            }).create();
+        String log=(changelog==null||changelog.trim().isEmpty()
+                ||changelog.trim().equals("New version is ready."))
+            ? updateFallbackLog() : changelog.trim();
+        // Custom layout: Bangla title/buttons and an Update/Cancel
+        // row that stays side-by-side on small screens / large fonts
+        // (equal weights, no min width, text may wrap to two lines).
+        LinearLayout box=new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20),dp(18),dp(20),dp(16));
+        TextView title=new TextView(this);
+        title.setText(L("🔄 নতুন আপডেট এসেছে: Version "+version,
+                        "🔄 Update available: Version "+version));
+        title.setTextColor(th.text); title.setTextSize(18);
+        title.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));
+        box.addView(title);
+        TextView msg=new TextView(this);
+        msg.setText(L("এই Version-এ নতুন যা এসেছে","What Is New In This Version")
+                +"\n\n"+log);
+        msg.setTextColor(th.text); msg.setTextSize(14);
+        msg.setPadding(0,dp(10),0,dp(6));
+        ScrollView sv=new ScrollView(this); sv.addView(msg);
+        float scrH=getResources().getDisplayMetrics().heightPixels
+                /getResources().getDisplayMetrics().density;
+        box.addView(sv,new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                dp((int)Math.max(120,Math.min(340,scrH*0.45f)))));
+        LinearLayout row=new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0,dp(10),0,0);
+        float btnSize=getResources().getConfiguration().fontScale>1.3f?13:15;
+        Button cancel=pillBtn(L("বাতিল","Cancel"),th.card2,th.card,th.muted,btnSize,16);
+        Button update=pillBtn(L("আপডেট করুন","Update"),th.accent,th.accent2,th.accentText,btnSize,16);
+        for(Button b:new Button[]{cancel,update}){
+            b.setSingleLine(false); b.setMaxLines(2);
+            b.setGravity(Gravity.CENTER);
+            b.setMinHeight(dp(48)); b.setMinimumHeight(dp(48));
+            b.setPadding(dp(4),dp(6),dp(4),dp(6));
+        }
+        LinearLayout.LayoutParams half=new LinearLayout.LayoutParams(
+                0,ViewGroup.LayoutParams.WRAP_CONTENT,1f);
+        half.rightMargin=dp(5);
+        LinearLayout.LayoutParams half2=new LinearLayout.LayoutParams(
+                0,ViewGroup.LayoutParams.WRAP_CONTENT,1f);
+        half2.leftMargin=dp(5);
+        row.addView(cancel,half); row.addView(update,half2);
+        box.addView(row);
+        AlertDialog d=new AlertDialog.Builder(this).setView(box).create();
+        cancel.setOnClickListener(v->{
+            // Cancel, not Later: no 24-hour snooze. The popup comes
+            // back on the next open/resume.
+            UpdateChecker.clearSnooze(this);
+            d.dismiss();
+        });
+        update.setOnClickListener(v->{
+            d.dismiss();
+            UpdateChecker.downloadAndInstall(this,url,version,m->toast(m));
+        });
+        // Any dismissal (Cancel, Update, Back, outside tap) re-arms
+        // the popup for the next open/resume check.
+        d.setOnDismissListener(dd->updatePopupShownFor=null);
         d.show();styleDialog(d);
     }
     void checkUpdate(boolean manual) {
@@ -6828,17 +6890,18 @@ UpdateChecker.snooze(this, 24L*3600*1000, version);
             Th fresh = makeTheme(themeMode);
             if (fresh.dark != th.dark) { th = fresh; if (mainBuilt) buildMain(); }
         }
-        long now = System.currentTimeMillis();
-        if (mainBuilt && now - lastResumeCheck > 15L*60*1000) {
-            lastResumeCheck = now;
-            checkUpdateNow();
-        }
+        boolean resumedInstall=false;
         if (mainBuilt && (android.os.Build.VERSION.SDK_INT < 26
                 || getPackageManager().canRequestPackageInstalls())) {
             String pending = UpdateChecker.consumePendingInstall(this);
-            if (pending != null && !pending.isEmpty())
+            if (pending != null && !pending.isEmpty()) {
+                resumedInstall=true;
                 UpdateChecker.downloadAndInstall(this, pending, m -> toast(m));
+            }
         }
+        // Immediate check on every resume (no waiting period): if an
+        // update is waiting and no popup is up, it pops up right away.
+        if (mainBuilt && !resumedInstall) checkUpdateNow();
     }
     @Override public void onBackPressed() {
         if (splashShowing) {
