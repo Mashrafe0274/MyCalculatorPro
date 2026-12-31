@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static final String VERSION = "1.5";
+    static final String VERSION = "1.6";
 
     // ---------- theme ----------
     static class Th {
@@ -75,7 +75,8 @@ public class MainActivity extends Activity {
     FrameLayout root; LinearLayout content; LinearLayout navBar;
     String page = "home"; boolean sci = false; boolean deg = true; boolean inv = false;
     // Pages visited before the current one, oldest first. System Back
-    // pops this stack (previous page); only Home is the exit point.
+    // pops this stack to the EXACT previous page (tabs, Home and tool
+    // pages alike); the app exits only from Home with an empty stack.
     final java.util.ArrayDeque<String> backStack = new java.util.ArrayDeque<>();
     java.math.BigDecimal ans = java.math.BigDecimal.ZERO;
     String expr = ""; TextView display, preview, ansChip;
@@ -136,6 +137,15 @@ public class MainActivity extends Activity {
         th = makeTheme(themeMode);
         root = new FrameLayout(this);
         setContentView(root);
+        // Predictive Back (Android 13+): with enableOnBackInvokedCallback
+        // in the manifest the system no longer calls onBackPressed() by
+        // itself, so route the callback into the same logic. Dialogs
+        // keep their own window dispatcher and still dismiss first.
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                () -> onBackPressed());
+        }
         if (android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},3);
         UpdateChecker.schedule(this);
@@ -413,33 +423,38 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    /** Forward navigation: remember where we came from for Back. */
+    /** Forward navigation: remember the exact page we came from, for
+     *  EVERY destination — Home and the bottom tabs included. Arriving
+     *  on Home must NOT clear the trail: Back from that Home returns to
+     *  the page before it, and only an empty-stack Home exits. */
     void showPage(String p) {
         if (p.equals(page)) { buildMain(); return; }
-        if (p.equals("home")) {
-            // Home is the root: arriving here clears the trail, so the
-            // next Back exits instead of wandering back through pages.
-            backStack.clear();
-        } else {
-            if (backStack.isEmpty() || !backStack.peekLast().equals(page))
-                backStack.addLast(page);
-            while (backStack.size() > 50) backStack.removeFirst();
-        }
+        if (backStack.isEmpty() || !backStack.peekLast().equals(page))
+            backStack.addLast(page);
+        while (backStack.size() > 50) backStack.removeFirst();
         page = p; buildMain();
     }
-    /** One Back step: previous page, or Home if the trail is empty. */
-    void goBack() {
+    /** One Back step. Pops the exact previous page (even when the
+     *  current page is Home); with an empty trail a non-Home page goes
+     *  straight Home. Returns false only on empty-stack Home — the one
+     *  place Back may exit the app. */
+    boolean goBack() {
         String prev = null;
         while (!backStack.isEmpty()) {
             String candidate = backStack.removeLast();
             if (!candidate.equals(page)) { prev = candidate; break; }
         }
-        if (prev == null) prev = "home";
-        if (prev.equals("home")) backStack.clear();
-        page = prev; buildMain();
+        if (prev != null) { page = prev; buildMain(); return true; }
+        if (!page.equals("home")) { page = "home"; buildMain(); return true; }
+        return false;
     }
     String previousPageLabel() {
-        String prev = backStack.peekLast();
+        String prev = null;
+        java.util.Iterator<String> it = backStack.descendingIterator();
+        while (it.hasNext()) {
+            String candidate = it.next();
+            if (!candidate.equals(page)) { prev = candidate; break; }
+        }
         if (prev == null || prev.equals("home")) return "Home";
         if (prev.equals("tools")) return "Tools";
         if (prev.startsWith("tool:")) return toolById(prev.substring(5)).name;
@@ -1681,13 +1696,13 @@ public class MainActivity extends Activity {
         });
     }
     @Override public void onBackPressed() {
-        // Back always returns to the previous page; the app exits
-        // only from Home (dialogs still dismiss themselves first).
-        if (page.equals("home")) {
+        // Back returns to the exact previous page — including from a
+        // Home reached via a tab. The app exits only from Home when
+        // the history stack is empty (dialogs dismiss themselves
+        // first via their own window dispatcher).
+        if (!goBack()) {
             handler.removeCallbacksAndMessages(null);
             super.onBackPressed();
-        } else {
-            goBack();
         }
     }
     @Override protected void onDestroy() {
