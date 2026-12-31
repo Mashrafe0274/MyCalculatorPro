@@ -5,6 +5,7 @@ import java.math.BigDecimal;
 /** JVM self-tests: javac CalcEngine.java CalcEngineTest.java && java ...CalcEngineTest */
 public class CalcEngineTest {
     static int passed=0, failed=0;
+    static void ok(boolean c,String n){ if(c)passed++; else {failed++; System.out.println("FAIL "+n);} }
     static void eq(String expr, String expected){
         try{
             String got=CalcEngine.format(CalcEngine.eval(expr));
@@ -687,7 +688,16 @@ public class CalcEngineTest {
         double[] sal0=ExtraTools.salary(0,25,8,10,200);
         approxD("salary 0 overtime with rate",sal0[2],2000,1e-9);
         approxD("salary 0 total",sal0[3],2000,1e-9);
-        System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
+        
+        // search: synonym/fuzzy/multiword
+        ok(SearchEngine.matches("ওজন","Weight Converter ওজন"),"search bn weight");
+        ok(SearchEngine.matches("ওজোন","Weight Converter ওজন"),"search fuzzy bn typo");
+        ok(SearchEngine.matches("calculater","calculator হিসাব"),"search fuzzy en typo");
+        ok(SearchEngine.matches("সোনা দাম","gold সোনা live দাম"),"search multiword");
+        ok(SearchEngine.matches("ডলার","currency ডলার usd"),"search dollar");
+        ok(!SearchEngine.matches("xyzqq","gold সোনা"),"search no match");
+        ok(SearchEngine.score("gold","gold সোনা")>SearchEngine.score("gold","golden old"),"search ranking");
+System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }
 }

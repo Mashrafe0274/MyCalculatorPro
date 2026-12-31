@@ -339,6 +339,23 @@ public final class Icons {
 
     // --------------------------------------------------------------- planets
 
+
+    /** Terminator shadow + rim light so spheres look 3D, not flat circles. */
+    private static void shadeSphere(Canvas g, float r) {
+        g.save();
+        Path clip = new Path(); clip.addCircle(50, 50, r, Path.Direction.CW);
+        g.clipPath(clip);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setShader(new LinearGradient(50 - r * 0.2f, 50, 50 + r, 50,
+                new int[]{0x00000000, 0x18000000, 0x66000000},
+                new float[]{0.45f, 0.75f, 1f}, Shader.TileMode.CLAMP));
+        g.drawCircle(50, 50, r, p);
+        p.setShader(new RadialGradient(50 - r * 0.45f, 50 - r * 0.5f, r * 0.9f,
+                0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+        g.drawCircle(50, 50, r, p);
+        g.restore();
+        arc(g, 50, 50, r - 0.8f, 140, 90, 1.6f, 0x66FFFFFF); // rim light
+    }
     private static void planet(Canvas g, String name, boolean dark) {
         shadow(g, dark);
         if (name.equals("sun")) {
@@ -421,6 +438,56 @@ public final class Icons {
             heart(g, 50, 52, 13, 0xFFFFF3E0, 0xFFE8C39A); // heart-shaped plain
             c(g, 34, 34, 4, 0xFF8A6A4F); c(g, 66, 68, 5, 0xFF8A6A4F);
             star(g, 82, 20, 5, 0xFFFFD54F);
+        }
+
+        // ---- realism pass: surface detail + terminator shading ----
+        if (name.equals("sun")) {
+            ring(g, 50, 50, 36, 3, 0x55FFB300); ring(g, 50, 50, 41, 2, 0x33FF8F00);
+            float[][] gr={{38,38,2.2f},{52,34,1.8f},{64,46,2.4f},{44,58,2f},{58,64,1.7f},{34,52,1.6f},{68,60,1.5f},{48,46,1.4f}};
+            for (float[] d : gr) c(g, d[0], d[1], d[2], 0x66E65100);
+        } else if (name.equals("moon")) {
+            e(g, 40, 42, 12, 10, 0x44909AA8); e(g, 60, 58, 10, 8, 0x44909AA8); // maria
+            float[][] cr={{30,50,2.6f},{48,66,2.2f},{70,52,2.4f},{52,26,2f},{66,70,1.8f}};
+            for (float[] d : cr) { c(g, d[0], d[1], d[2], 0xFF8B95A5); c(g, d[0]-0.6f, d[1]-0.6f, d[2]*0.6f, 0xFFD5DBE4); }
+            shadeSphere(g, 34);
+        } else if (name.equals("mercury")) {
+            float[][] cr={{32,44,2.4f},{52,68,2.8f},{68,44,2.2f},{46,30,2f},{62,62,1.8f},{38,66,1.7f}};
+            for (float[] d : cr) { c(g, d[0], d[1], d[2], 0xFF5D4A42); c(g, d[0]-0.5f, d[1]-0.5f, d[2]*0.55f, 0xFFCBB9AE); }
+            shadeSphere(g, 32);
+        } else if (name.equals("venus")) {
+            arc(g, 50, 38, 26, 160, 120, 4, 0x55FFFFFF);
+            arc(g, 50, 66, 24, 30, 110, 4, 0x44A85E28);
+            shadeSphere(g, 33);
+        } else if (name.equals("earth")) {
+            e(g, 40, 44, 7, 5, 0xFF8D6E63); e(g, 64, 62, 6, 5, 0xFF8D6E63); // brown land
+            arc(g, 50, 40, 27, 200, 70, 3.5f, 0xAAFFFFFF);
+            arc(g, 50, 62, 24, 20, 80, 3.5f, 0x99FFFFFF);
+            e(g, 50, 19, 9, 3.5f, 0xFFFFFFFF); // polar ice
+            shadeSphere(g, 34);
+        } else if (name.equals("mars")) {
+            e(g, 52, 62, 14, 5, 0x668E2F08); // dark basalt band
+            c(g, 44, 34, 2.6f, 0xFF7A2806); c(g, 66, 56, 2.2f, 0xFF7A2806);
+            shadeSphere(g, 33);
+        } else if (name.equals("jupiter")) {
+            arc(g, 50, 34, 30, 195, 90, 3, 0x66FFF8E1);
+            arc(g, 50, 72, 28, 20, 80, 3, 0x558D5A33);
+            shadeSphere(g, 34);
+        } else if (name.equals("saturn")) {
+            shadeSphere(g, 27);
+            S.setShader(null); S.setColor(0xFFE3C98F); S.setStrokeWidth(7);
+            g.drawArc(new RectF(6, 34, 94, 68), 0, 180, false, S); // front ring over shadow
+            S.setColor(0xFF8A6D3B); S.setStrokeWidth(1.8f);
+            g.drawArc(new RectF(10, 37, 90, 65), 8, 164, false, S); // Cassini gap line
+        } else if (name.equals("uranus")) {
+            arc(g, 50, 58, 24, 25, 110, 3.5f, 0x44FFFFFF);
+            shadeSphere(g, 30);
+        } else if (name.equals("neptune")) {
+            arc(g, 50, 52, 27, 180, 100, 3.5f, 0x88E3F2FD);
+            e(g, 42, 36, 6, 2.4f, 0xDDFFFFFF);
+            shadeSphere(g, 33);
+        } else {
+            e(g, 38, 62, 8, 6, 0x558A6A4F);
+            shadeSphere(g, 29);
         }
     }
 

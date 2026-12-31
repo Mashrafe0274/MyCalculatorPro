@@ -1517,13 +1517,15 @@ public class MainActivity extends Activity {
         ids.remove(t.id);ids.add(0,t.id);
         while(ids.size()>6)ids.remove(ids.size()-1);
         sp.edit().putString("recent",String.join(",",ids)).apply();
+        if (!toolSearch.trim().isEmpty()) saveSearchHistory(toolSearch.trim());
         showPage("tool:"+t.id);
     }
 
-    String toolSearch=""; String toolCat="All";
+    String toolSearch=""; String toolCat="All"; String toolCatFilter=null;
+    java.util.List<String> recentIds(){ java.util.List<String> r=new ArrayList<>(); for(Tool t:recentTools())r.add(t.id); return r; }
     /** Bangla + common-word search synonyms per tool/category. */
     String toolKeywords(Tool t) {
-        String base = t.name.toLowerCase(Locale.US) + " " + t.cat.toLowerCase(Locale.US);
+        String base = t.name.toLowerCase(Locale.US) + " " + t.cat.toLowerCase(Locale.US) + " " + Lang.toolName("bn", t.id) + " " + Lang.toolName("en", t.id) + " " + ExtraTools.searchKeywords(t.id);
         switch (t.id) {
             case "emi": return base + " loan কিস্তি ঋণ লোন";
             case "sinterest": case "cinterest": return base + " সুদ মুনাফা";
@@ -1609,6 +1611,27 @@ public class MainActivity extends Activity {
         return sp > 0 ? cat.substring(0, sp) : "🧰";
     }
 
+    java.util.List<String> searchHistory() {
+        String raw = sp.getString("search_hist", "");
+        java.util.List<String> r = new ArrayList<>();
+        if (!raw.isEmpty()) for (String x : raw.split("\n")) if (!x.isEmpty()) r.add(x);
+        return r;
+    }
+    void saveSearchHistory(String q) {
+        java.util.List<String> h = searchHistory(); h.remove(q); h.add(0, q);
+        while (h.size() > 8) h.remove(h.size() - 1);
+        sp.edit().putString("search_hist", String.join("\n", h)).apply();
+    }
+    void startVoiceSearch() {
+        try {
+            Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, isBn() ? "bn-BD" : "en-US");
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, L("বলুন…", "Speak…"));
+            startActivityForResult(i, 77);
+        } catch (Exception e) { toast(L("Voice search এই ফোনে নেই", "Voice search not available")); }
+    }
     void renderTools() {
         LinearLayout titleRow = row(); titleRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = tv("🧰  All Tools", 22, th.text, true, Gravity.START);
@@ -1639,8 +1662,50 @@ public class MainActivity extends Activity {
         Button clearSearch = circleBtn("✕", th.card2, th.card2, th.muted, 13);
         clearSearch.setContentDescription("Clear search");
         clearSearch.setOnClickListener(v -> { toolSearch = ""; render(); });
+        Button voiceSearch = circleBtn("🎤", th.card2, th.card2, th.accent, 14);
+        voiceSearch.setContentDescription(L("Voice search", "Voice search"));
+        voiceSearch.setOnClickListener(v -> startVoiceSearch());
+        searchBox.addView(voiceSearch, lp(dp(48), dp(48)));
         searchBox.addView(clearSearch, lp(dp(48), dp(48)));
         content.addView(searchBox, lp(-1, dp(52)));
+        // search history + popular suggestions when empty
+        if (toolSearch.isEmpty()) {
+            java.util.List<String> hist = searchHistory();
+            LinearLayout chips = row();
+            java.util.List<String> sugg = hist.isEmpty()
+                ? java.util.Arrays.asList("সোনা", "ওজন", "EMI", "ডলার", "Stopwatch", "যাকাত") : hist;
+            for (String hq : sugg) {
+                Button cb = pillBtn((hist.isEmpty() ? "🔥 " : "🕘 ") + hq, th.card, th.card2, th.text, 12, 999);
+                cb.setOnClickListener(v -> { toolSearch = hq; focusToolSearch = true; render(); });
+                LinearLayout.LayoutParams cp2 = lp(-2, dp(40)); cp2.setMargins(dp(3), dp(6), dp(3), 0);
+                chips.addView(cb, cp2);
+            }
+            if (!hist.isEmpty()) {
+                Button clr = pillBtn(L("ইতিহাস মুছুন", "Clear history"), th.card, th.card2, th.muted, 12, 999);
+                clr.setOnClickListener(v -> { sp.edit().remove("search_hist").apply(); render(); });
+                LinearLayout.LayoutParams cp3 = lp(-2, dp(40)); cp3.setMargins(dp(3), dp(6), dp(3), 0);
+                chips.addView(clr, cp3);
+            }
+            HorizontalScrollView chs = new HorizontalScrollView(this);
+            chs.setHorizontalScrollBarEnabled(false); chs.addView(chips);
+            content.addView(chs);
+        } else {
+            // category filter chips during search
+            LinearLayout chips = row();
+            java.util.List<String> catsF = new ArrayList<>(); catsF.add(null);
+            for (String c : CATS) catsF.add(c);
+            for (String c : catsF) {
+                boolean selF = java.util.Objects.equals(toolCatFilter, c);
+                Button cb = selF ? pillBtn(c == null ? L("সব", "All") : c, th.eq1, th.eq2, th.eqText, 11, 999)
+                        : pillBtn(c == null ? L("সব", "All") : c, th.card, th.card2, th.text, 11, 999);
+                cb.setOnClickListener(v -> { toolCatFilter = c; renderKeepScroll(); });
+                LinearLayout.LayoutParams cp2 = lp(-2, dp(40)); cp2.setMargins(dp(3), dp(6), dp(3), 0);
+                chips.addView(cb, cp2);
+            }
+            HorizontalScrollView chs = new HorizontalScrollView(this);
+            chs.setHorizontalScrollBarEnabled(false); chs.addView(chips);
+            content.addView(chs);
+        }
         if (focusToolSearch) {
             focusToolSearch = false;
             search.post(() -> { search.requestFocus();
@@ -1715,10 +1780,8 @@ public class MainActivity extends Activity {
                 if (q.isEmpty() && toolCat.equals("⭐") && !favSet().contains(t.id)) continue;
                 if (q.isEmpty() && !toolCat.equals("All") && !toolCat.equals("⭐") && !t.cat.equals(toolCat)) continue;
                 if (!q.isEmpty()) {
-                    String kw = toolKeywords(t);
-                    boolean ok = true;
-                    for (String tok : q.split("\\s+")) if (!kw.contains(tok)) { ok = false; break; }
-                    if (!ok) continue;
+                    if (toolCatFilter != null && !t.cat.equals(toolCatFilter)) continue;
+                    if (SearchEngine.score(q, toolKeywords(t)) == 0) continue;
                 }
                 shown.add(t);
             }
@@ -1730,6 +1793,13 @@ public class MainActivity extends Activity {
                 grid.addView(empty, ep);
                 return;
             }
+            if (!q.isEmpty()) shown.sort((a, b) -> {
+                int sa = SearchEngine.score(q, toolKeywords(a)) + (favSet().contains(a.id) ? 25 : 0)
+                        + (recentIds().contains(a.id) ? 12 : 0);
+                int sb = SearchEngine.score(q, toolKeywords(b)) + (favSet().contains(b.id) ? 25 : 0)
+                        + (recentIds().contains(b.id) ? 12 : 0);
+                return sb - sa;
+            });
             String lastCat = "";
             int shownLimit = Math.min(toolsShown, shown.size());
             float gw = getResources().getDisplayMetrics().widthPixels
@@ -1849,11 +1919,7 @@ public class MainActivity extends Activity {
             String q = catSearch.trim().toLowerCase(Locale.US);
             java.util.List<Tool> shown = new ArrayList<>();
             for (Tool t : all) {
-                if (!q.isEmpty()) {
-                    String kw = toolKeywords(t); boolean ok = true;
-                    for (String tok : q.split("\\s+")) if (!kw.contains(tok)) { ok = false; break; }
-                    if (!ok) continue;
-                }
+                if (!q.isEmpty() && !SearchEngine.matches(q, toolKeywords(t))) continue;
                 shown.add(t);
             }
             if (catSortRecent) {
@@ -1925,6 +1991,16 @@ public class MainActivity extends Activity {
         top.addView(star, lp(dp(48), dp(48)));
         c.addView(top);
         TextView name = tv(t.name, 14, th.text, true, Gravity.START);
+        if (!toolSearch.trim().isEmpty()) {
+            String q0 = toolSearch.trim().toLowerCase(Locale.US);
+            int hi = t.name.toLowerCase(Locale.US).indexOf(q0);
+            if (hi >= 0) {
+                android.text.SpannableString ss = new android.text.SpannableString(t.name);
+                ss.setSpan(new android.text.style.BackgroundColorSpan(0x66FFD54F),
+                        hi, hi + q0.length(), android.text.Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                name.setText(ss);
+            }
+        }
         name.setPadding(0, dp(10), 0, dp(2));
         name.setMinLines(2);
         c.addView(name);
@@ -2185,37 +2261,32 @@ public class MainActivity extends Activity {
         calc.setElevation(dp(8));
         LinearLayout.LayoutParams cp = lp(-1, dp(58)); cp.topMargin = dp(16);
         content.addView(calc, cp);
-        // result card
+        // professional result card (whole-app system)
         LinearLayout resultCard = col();
         resultCard.setBackground(grad(th.disp1, th.disp2, 26, 0xFFD9A62E));
         resultCard.setElevation(dp(8));
         resultCard.setPadding(dp(18), dp(14), dp(18), dp(14));
         LinearLayout.LayoutParams rpp = lp(-1, -2); rpp.topMargin = dp(14);
         resultCard.setLayoutParams(rpp);
-        TextView rLabel = tv("✦  RESULT", 11, th.dispMuted, true, Gravity.START);
-        rLabel.setLetterSpacing(0.2f); rLabel.setPadding(0, 0, 0, dp(4));
-        resultCard.addView(rLabel);
         String savedResult = toolResults.get(t.id);
         boolean stale = staleResults.contains(t.id) && savedResult != null;
-        TextView result = tv(stale ? "Input changed — tap Calculate for the new result."
-                : savedResult != null ? savedResult
-                : "Your result will appear here.", 16, th.dispText, false, Gravity.START);
-        result.setPadding(0, 0, 0, 0);
-        resultCard.addView(result);
+        renderResultInto(resultCard, t, stale ? null : savedResult, stale);
+        resultCard.setAlpha(0f);
+        resultCard.animate().alpha(1f).setDuration(280).start();
         content.addView(resultCard);
         LinearLayout actions = row();
         Button copyB = pillBtn("📋  Copy result", th.card, th.card2, th.text, 13, 999);
         copyB.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
         Button shareB = pillBtn("↗  Share result", th.op1, th.op2, th.opText, 13, 999);
         copyB.setOnClickListener(v -> {
-            String s = result.getText().toString();
-            if (isRealResult(s)) copy(s); else toast("Calculate first");
+            String rs = toolResults.get(t.id);
+            if (isRealResult(rs)) copy(rs); else toast(L("আগে Calculate করুন", "Calculate first"));
         });
         shareB.setOnClickListener(v -> {
-            String s = result.getText().toString();
-            if (!isRealResult(s)) { toast("Calculate first"); return; }
+            String rs = toolResults.get(t.id);
+            if (!isRealResult(rs)) { toast(L("আগে Calculate করুন", "Calculate first")); return; }
             Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
-            i.putExtra(Intent.EXTRA_TEXT, t.name + "\n" + s);
+            i.putExtra(Intent.EXTRA_TEXT, t.name + "\n" + rs);
             try { startActivity(Intent.createChooser(i, "Share result")); }
             catch (Exception e) { toast("No app found to share"); }
         });
@@ -2230,24 +2301,102 @@ public class MainActivity extends Activity {
                 String out = computeTool(t, inputs, rateFromEdit, rateToEdit);
                 toolResults.put(t.id, out);
                 staleResults.remove(t.id); markUsed(t.id);
-                result.setText(out);
-                result.setTextSize(17);
-                result.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
                 String entry = t.name + ": " + out.replace("\n", " | ");
                 java.util.List<String> hist = historyList();
                 if (hist.isEmpty() || !histEntryText(hist.get(0)).equals(entry))
                     addHistory(entry);
-                saveState();
+                saveState(); renderKeepScroll();
             } catch (Exception e) {
                 String err = "⚠️ " + (e.getMessage() == null ? "Please check the numbers" : e.getMessage());
-                toolResults.put(t.id, err);
-                result.setText(err);
+                toolResults.put(t.id, err); saveState(); renderKeepScroll();
             }
         });
     }
     boolean isRealResult(String s) {
         return s != null && !s.isEmpty() && !s.startsWith("Your result")
                 && !s.startsWith("⚠️") && !s.startsWith("Input changed");
+    }
+    /** Professional result presentation for every tool: icon header,
+     *  HUGE main value, breakdown rows with dividers, formula/note
+     *  muted, last-used time. Never a plain paragraph block. */
+    void renderResultInto(LinearLayout card, Tool t, String text, boolean stale) {
+        LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Icons.make(this, Icons.keyForTool(t.id), 30, th.dark), lp(dp(30), dp(30)));
+        TextView rLabel = tv("  ✦  RESULT", 11, th.dispMuted, true, Gravity.START);
+        rLabel.setLetterSpacing(0.2f);
+        head.addView(rLabel, lpw(1));
+        card.addView(head);
+        if (stale) {
+            TextView w = tv(L("Input বদলেছে — নতুন result-এর জন্য Calculate চাপুন।",
+                    "Input changed — tap Calculate for the new result."),
+                    15, th.dispText, true, Gravity.START);
+            w.setPadding(0, dp(10), 0, 0); card.addView(w); return;
+        }
+        if (text == null || text.isEmpty()) {
+            TextView w = tv(L("এখানে result দেখা যাবে।", "Your result will appear here."),
+                    15, th.dispMuted, false, Gravity.START);
+            w.setPadding(0, dp(10), 0, 0); card.addView(w); return;
+        }
+        if (text.startsWith("⚠️")) {
+            TextView w = tv(text, 15, 0xFFFF8A80, true, Gravity.START);
+            w.setPadding(0, dp(10), 0, 0); card.addView(w); return;
+        }
+        String[] lines = text.split("\n");
+        // Planet visual: From pic → To pic + huge value
+        if (t.id.equals("planet") || t.id.equals("planetage")) {
+            int fi = sel(t.id, 0), ti = t.id.equals("planet") ? sel(t.id, 1) : fi;
+            LinearLayout vis = row(); vis.setGravity(Gravity.CENTER);
+            vis.setPadding(0, dp(10), 0, dp(2));
+            LinearLayout fc = col(); fc.setGravity(Gravity.CENTER_HORIZONTAL);
+            fc.addView(Icons.make(this, Icons.keyForPlanet(ExtraTools.PLANET_NAMES[fi]), 64, th.dark), lp(dp(64), dp(64)));
+            fc.addView(tv(ExtraTools.PLANET_NAMES[fi], 11, th.dispMuted, true, Gravity.CENTER));
+            vis.addView(fc);
+            vis.addView(tv("  ➜  ", 22, 0xFFFFD54F, true, Gravity.CENTER));
+            LinearLayout tc = col(); tc.setGravity(Gravity.CENTER_HORIZONTAL);
+            tc.addView(Icons.make(this, Icons.keyForPlanet(ExtraTools.PLANET_NAMES[ti]), 64, th.dark), lp(dp(64), dp(64)));
+            tc.addView(tv(ExtraTools.PLANET_NAMES[ti], 11, th.dispMuted, true, Gravity.CENTER));
+            vis.addView(tc);
+            card.addView(vis);
+        }
+        // main value: part after last ':' or '≈'/'=' of first line, else whole line
+        String first = lines[0];
+        String main = first, mainLabel = "";
+        int cut = Math.max(first.lastIndexOf(':'), Math.max(first.lastIndexOf('≈'), first.lastIndexOf('=')));
+        if (cut > 0 && cut < first.length() - 1) {
+            mainLabel = first.substring(0, cut).trim();
+            main = first.substring(cut + 1).trim();
+        }
+        if (!mainLabel.isEmpty()) {
+            TextView ml = tv(mainLabel, 12, th.dispMuted, false, Gravity.CENTER);
+            ml.setPadding(0, dp(8), 0, 0); card.addView(ml);
+        }
+        TextView big = tv(main, main.length() > 18 ? 26 : 36, 0xFFFFD54F, true, Gravity.CENTER);
+        big.setPadding(0, dp(2), 0, dp(6));
+        card.addView(big);
+        // breakdown rows
+        for (int i = 1; i < lines.length; i++) {
+            String ln = lines[i].trim(); if (ln.isEmpty()) continue;
+            View div = new View(this); div.setBackgroundColor(0x33D9A62E);
+            card.addView(div, lp(-1, dp(1)));
+            boolean note = ln.startsWith("Formula") || ln.startsWith("Note") || ln.startsWith("সূত্র")
+                    || ln.length() > 70;
+            if (note) {
+                TextView nv = tv(ln, 11, th.dispMuted, false, Gravity.START);
+                nv.setTypeface(Typeface.MONOSPACE);
+                nv.setPadding(0, dp(7), 0, dp(7)); card.addView(nv);
+            } else {
+                int c2 = ln.lastIndexOf(':');
+                LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setPadding(0, dp(7), 0, dp(7));
+                if (c2 > 0) {
+                    r.addView(tv(ln.substring(0, c2).trim(), 13, th.dispMuted, false, Gravity.START), lpw(1));
+                    r.addView(tv(ln.substring(c2 + 1).trim(), 14, th.dispText, true, Gravity.END));
+                } else r.addView(tv(ln, 13, th.dispText, false, Gravity.START), lpw(1));
+                card.addView(r);
+            }
+        }
+        TextView lu = tv(lastUsedLine(t.id), 10, th.dispMuted, false, Gravity.END);
+        lu.setPadding(0, dp(6), 0, 0); card.addView(lu);
     }
     View selectorRow(String label, String[] options, int selected,
                      java.util.function.IntConsumer onPick) {
@@ -2256,35 +2405,94 @@ public class MainActivity extends Activity {
         lb.setLetterSpacing(0.04f);
         lb.setPadding(dp(4), dp(12), dp(4), dp(4));
         wrap.addView(lb);
-        LinearLayout r = row();
-        for (int i = 0; i < options.length; i++) {
-            final int idx = i;
-            boolean sel = selected == i;
-            Button b = sel
-                    ? pillBtn(options[i], th.eq1, th.eq2, th.eqText, 12, 999)
-                    : pillBtn(options[i], th.card, th.card2, th.text, 12, 999);
-            if (!sel) b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
-            for (String pn : ExtraTools.PLANET_NAMES)
-                if (pn.equals(options[i])) {
-                    android.graphics.drawable.Drawable pd =
-                            Icons.drawable(Icons.keyForPlanet(pn), th.dark);
-                    pd.setBounds(0, 0, dp(30), dp(30));
-                    b.setCompoundDrawables(pd, null, null, null);
-                }
-            b.setOnClickListener(v -> onPick.accept(idx));
-            LinearLayout.LayoutParams p = lp(-2, dp(42));
-            p.setMargins(dp(3), dp(2), dp(3), dp(2));
-            r.addView(b, p);
-        }
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(r); wrap.addView(hs);
-        // Bring the selected option into view; "›" hints more options.
-        if (selected >= 0 && selected < r.getChildCount()) {
-            final View selView = r.getChildAt(selected);
-            hs.post(() -> hs.scrollTo(Math.max(0, selView.getLeft() - dp(24)), 0));
-        }
+        LinearLayout field = row(); field.setGravity(Gravity.CENTER_VERTICAL);
+        field.setBackground(ripple(grad(th.card, th.card2, 18, th.line), 18));
+        field.setElevation(dp(3)); field.setPadding(dp(12), dp(8), dp(12), dp(8));
+        String cur = selected >= 0 && selected < options.length ? options[selected] : "";
+        for (String pn : ExtraTools.PLANET_NAMES)
+            if (pn.equals(cur)) field.addView(Icons.make(this, Icons.keyForPlanet(pn), 34, th.dark), lp(dp(34), dp(34)));
+        TextView val = tv(cur, 15, th.text, true, Gravity.START);
+        val.setPadding(dp(8), 0, 0, 0);
+        field.addView(val, lpw(1));
+        field.addView(tv("▾", 16, th.accent, true, Gravity.CENTER));
+        field.setContentDescription(label + ": " + cur + " — " + L("বদলাতে চাপুন", "tap to change"));
+        field.setOnClickListener(v -> showSelectorPopup(label, options, selected, onPick));
+        pressFx(field);
+        wrap.addView(field, lp(-1, dp(56)));
         return wrap;
+    }
+    /** Premium selector popup: icon+name+sub, search in long lists,
+     *  checkmark, scrolls to selected, outside/Back cancels. */
+    void showSelectorPopup(String title, String[] options, int selected,
+                           java.util.function.IntConsumer onPick) {
+        android.app.Dialog d = new android.app.Dialog(this);
+        LinearLayout box = col();
+        box.setBackground(grad(th.card, th.card2, 26, th.line));
+        box.setPadding(dp(16), dp(14), dp(16), dp(12));
+        box.addView(tv(title, 17, th.text, true, Gravity.START));
+        EditText search = null;
+        if (options.length > 8) {
+            search = new EditText(this);
+            search.setHint(L("খুঁজুন…", "Search…"));
+            search.setTextColor(th.text); search.setHintTextColor(th.muted);
+            search.setBackground(grad(th.card2, th.card, 999, th.line));
+            search.setPadding(dp(16), dp(6), dp(16), dp(6)); search.setSingleLine(true);
+            LinearLayout.LayoutParams sp2 = lp(-1, dp(48)); sp2.topMargin = dp(10);
+            box.addView(search, sp2);
+        }
+        ScrollView sv = new ScrollView(this);
+        LinearLayout list = col(); sv.addView(list);
+        box.addView(sv, lp(-1, dp(Math.min(420, 64 + options.length * 58))));
+        Runnable[] fill = new Runnable[1];
+        final EditText sRef = search;
+        fill[0] = () -> {
+            list.removeAllViews();
+            String q = sRef == null ? "" : sRef.getText().toString();
+            View selView = null;
+            for (int i = 0; i < options.length; i++) {
+                String sub = "";
+                for (int pi = 0; pi < ExtraTools.PLANET_NAMES.length; pi++)
+                    if (ExtraTools.PLANET_NAMES[pi].equals(options[i]))
+                        sub = L("অভিকর্ষ ", "Gravity ") + ExtraTools.PLANET_G[pi] + " m/s²";
+                if (!q.isEmpty() && !SearchEngine.matches(q, options[i] + " " + sub)) continue;
+                final int idx = i; boolean sel = i == selected;
+                LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+                r.setBackground(ripple(grad(sel ? th.eq1 : th.card2, sel ? th.eq2 : th.card, 16,
+                        sel ? 0 : th.line), 16));
+                r.setPadding(dp(10), dp(7), dp(12), dp(7));
+                for (String pn : ExtraTools.PLANET_NAMES)
+                    if (pn.equals(options[i]))
+                        r.addView(Icons.make(this, Icons.keyForPlanet(pn), 40, th.dark), lp(dp(40), dp(40)));
+                LinearLayout texts = col(); texts.setPadding(dp(10), 0, 0, 0);
+                texts.addView(tv(options[i], 15, sel ? th.eqText : th.text, sel, Gravity.START));
+                if (!sub.isEmpty()) texts.addView(tv(sub, 11, sel ? th.eqText : th.muted, false, Gravity.START));
+                r.addView(texts, lpw(1));
+                if (sel) { r.addView(tv("✓", 18, th.eqText, true, Gravity.CENTER)); selView = r; }
+                r.setContentDescription(options[i] + (sel ? " selected" : ""));
+                r.setOnClickListener(v -> { d.dismiss(); onPick.accept(idx); });
+                pressFx(r);
+                LinearLayout.LayoutParams rp = lp(-1, -2); rp.setMargins(0, dp(3), 0, dp(3));
+                list.addView(r, rp);
+            }
+            if (list.getChildCount() == 0)
+                list.addView(tv(L("কিছু পাওয়া যায়নি", "Nothing found"), 13, th.muted, false, Gravity.CENTER));
+            if (selView != null) { final View svv = selView;
+                sv.post(() -> sv.scrollTo(0, Math.max(0, svv.getTop() - dp(60)))); }
+        };
+        fill[0].run();
+        if (search != null) search.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence a, int b, int c, int e) {}
+            public void onTextChanged(CharSequence a, int b, int c, int e) { fill[0].run(); }
+            public void afterTextChanged(Editable e) {}
+        });
+        d.setContentView(box);
+        d.setCanceledOnTouchOutside(true);
+        if (d.getWindow() != null) {
+            d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+            d.getWindow().setLayout((int) (getResources().getDisplayMetrics().widthPixels * 0.92),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        d.show();
     }
     static String trimNum(double v) {
         if (v == Math.rint(v) && Math.abs(v) < 1e15)
@@ -3149,6 +3357,12 @@ public class MainActivity extends Activity {
                     android.speech.RecognizerIntent.EXTRA_RESULTS);
             if (heard != null && !heard.isEmpty()) applyVoiceText(heard.get(0));
             else toast("কিছু শোনা যায়নি, আবার চেষ্টা করুন");
+        } else if (requestCode == 77 && resultCode == RESULT_OK && data != null) {
+            java.util.List<String> heard = data.getStringArrayListExtra(
+                    android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (heard != null && !heard.isEmpty()) {
+                toolSearch = heard.get(0); focusToolSearch = true; showPage("tools");
+            }
         } else if (requestCode == REQ_VOICE) {
             toast(L("Voice বাতিল হয়েছে", "Voice cancelled"));
         }
@@ -4719,6 +4933,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(3), 0, dp(3));
             l.addView(r, p);
         };
+        addRow.accept("🔍  Search", () -> { focusToolSearch = true; showPage("tools"); });
         addRow.accept("🧮  Calculator (Home)", () -> showPage("home"));
         for (String c : CATS) {
             TextView head = tv(c, 13, th.accent, true, Gravity.START);
