@@ -12,6 +12,8 @@ plate, solar strip, inset LCD panel, raised 3D keys — over a rich
 gradient page, icon-card tool grid, history cards and floating
 bottom navigation.
 
+Back (v1.2): returns to the previous page; exits only from Home.
+
 Developer: Md. Mashrafe Fardoush
 
 ## Tests

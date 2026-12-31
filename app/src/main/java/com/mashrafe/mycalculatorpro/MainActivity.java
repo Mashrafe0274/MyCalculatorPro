@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static final String VERSION = "1.1";
+    static final String VERSION = "1.2";
 
     // ---------- theme ----------
     static class Th {
@@ -74,6 +74,9 @@ public class MainActivity extends Activity {
     SharedPreferences sp;
     FrameLayout root; LinearLayout content; LinearLayout navBar;
     String page = "home"; boolean sci = false; boolean deg = true; boolean inv = false;
+    // Pages visited before the current one, oldest first. System Back
+    // pops this stack (previous page); only Home is the exit point.
+    final java.util.ArrayDeque<String> backStack = new java.util.ArrayDeque<>();
     java.math.BigDecimal ans = java.math.BigDecimal.ZERO;
     String expr = ""; TextView display, preview, ansChip;
     static boolean splashShown = false;
@@ -405,7 +408,40 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    void showPage(String p) { page = p; buildMain(); }
+    /** Forward navigation: remember where we came from for Back. */
+    void showPage(String p) {
+        if (p.equals(page)) { buildMain(); return; }
+        if (p.equals("home")) {
+            // Home is the root: arriving here clears the trail, so the
+            // next Back exits instead of wandering back through pages.
+            backStack.clear();
+        } else {
+            if (backStack.isEmpty() || !backStack.peekLast().equals(page))
+                backStack.addLast(page);
+            while (backStack.size() > 50) backStack.removeFirst();
+        }
+        page = p; buildMain();
+    }
+    /** One Back step: previous page, or Home if the trail is empty. */
+    void goBack() {
+        String prev = null;
+        while (!backStack.isEmpty()) {
+            String candidate = backStack.removeLast();
+            if (!candidate.equals(page)) { prev = candidate; break; }
+        }
+        if (prev == null) prev = "home";
+        if (prev.equals("home")) backStack.clear();
+        page = prev; buildMain();
+    }
+    String previousPageLabel() {
+        String prev = backStack.peekLast();
+        if (prev == null || prev.equals("home")) return "Home";
+        if (prev.equals("tools")) return "Tools";
+        if (prev.startsWith("tool:")) return toolById(prev.substring(5)).name;
+        if (prev.equals("history")) return "History";
+        if (prev.equals("settings")) return "Settings";
+        return "previous page";
+    }
     void render() {
         content.removeAllViews(); content.setPadding(dp(14), dp(6), dp(14), dp(18));
         if (page.equals("home")) renderHome();
@@ -779,7 +815,7 @@ public class MainActivity extends Activity {
         ids.remove(t.id);ids.add(0,t.id);
         while(ids.size()>6)ids.remove(ids.size()-1);
         sp.edit().putString("recent",String.join(",",ids)).apply();
-        page="tool:"+t.id;buildMain();
+        showPage("tool:"+t.id);
     }
 
     String toolSearch=""; String toolCat="All";
@@ -943,9 +979,9 @@ public class MainActivity extends Activity {
     int selA = 0, selB = 1; boolean male = true;
     void renderTool(Tool t) {
         int[] cc = catColors(t.cat);
-        Button back = pillBtn("←  Back to Tools", th.card, th.card2, th.text, 13, 999);
+        Button back = pillBtn("←  Back to " + previousPageLabel(), th.card, th.card2, th.text, 13, 999);
         back.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
-        back.setOnClickListener(v -> showPage("tools"));
+        back.setOnClickListener(v -> goBack());
         content.addView(back, lp(-1, dp(46)));
         // gradient header banner
         LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
@@ -1297,7 +1333,7 @@ public class MainActivity extends Activity {
             r.addView(del, dlp);
             r.setOnClickListener(v -> {
                 int eq = entry.lastIndexOf(" = ");
-                if (eq > 0) { expr = entry.substring(eq + 3).trim(); page = "home"; buildMain(); }
+                if (eq > 0) { expr = entry.substring(eq + 3).trim(); showPage("home"); }
                 else copy(entry);
             });
             pressFx(r);
@@ -1602,8 +1638,17 @@ public class MainActivity extends Activity {
         });
     }
     @Override public void onBackPressed() {
-        if (page.startsWith("tool:")) showPage("tools");
-        else if (!page.equals("home")) showPage("home");
-        else super.onBackPressed();
+        // Back always returns to the previous page; the app exits
+        // only from Home (dialogs still dismiss themselves first).
+        if (page.equals("home")) {
+            handler.removeCallbacksAndMessages(null);
+            super.onBackPressed();
+        } else {
+            goBack();
+        }
+    }
+    @Override protected void onDestroy() {
+        handler.removeCallbacksAndMessages(null);
+        super.onDestroy();
     }
 }
