@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static final String VERSION = "1.4";
+    static final String VERSION = "1.5";
 
     // ---------- theme ----------
     static class Th {
@@ -1591,25 +1591,48 @@ public class MainActivity extends Activity {
         appsTitle.setPadding(dp(2), dp(16), dp(2), dp(6));
         l.addView(appsTitle);
         String[][] apps = {
-            {"1", "My Strength Builder", "You are stronger than the urge.", "https://github.com/Mashrafe0274/my-strength-builder-updates/releases/latest", "Open Now"},
+            {"1", "My Strength Builder", "You are stronger than the urge.", "https://github.com/Mashrafe0274/my-strength-builder-updates/releases/latest/download/My-Strength-Builder.apk", "Open Now"},
             {"2", "My Step Counter", "Walk daily, stay healthy.", "https://github.com/Mashrafe0274/MyStepCounter/releases/latest/download/MyStepCounter.apk", "Open Now"},
             {"3", "My Expense", "Track easily, spend wisely.", "https://github.com/Mashrafe0274/MyExpense/releases/latest/download/MyExpense.apk", "Open Now"},
             {"4", "My Social Tracker", "All your social followers in one place.", "https://github.com/Mashrafe0274/MySocialTracker/releases/latest/download/MySocialTracker.apk", "Open Now"},
             {"5", "My Gaming App", "Play, win, level up.", "https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk", "Play Now"},
             {"6", "My GK Master", "Grow knowledge, be a Master.", "https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk", "Open Now"},
+            {"7", "My Weather App", "Weather, alerts and disasters.", "https://github.com/Mashrafe0274/MyWeatherApp/releases/latest/download/MyWeatherApp.apk", "Open Now"},
+            {"9", "My Theme", "Dark wallpapers, themes and fonts.", "https://github.com/Mashrafe0274/MyTheme/releases/latest/download/MyTheme.apk", "Open Now"},
         };
-        String[] cats = {"Health", "Health", "Finance", "Converter", "Math", "Math"};
+        int[] logos = {R.drawable.promo_strength_builder, R.drawable.promo_step_counter,
+            R.drawable.promo_expense, R.drawable.promo_social_tracker, R.drawable.promo_gaming_app,
+            R.drawable.promo_gk_master, R.drawable.promo_weather_app, R.drawable.promo_theme};
         for (int i = 0; i < apps.length; i++) {
             String[] a = apps[i];
-            int[] cc = catColors(cats[i]);
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
             r.setBackground(grad(th.card, th.card2, 20, th.line));
             r.setElevation(dp(4));
             r.setPadding(dp(12), dp(10), dp(12), dp(10));
-            TextView num = tv(a[0], 15, 0xFFFFFFFF, true, Gravity.CENTER);
-            num.setBackground(ovalGrad(cc[0], cc[1], 0));
-            num.setPadding(0, dp(9), 0, dp(9));
-            r.addView(num, lp(dp(42), dp(42)));
+            // Actual app logo, prominent; serial is only a small corner badge.
+            FrameLayout logoBox = new FrameLayout(this);
+            ImageView logo = new ImageView(this);
+            logo.setImageResource(logos[i]);
+            logo.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            logo.setContentDescription(a[1] + " logo");
+            logo.setClipToOutline(true);
+            logo.setOutlineProvider(new ViewOutlineProvider() {
+                @Override public void getOutline(View view, Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(14));
+                }
+            });
+            logo.setElevation(dp(3));
+            FrameLayout.LayoutParams logoLp = new FrameLayout.LayoutParams(dp(56), dp(56));
+            logoLp.gravity = Gravity.TOP | Gravity.START;
+            logoBox.addView(logo, logoLp);
+            TextView num = tv(a[0], 10, 0xFFFFFFFF, true, Gravity.CENTER);
+            num.setBackground(ovalGrad(th.accent, th.accent2, 0));
+            num.setPadding(0, 0, 0, 0);
+            num.setElevation(dp(5));
+            FrameLayout.LayoutParams numLp = new FrameLayout.LayoutParams(dp(20), dp(20));
+            numLp.gravity = Gravity.BOTTOM | Gravity.END;
+            logoBox.addView(num, numLp);
+            r.addView(logoBox, lp(dp(62), dp(62)));
             LinearLayout mid = col();
             TextView t1 = tv(a[1], 14, th.text, true, Gravity.LEFT);
             t1.setPadding(dp(12), 0, 0, 0); mid.addView(t1);
