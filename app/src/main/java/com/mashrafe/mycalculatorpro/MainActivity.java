@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static String VERSION = "2.0"; // set from PackageInfo in onCreate (single source)
+    static String VERSION = "2.1"; // set from PackageInfo in onCreate (single source)
 
     // ---------- theme ----------
     static class Th {
@@ -65,15 +65,41 @@ public class MainActivity extends Activity {
         int accent, accent2, accentText;   // gold
         int op1, op2, opText;              // operator keys
         int eq1, eq2, eqText;              // equals key
-        int sci1, sci2, sciText;           // scientific keys
+        int util1, util2, utilText;        // utility keys
         int danger1, danger2;              // C key
         int disp1, disp2, dispText, dispMuted; // display card
         boolean dark;
     }
+    /** Circular progress ring for the timer. */
+    class ProgressRing extends View {
+        float fraction = 1f; String centre = "";
+        ProgressRing() { super(MainActivity.this); }
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            super.onDraw(c);
+            float w = getWidth(), h = getHeight();
+            float r = Math.min(w, h) / 2f - dp(10);
+            android.graphics.Paint track = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            track.setStyle(android.graphics.Paint.Style.STROKE);
+            track.setStrokeWidth(dp(10)); track.setColor(th.line);
+            android.graphics.Paint arc = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            arc.setStyle(android.graphics.Paint.Style.STROKE);
+            arc.setStrokeWidth(dp(10)); arc.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            arc.setColor(th.accent2);
+            android.graphics.RectF box = new android.graphics.RectF(
+                    w/2f-r, h/2f-r, w/2f+r, h/2f+r);
+            c.drawArc(box, 0, 360, false, track);
+            c.drawArc(box, -90, 360 * Math.max(0, Math.min(1, fraction)), false, arc);
+            android.graphics.Paint txt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            txt.setColor(th.text); txt.setTextAlign(android.graphics.Paint.Align.CENTER);
+            txt.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+            txt.setTextSize(dp(26));
+            c.drawText(centre, w/2f, h/2f + dp(9), txt);
+        }
+    }
     Th th; String themeMode;
     SharedPreferences sp;
     FrameLayout root; LinearLayout content; LinearLayout navBar;
-    String page = "home"; boolean sci = false; boolean deg = true; boolean inv = false;
+    String page = "home";
     // Pages visited before the current one, oldest first. System Back
     // pops this stack to the EXACT previous page (tabs, Home and tool
     // pages alike); the app exits only from Home with an empty stack.
@@ -83,7 +109,7 @@ public class MainActivity extends Activity {
     static boolean splashShown = false;
     final Handler handler = new Handler(Looper.getMainLooper());
 
-    int basicKeyH=54, sciKeyH=40;
+    int basicKeyH=54;
     // Deterministic calculator sizing, computed in calculatorBody()
     // from the real screen height — never nested weights alone.
     boolean veryShort = false; int lcdDisplayH = 46;
@@ -115,6 +141,21 @@ public class MainActivity extends Activity {
     int savedScrollY = 0;
     long lastResumeCheck = 0;
     String pendingUpdVersion, pendingUpdLog, pendingUpdUrl;
+    // Generic selector choices for the new tools (land/gold/data/…)
+    final java.util.Map<String,int[]> extraSel = new java.util.HashMap<>();
+    // Stopwatch state: elapsed is always derived from timestamps,
+    // never from tick counts, so leaving/returning stays exact.
+    long swStartAt = 0, swAccum = 0; boolean swRunning = false;
+    final java.util.List<Long> swLaps = new java.util.ArrayList<>();
+    TextView swDisplay; LinearLayout swLapBox;
+    // Timer state: end timestamp based, survives page changes.
+    long timerEndAt = 0, timerTotalMs = 0, timerPausedLeft = 0;
+    boolean timerRunning = false, timerPaused = false;
+    TextView timerDisplay; ProgressRing timerRing;
+    boolean keepScreenOn = false;
+    boolean inForeground = true;
+    final Runnable tickRunnable = this::tick;
+    static final int REQ_VOICE = 77;
 
     Th makeTheme(String mode) {
         boolean dark;
@@ -130,7 +171,7 @@ public class MainActivity extends Activity {
             t.accent = 0xFFF2D98C; t.accent2 = 0xFFD9A62E; t.accentText = 0xFF123524;
             t.op1 = 0xFF2E9E63; t.op2 = 0xFF1B7A4B; t.opText = 0xFFFFFFFF;
             t.eq1 = 0xFFF6DE9C; t.eq2 = 0xFFE0AC33; t.eqText = 0xFF123524;
-            t.sci1 = 0xFF155E75; t.sci2 = 0xFF0E4256; t.sciText = 0xFFBDEFFF;
+            t.util1 = 0xFF155E75; t.util2 = 0xFF0E4256; t.utilText = 0xFFBDEFFF;
             t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFD93A3A;
             t.disp1 = 0xFF08291A; t.disp2 = 0xFF0F4D2E;
             t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFE8C766;
@@ -141,7 +182,7 @@ public class MainActivity extends Activity {
             t.accent = 0xFFF2D98C; t.accent2 = 0xFFD9A62E; t.accentText = 0xFF02140C;
             t.op1 = 0xFF1B7A4B; t.op2 = 0xFF14532D; t.opText = 0xFFD8F5E2;
             t.eq1 = 0xFFF6DE9C; t.eq2 = 0xFFE0AC33; t.eqText = 0xFF02140C;
-            t.sci1 = 0xFF124E63; t.sci2 = 0xFF0B3444; t.sciText = 0xFFBDEFFF;
+            t.util1 = 0xFF124E63; t.util2 = 0xFF0B3444; t.utilText = 0xFFBDEFFF;
             t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFC92F2F;
             t.disp1 = 0xFF041F13; t.disp2 = 0xFF0C4529;
             t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFE8C766;
@@ -152,7 +193,7 @@ public class MainActivity extends Activity {
             t.accent = 0xFF0E8A52; t.accent2 = 0xFF0A5C36; t.accentText = 0xFFFFFFFF;
             t.op1 = 0xFFFFE9A8; t.op2 = 0xFFFFCF5C; t.opText = 0xFF6B4E00;
             t.eq1 = 0xFF14A05C; t.eq2 = 0xFF0A5C36; t.eqText = 0xFFFFFFFF;
-            t.sci1 = 0xFFD9F0F7; t.sci2 = 0xFFB4E0EE; t.sciText = 0xFF0B5A73;
+            t.util1 = 0xFFD9F0F7; t.util2 = 0xFFB4E0EE; t.utilText = 0xFF0B5A73;
             t.danger1 = 0xFFF26D6D; t.danger2 = 0xFFD93A3A;
             t.disp1 = 0xFF0A3D28; t.disp2 = 0xFF116B42;
             t.dispText = 0xFFFFF8E7; t.dispMuted = 0xFFF2D98C;
@@ -195,7 +236,7 @@ public class MainActivity extends Activity {
             org.json.JSONObject o = new org.json.JSONObject();
             o.put("page", page); o.put("expr", expr); o.put("ans", ans.toPlainString());
             o.put("memory", memory.toPlainString());
-            o.put("sci", sci); o.put("deg", deg); o.put("inv", inv); o.put("male", male);
+            o.put("male", male);
             o.put("toolSearch", toolSearch); o.put("toolCat", toolCat);
             o.put("historySearch", historySearch);
             org.json.JSONArray bs = new org.json.JSONArray();
@@ -218,6 +259,22 @@ public class MainActivity extends Activity {
             org.json.JSONArray rates = new org.json.JSONArray();
             for (double r : currencyRates) rates.put(r);
             o.put("currencyRates", rates);
+            org.json.JSONObject es = new org.json.JSONObject();
+            for (java.util.Map.Entry<String,int[]> e : extraSel.entrySet()) {
+                org.json.JSONArray a = new org.json.JSONArray();
+                for (int v : e.getValue()) a.put(v);
+                es.put(e.getKey(), a);
+            }
+            o.put("extraSel", es);
+            o.put("swStartAt", swStartAt); o.put("swAccum", swAccum);
+            o.put("swRunning", swRunning);
+            org.json.JSONArray laps = new org.json.JSONArray();
+            for (long v : swLaps) laps.put(v);
+            o.put("swLaps", laps);
+            o.put("timerEndAt", timerEndAt); o.put("timerTotalMs", timerTotalMs);
+            o.put("timerPausedLeft", timerPausedLeft);
+            o.put("timerRunning", timerRunning); o.put("timerPaused", timerPaused);
+            o.put("keepScreenOn", keepScreenOn);
             sp.edit().putString("ui_state", o.toString()).apply();
         } catch (Exception ignored) {}
     }
@@ -230,8 +287,7 @@ public class MainActivity extends Activity {
             expr = o.optString("expr", "");
             ans = new java.math.BigDecimal(o.optString("ans", "0"));
             memory = new java.math.BigDecimal(o.optString("memory", "0"));
-            sci = o.optBoolean("sci", false); deg = o.optBoolean("deg", true);
-            inv = o.optBoolean("inv", false); male = o.optBoolean("male", true);
+            male = o.optBoolean("male", true);
             toolSearch = o.optString("toolSearch", "");
             toolCat = o.optString("toolCat", "All");
             historySearch = o.optString("historySearch", "");
@@ -255,6 +311,23 @@ public class MainActivity extends Activity {
                 if (a != null && a.length() == 2) { convSel[i][0] = a.optInt(0); convSel[i][1] = a.optInt(1); } }
             org.json.JSONArray cu = o.optJSONArray("currSel");
             if (cu != null && cu.length() == 2) { currSel[0] = cu.optInt(0); currSel[1] = cu.optInt(1); }
+            org.json.JSONObject es = o.optJSONObject("extraSel");
+            if (es != null) { java.util.Iterator<String> it = es.keys();
+                while (it.hasNext()) { String k = it.next();
+                    org.json.JSONArray a = es.optJSONArray(k);
+                    int[] arr = new int[a == null ? 0 : a.length()];
+                    for (int i = 0; i < arr.length; i++) arr[i] = a.optInt(i);
+                    extraSel.put(k, arr); } }
+            swStartAt = o.optLong("swStartAt", 0); swAccum = o.optLong("swAccum", 0);
+            swRunning = o.optBoolean("swRunning", false);
+            org.json.JSONArray laps = o.optJSONArray("swLaps");
+            if (laps != null) for (int i = 0; i < laps.length(); i++) swLaps.add(laps.optLong(i));
+            timerEndAt = o.optLong("timerEndAt", 0);
+            timerTotalMs = o.optLong("timerTotalMs", 0);
+            timerPausedLeft = o.optLong("timerPausedLeft", 0);
+            timerRunning = o.optBoolean("timerRunning", false);
+            timerPaused = o.optBoolean("timerPaused", false);
+            keepScreenOn = o.optBoolean("keepScreenOn", false);
             org.json.JSONArray rates = o.optJSONArray("currencyRates");
             if (rates != null) for (int i = 0; i < Math.min(rates.length(), currencyRates.length); i++) {
                 double r = rates.optDouble(i, 0); if (r > 0) currencyRates[i] = r; }
@@ -267,7 +340,9 @@ public class MainActivity extends Activity {
         th = makeTheme(themeMode);
         if (mainBuilt) { saveState(); buildMain(); }
     }
-    @Override protected void onPause() { super.onPause(); saveState(); }
+    @Override protected void onPause() {
+        super.onPause(); inForeground = false; saveState();
+    }
 
     void showSplash() {
         LinearLayout l = col(); l.setGravity(Gravity.CENTER);
@@ -570,7 +645,7 @@ public class MainActivity extends Activity {
         LinearLayout tt = col();
         TextView name = tv("My Calculator Pro", 18, 0xFFFFF8E7, true, Gravity.START);
         name.setPadding(0, 0, 0, 0); tt.addView(name);
-        TextView sub = tv("✦ Basic • Scientific • Tools   v" + VERSION, 11, 0xFFF2D98C, false, Gravity.START);
+        TextView sub = tv("✦ Basic Calculator • " + tools().size() + " Tools   v" + VERSION, 11, 0xFFF2D98C, false, Gravity.START);
         sub.setPadding(0, dp(1), 0, 0); tt.addView(sub);
         bar.addView(tt, lpw(1));
         Button search = circleBtn("🔍", 0x33FFFFFF, 0x1AFFFFFF, 0xFFFFF8E7, 15);
@@ -667,6 +742,8 @@ public class MainActivity extends Activity {
         else if (page.equals("history")) renderHistory();
         else if (page.equals("settings")) renderSettings();
         else if (page.startsWith("tool:")) renderTool(toolById(page.substring(5)));
+        if (swRunning || timerRunning) startTicker();
+        applyKeepScreenOn();
     }
 
     // ---------- calculator home ----------
@@ -684,7 +761,7 @@ public class MainActivity extends Activity {
                 / getResources().getDisplayMetrics().density;
         float scrW = getResources().getDisplayMetrics().widthPixels
                 / getResources().getDisplayMetrics().density;
-        if (!sci && scrW <= scrH && scrH >= 800) {
+        if (scrW <= scrH && scrH >= 800) {
             java.util.List<Tool> recent = recentTools();
             if (!recent.isEmpty()) {
                 content.addView(sectionTitle("🕘  Recent"));
@@ -696,8 +773,8 @@ public class MainActivity extends Activity {
 
     /**
      * The calculator as a physical device: moulded casing with a bevelled
-     * edge, brand plate + solar strip, an inset LCD panel, a recessed
-     * scientific deck and raised 3D keys.
+     * edge, brand plate + solar strip, an inset LCD panel, a memory /
+     * voice utility row and big raised 3D keys.
      */
     View calculatorBody() {
         // outer casing — light catches the top-left, deep shadow bottom-right
@@ -724,31 +801,22 @@ public class MainActivity extends Activity {
         float avail = Math.max(240, screenH - chrome);
         int casePad = veryShort ? 6 : 8, deckPad = veryShort ? 6 : 8;
         casing.setPadding(dp(casePad), dp(casePad), dp(casePad), dp(casePad));
-        // Scientific on a short screen: brand/foot give their space
-        // to the keys so nothing is ever cut off the page.
-        boolean hideBrand = veryShort || (sci && screenH < 700);
+        // On a short screen brand/foot give their space to the keys
+        // so nothing is ever cut off the page.
+        boolean hideBrand = veryShort;
         float brandH = hideBrand ? 0 : 42;
         float footH = hideBrand ? 0 : 20;
         lcdDisplayH = veryShort ? 34 : (compact() ? 40 : 46);
         float lcdH = 14 + 11 + (veryShort ? 14 : 16) + lcdDisplayH
                 + (veryShort ? 14 : 20);
         float modeH = veryShort ? 38 : 45;
-        float fixed = brandH + lcdH + modeH + footH
+        float stripH = veryShort ? 0 : 36; // last-history strip
+        float fixed = brandH + lcdH + modeH + footH + stripH
                 + 2 * casePad + 2 * deckPad;
         float padAvail = Math.max(120, avail - fixed);
-        float sciHeadH = veryShort ? 26 : 34; // title row + top margin
-        float rowH;
-        if (sci) {
-            // 5 scientific rows + 5 basic rows share the space; the
-            // row height is whatever fits — never a minimum that
-            // pushes the casing off the page.
-            rowH = (padAvail - sciHeadH) / 10f;
-            rowH = Math.max(12, Math.min(58, rowH));
-        } else {
-            rowH = padAvail / 5f;
-            rowH = Math.max(30, Math.min(76, rowH));
-        }
-        float used = sci ? sciHeadH + 10 * rowH : 5 * rowH;
+        float rowH = padAvail / 5f;
+        rowH = Math.max(30, Math.min(82, rowH));
+        float used = 5 * rowH;
         float extra = padAvail - used;
         if (extra > 0) {
             // Tall phone: give a little extra to the LCD, keep the
@@ -766,20 +834,16 @@ public class MainActivity extends Activity {
         deck.setPadding(dp(9), dp(deckPad), dp(9), dp(deckPad));
         if (!hideBrand) deck.addView(brandPlate());
         deck.addView(lcdPanel());
-        deck.addView(modeSwitch());
-        if (sci) {
-            LinearLayout.LayoutParams sp2 = lp(-1, dp(sciHeadH - 6 + 5 * rowH));
-            sp2.topMargin = dp(6);
-            deck.addView(scientificPanel(), sp2);
-        }
+        deck.addView(utilityRow());
         String[][] keys = {
                 {"C", "⌫", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
                 {"1", "2", "3", "+"}, {"±", "0", ".", "="}};
         LinearLayout pad = col();
         pad.setPadding(0, dp(2), 0, 0);
         for (String[] r : keys)
-            pad.addView(keyRow(r, false), new LinearLayout.LayoutParams(-1, 0, 1));
+            pad.addView(keyRow(r), new LinearLayout.LayoutParams(-1, 0, 1));
         deck.addView(pad, lp(-1, dp(5 * rowH)));
+        if (!veryShort) deck.addView(lastHistoryStrip(), lp(-1, dp(36)));
         if (!hideBrand) {
             // moulded foot line + model engraving (fixed model name)
             TextView foot = tv("MODEL MCP-PRO  •  TWO-WAY POWER  •  34-DIGIT PRECISION",
@@ -840,10 +904,8 @@ public class MainActivity extends Activity {
         lcd.setBackground(glass);
         lcd.setPadding(dp(12), dp(5), dp(12), dp(6));
         LinearLayout ind = row(); ind.setGravity(Gravity.CENTER_VERTICAL);
-        TextView degInd = lcdText(deg ? "DEG" : "RAD", 10, true);
-        degInd.setOnClickListener(v -> { deg = !deg; render(); });
-        ind.addView(degInd);
-        ind.addView(lcdText(inv ? "  INV" : "", 10, true));
+        ind.addView(lcdText("BASIC", 10, true));
+        ind.addView(lcdText("   ", 10, true));
         TextView memChip = lcdText(memory.signum() == 0 ? "" : "M=" + CalcEngine.format(memory), 10, true);
         memChip.setContentDescription("Memory — tap to recall, long-press to clear");
         memChip.setOnClickListener(v -> press("MR"));
@@ -902,8 +964,9 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** Physical slider-style Basic/Scientific switch + round side keys. */
-    View modeSwitch() {
+    /** Utility row: brackets, memory keys, voice, tape, copy, history.
+     *  In landscape Home (no header/nav) the menu lives here too. */
+    View utilityRow() {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setPadding(0, dp(veryShort ? 4 : 7), 0, dp(1));
         float sw = getResources().getDisplayMetrics().widthPixels
@@ -911,69 +974,68 @@ public class MainActivity extends Activity {
         float sh = getResources().getDisplayMetrics().heightPixels
                 / getResources().getDisplayMetrics().density;
         if (sw > sh) {
-            // Landscape Home has no header/nav at ANY size — the menu
-            // (Tools, Settings, everything) stays reachable here.
-            Button menu = circleBtn("☰", th.sci1, th.sci2, th.sciText, 14);
+            Button menu = circleBtn("☰", th.util1, th.util2, th.utilText, 14);
             menu.setContentDescription("Menu — all features");
-            menu.setBackground(keyFace(th.sci1, th.sci2, 999));
+            menu.setBackground(keyFace(th.util1, th.util2, 999));
             menu.setOnClickListener(v -> showMenu());
-            LinearLayout.LayoutParams mp = lp(dp(34), dp(34));
-            mp.rightMargin = dp(6);
+            LinearLayout.LayoutParams mp = lp(dp(36), dp(36));
+            mp.rightMargin = dp(5);
             r.addView(menu, mp);
         }
-        LinearLayout track = row();
-        // recessed track
-        track.setBackground(grad(th.dark ? 0xFF04150D : 0xFFCBDCC0,
-                th.dark ? 0xFF0A2A1B : 0xFFDFEDD2, 999, th.dark ? 0xFF1E5B3B : 0xFFAFC9A0));
-        track.setPadding(dp(4), dp(4), dp(4), dp(4));
-        Button b1 = pillBtn("🧮 Basic", !sci ? th.eq1 : 0x00000000, !sci ? th.eq2 : 0x00000000,
-                !sci ? th.eqText : th.muted, 12, 999);
-        Button b2 = pillBtn("🔬 Scientific", sci ? th.eq1 : 0x00000000, sci ? th.eq2 : 0x00000000,
-                sci ? th.eqText : th.muted, 12, 999);
-        if (sci) b1.setElevation(0); else b2.setElevation(0);
-        b1.setOnClickListener(v -> { sci = false; render(); });
-        b2.setOnClickListener(v -> { sci = true; render(); });
-        track.addView(b1, lp(-2, dp(33))); track.addView(b2, lp(-2, dp(33)));
-        r.addView(track);
-        r.addView(hSpacer());
-        Button cpBtn = circleBtn("📋", th.sci1, th.sci2, th.sciText, 14);
-        cpBtn.setBackground(keyFace(th.sci1, th.sci2, 999));
+        String[][] util = {{"(", "("}, {")", ")"}, {"MC", "MC"}, {"MR", "MR"},
+                {"M+", "M+"}, {"M−", "M−"}, {"🎤", "VOICE"}, {"🧾", "TAPE"}};
+        for (String[] u : util) {
+            Button b = pillBtn(u[0], th.util1, th.util2, th.utilText, 12, 999);
+            b.setBackground(keyFace(th.util1, th.util2, 999));
+            b.setContentDescription(u[1].equals("VOICE") ? "Voice calculation"
+                    : u[1].equals("TAPE") ? "Calculation tape" : u[1]);
+            final String act = u[1];
+            b.setOnClickListener(v -> {
+                if (act.equals("VOICE")) openTool(toolById("voice"));
+                else if (act.equals("TAPE")) openTool(toolById("tape"));
+                else press(act);
+            });
+            LinearLayout.LayoutParams bp = lpw(1);
+            bp.height = dp(veryShort ? 32 : 38);
+            bp.setMargins(dp(2), 0, dp(2), 0);
+            r.addView(b, bp);
+        }
+        Button cpBtn = circleBtn("📋", th.util1, th.util2, th.utilText, 14);
+        cpBtn.setBackground(keyFace(th.util1, th.util2, 999));
         cpBtn.setContentDescription("Copy result");
         cpBtn.setOnClickListener(v -> copyResult());
-        r.addView(cpBtn, lp(dp(37), dp(37)));
+        LinearLayout.LayoutParams cpp = lp(dp(38), dp(38)); cpp.leftMargin = dp(4);
+        r.addView(cpBtn, cpp);
         Button hist = circleBtn("🕘", th.op1, th.op2, th.opText, 14);
         hist.setBackground(keyFace(th.op1, th.op2, 999));
         hist.setContentDescription("History");
         hist.setOnClickListener(v -> showPage("history"));
-        LinearLayout.LayoutParams hp = lp(dp(37), dp(37)); hp.leftMargin = dp(6);
+        LinearLayout.LayoutParams hp = lp(dp(38), dp(38)); hp.leftMargin = dp(5);
         r.addView(hist, hp);
         return r;
     }
 
-    View scientificPanel() {
-        LinearLayout panel = col();
-        // recessed deck well for the scientific keys
-        panel.setBackground(grad(th.dark ? 0xFF051D12 : 0xFFDCEBD0,
-                th.dark ? 0xFF0A2E1E : 0xFFEAF3DE, 22, th.dark ? 0xFF1E5B3B : 0xFFB9D2AC));
-        panel.setPadding(dp(6), dp(5), dp(6), dp(5));
-        panel.setPadding(dp(6), dp(4), dp(6), dp(4));
-        LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(6), 0, dp(6), dp(4));
-        TextView t = tv("🔬  SCIENTIFIC", 11, th.muted, true, Gravity.START);
-        t.setLetterSpacing(0.16f); t.setPadding(0, 0, 0, 0);
-        head.addView(t);
-        head.addView(hSpacer());
-        head.addView(chip((deg ? "DEG" : "RAD") + (inv ? " • INV" : ""), th.sci1, th.sci2, th.sciText));
-        panel.addView(head);
-        String[][] sciKeys = {
-                {deg ? "DEG ▸" : "RAD ▸", "INV", inv ? "sin⁻¹" : "sin", inv ? "cos⁻¹" : "cos", inv ? "tan⁻¹" : "tan"},
-                {"log", "ln", "√", "x²", "xʸ"},
-                {"π", "e", "ANS", "(", ")"},
-                {"sinh", "cosh", "tanh", "abs", "10^x"},
-                {"MC", "MR", "M+", "M−", "e^x"}};
-        for (String[] r : sciKeys)
-            panel.addView(keyRow(r, true), new LinearLayout.LayoutParams(-1, 0, 1));
-        return panel;
+    /** Last calculation strip under the keypad — tap opens History. */
+    View lastHistoryStrip() {
+        LinearLayout strip = row(); strip.setGravity(Gravity.CENTER_VERTICAL);
+        strip.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        strip.setPadding(dp(14), 0, dp(14), 0);
+        java.util.List<String> h = historyList();
+        String text = h.isEmpty() ? "🕘  No calculation yet — your last result will show here"
+                : "🕘  " + histEntryText(h.get(0));
+        TextView t = tv(text, 12, th.muted, false, Gravity.START);
+        t.setSingleLine(true);
+        t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        t.setPadding(0, 0, 0, 0);
+        strip.addView(t, lpw(1));
+        strip.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
+        strip.setContentDescription("History — last calculation");
+        strip.setOnClickListener(v -> showPage("history"));
+        pressFx(strip);
+        LinearLayout.LayoutParams p = lp(-1, dp(36));
+        p.topMargin = dp(6);
+        strip.setLayoutParams(p);
+        return strip;
     }
 
     View allToolsBanner() {
@@ -990,7 +1052,7 @@ public class MainActivity extends Activity {
         LinearLayout mid = col();
         TextView t1 = tv("All Tools", 17, 0xFFFFF8E7, true, Gravity.START);
         t1.setPadding(dp(12), 0, 0, 0); mid.addView(t1);
-        TextView t2 = tv("Finance • Health • Converter • Math", 12, 0xFFF2D98C, false, Gravity.START);
+        TextView t2 = tv(tools().size() + " tools — জমি, সোনা, বিল, GPA, আরও অনেক", 12, 0xFFF2D98C, false, Gravity.START);
         t2.setPadding(dp(12), dp(1), 0, 0); mid.addView(t2);
         banner.addView(mid, lpw(1));
         banner.addView(tv("›", 28, 0xFFF2D98C, true, Gravity.CENTER));
@@ -1017,22 +1079,17 @@ public class MainActivity extends Activity {
         return wrap;
     }
 
-    LinearLayout keyRow(String[] keys, boolean sciRow) {
+    LinearLayout keyRow(String[] keys) {
         LinearLayout r = row();
         for (String k : keys) {
             Button b;
             if (k.equals("=")) {
-                b = keyBtn(k, th.eq1, th.eq2, th.eqText, sciRow ? 18 : 26);
+                b = keyBtn(k, th.eq1, th.eq2, th.eqText, 27);
                 b.setElevation(dp(9));
             } else if (k.equals("C")) {
-                b = keyBtn(k, th.danger1, th.danger2, 0xFFFFFFFF, sciRow ? 15 : 20);
+                b = keyBtn(k, th.danger1, th.danger2, 0xFFFFFFFF, 21);
             } else if (k.equals("⌫")) {
-                b = keyBtn(k, 0xFFF5A65B, 0xFFE07B24, 0xFFFFFFFF, sciRow ? 15 : 20);
-            } else if (sciRow) {
-                boolean active = (k.equals("INV") && inv);
-                b = active
-                        ? keyBtn(k, th.eq1, th.eq2, th.eqText, 13)
-                        : keyBtn(k, th.sci1, th.sci2, th.sciText, 13);
+                b = keyBtn(k, 0xFFF5A65B, 0xFFE07B24, 0xFFFFFFFF, 21);
             } else if ("÷×−+%".contains(k)) {
                 b = keyBtn(k, th.op1, th.op2, th.opText, 24);
                 b.setElevation(dp(7));
@@ -1074,7 +1131,7 @@ public class MainActivity extends Activity {
 
     void copyResult() {
         if (expr.isEmpty()) { toast("Nothing to copy"); return; }
-        try { copy(CalcEngine.format(CalcEngine.eval(expr, deg, ans))); }
+        try { copy(CalcEngine.format(CalcEngine.eval(expr, ans))); }
         catch (Exception e) { toast("No result to copy — check the expression"); }
     }
     void refreshDisplayTextSize() {
@@ -1087,10 +1144,7 @@ public class MainActivity extends Activity {
         if (expr.length() > 120 && !k.equals("C") && !k.equals("⌫")
                 && !k.equals("=") && !k.equals("±")) { toast("Expression too long"); return; }
         boolean digitLike = k.length() == 1 && (Character.isDigit(k.charAt(0)) || k.equals("."));
-        boolean starter = digitLike || k.equals("(") || k.equals("π") || k.equals("e")
-                || k.equals("ANS") || k.equals("√") || k.endsWith("sin") || k.endsWith("cos")
-                || k.endsWith("tan") || k.equals("log") || k.equals("ln")
-                || k.equals("sinh") || k.equals("cosh") || k.equals("tanh") || k.equals("abs");
+        boolean starter = digitLike || k.equals("(") || k.equals("ANS");
         // After "=", a digit/function starts a NEW calculation; an
         // operator continues from the result (standard calculator).
         if (justEvaluated && starter) expr = "";
@@ -1101,10 +1155,11 @@ public class MainActivity extends Activity {
                 if (justEvaluated) break; // no duplicate history entries
                 if (expr.trim().isEmpty()) { toast("Write a calculation first"); break; }
                 try {
-                    java.math.BigDecimal v = CalcEngine.eval(expr, deg, ans);
+                    java.math.BigDecimal v = CalcEngine.eval(expr, ans);
                     ans = v;
                     String res = CalcEngine.format(v);
                     addHistory(expr + " = " + res);
+                    addTape(expr + " = " + res);
                     expr = res;
                     justEvaluated = true;
                 } catch (Exception e) {
@@ -1114,28 +1169,13 @@ public class MainActivity extends Activity {
                 break;
             }
             case "±": expr = CalcEngine.toggleSign(expr); break;
-            case "x²": expr = CalcEngine.appendToken(expr, "^2"); justEvaluated = false; break;
-            case "xʸ": expr = CalcEngine.appendToken(expr, "^"); justEvaluated = false; break;
-            case "10^x": expr += "10^("; justEvaluated = false; break;
-            case "e^x": expr += "e^("; justEvaluated = false; break;
-            case "√": expr += "√("; justEvaluated = false; break;
-            case "sin": case "cos": case "tan": case "log": case "ln":
-            case "sinh": case "cosh": case "tanh": case "abs":
-                expr += k + "("; justEvaluated = false; break;
-            case "sin⁻¹": case "cos⁻¹": case "tan⁻¹":
-                expr += k + "("; justEvaluated = false;
-                inv = false; render(); saveState(); return; // INV is one-shot
-            case "DEG ▸": case "RAD ▸": case "DEG": case "RAD":
-                deg = !deg; toast(deg ? "Degrees (DEG)" : "Radians (RAD)");
-                render(); saveState(); return;
-            case "INV": inv = !inv; render(); saveState(); return;
             case "ANS": expr += "ANS"; justEvaluated = false; break;
             case "MC": memory = java.math.BigDecimal.ZERO; toast("Memory cleared"); render(); saveState(); return;
             case "MR": expr += "(" + CalcEngine.format(memory) + ")"; justEvaluated = false; break;
             case "M+": case "M−": {
                 try {
                     java.math.BigDecimal v = CalcEngine.eval(
-                            expr.isEmpty() ? "0" : expr, deg, ans);
+                            expr.isEmpty() ? "0" : expr, ans);
                     memory = k.equals("M+") ? memory.add(v) : memory.subtract(v);
                     toast("Memory = " + CalcEngine.format(memory));
                     render(); saveState(); return;
@@ -1159,12 +1199,12 @@ public class MainActivity extends Activity {
     String previewCacheKey = null, previewCacheVal = "";
     String previewText() {
         if (expr.isEmpty()) return "";
-        // Cache: re-renders / DEG toggles don't re-evaluate a big
-        // expression; the engine itself refuses astronomical powers.
-        String key = expr + "|" + deg + "|" + ans;
+        // Cache: re-renders don't re-evaluate a big expression;
+        // the engine itself refuses astronomical powers.
+        String key = expr + "|" + ans;
         if (key.equals(previewCacheKey)) return previewCacheVal;
         String val;
-        try { val = "= " + CalcEngine.format(CalcEngine.eval(expr, deg, ans)); }
+        try { val = "= " + CalcEngine.format(CalcEngine.eval(expr, ans)); }
         catch (Exception e) { val = ""; }
         previewCacheKey = key; previewCacheVal = val;
         return val;
@@ -1178,35 +1218,94 @@ public class MainActivity extends Activity {
         Tool(String id,String name,String cat,String icon,String[] fields,String note){
             this.id=id;this.name=name;this.cat=cat;this.icon=icon;this.fields=fields;this.note=note;}
     }
-    static final String[] CATS={"Finance","Health","Converter","Math"};
+    static final String[] CATS={"💰 টাকা ও বাজার","🏠 জমি ও নির্মাণ","🎓 পড়াশোনা","❤️ শরীর","🔄 Converter","🧮 গণিত","⏱️ সময়","📝 হিসাবের খাতা"};
     static List<Tool> TOOLS_CACHE;
     List<Tool> tools(){
         if (TOOLS_CACHE != null) return TOOLS_CACHE;
         List<Tool> l=new ArrayList<>();
-        l.add(new Tool("emi","Loan / EMI","Finance","🏦",new String[]{"Loan amount","Yearly interest %","Months"},"Monthly instalment, total payment and total interest."));
-        l.add(new Tool("sinterest","Simple Interest","Finance","💵",new String[]{"Principal","Yearly rate %","Years"},""));
-        l.add(new Tool("cinterest","Compound Interest","Finance","📈",new String[]{"Principal","Yearly rate %","Years","Times per year"},""));
-        l.add(new Tool("discount","Discount","Finance","🏷️",new String[]{"Price","Discount %"},""));
-        l.add(new Tool("profit","Profit / Loss","Finance","⚖️",new String[]{"Cost price","Selling price"},""));
-        l.add(new Tool("zakat","Zakat","Finance","🤲",new String[]{"Total wealth","Nisab amount","Gold price per gram (optional)","Silver price per gram (optional)"},"Zakat is 2.5% when wealth reaches nisab. Nisab = 87.48g gold or 612.36g silver — give a price and it is worked out for you."));
-        l.add(new Tool("tax","Tax / VAT","Finance","🧾",new String[]{"Amount","Tax %"},"Shows amount with tax added and tax removed."));
-        l.add(new Tool("currency","Currency Converter","Finance","💱",new String[]{"Amount"},"Offline approximate rates — you can edit the rate. Not live."));
-        l.add(new Tool("split","Tip & Split Bill","Finance","🍽️",new String[]{"Bill amount","Tip %","People"},""));
-        l.add(new Tool("bmi","BMI","Health","❤️",new String[]{"Weight (kg)","Height (cm)"},"WHO categories for adults (18+). Source: WHO."));
-        l.add(new Tool("bmr","BMR & Calories","Health","🔥",new String[]{"Weight (kg)","Height (cm)","Age (years)"},"Mifflin–St Jeor formula for adults (18+). Choose Male/Female below."));
-        l.add(new Tool("age","Age Calculator","Health","🎂",new String[]{"Birth year","Birth month (1-12)","Birth day"},""));
+        l.add(new Tool("emi","Loan / EMI","💰 টাকা ও বাজার","🏦",new String[]{"Loan amount","Yearly interest %","Months"},"Monthly instalment, total payment and total interest."));
+        l.add(new Tool("sinterest","Simple Interest","💰 টাকা ও বাজার","💵",new String[]{"Principal","Yearly rate %","Years"},""));
+        l.add(new Tool("cinterest","Compound Interest","💰 টাকা ও বাজার","📈",new String[]{"Principal","Yearly rate %","Years","Times per year"},""));
+        l.add(new Tool("discount","Discount","💰 টাকা ও বাজার","🏷️",new String[]{"Price","Discount %","Final price (optional, reverse)"},"ছাড়ের পর দাম, সাশ্রয়, আর final price দিলে আসল দামও বের হবে।"));
+        l.add(new Tool("profit","Profit / Loss","💰 টাকা ও বাজার","⚖️",new String[]{"Cost price","Selling price"},""));
+        l.add(new Tool("zakat","Zakat (বিস্তারিত)","💰 টাকা ও বাজার","🤲",new String[]{"Cash / bank money","Gold (gram)","Gold price per gram","Silver (gram)","Silver price per gram","Business goods value","Debts to pay (optional)"},"সোনা, রুপা, নগদ টাকা ও ব্যবসার মাল মিলিয়ে যাকাত 2.5%। Nisab = 87.48g সোনা বা 612.36g রুপার দাম; দুটো দামই দিলে ছোট nisab ধরা হয়। ঋণ বাদ দিয়ে হিসাব হয়।"));
+        l.add(new Tool("tax","Tax / VAT","💰 টাকা ও বাজার","🧾",new String[]{"Amount","Tax %"},"Shows amount with tax added and tax removed."));
+        l.add(new Tool("currency","Currency Converter","💰 টাকা ও বাজার","💱",new String[]{"Amount"},"Offline approximate rates — you can edit the rate. Not live."));
+        l.add(new Tool("split","Tip & Split Bill","💰 টাকা ও বাজার","🍽️",new String[]{"Bill amount","Tip %","People"},""));
+        l.add(new Tool("bmi","BMI","❤️ শরীর","❤️",new String[]{"Weight (kg)","Height (cm)"},"WHO categories for adults (18+). Source: WHO."));
+        l.add(new Tool("bmr","BMR & Calories","❤️ শরীর","🔥",new String[]{"Weight (kg)","Height (cm)","Age (years)"},"Mifflin–St Jeor formula for adults (18+). Choose Male/Female below."));
+        l.add(new Tool("age","Age Calculator","❤️ শরীর","🎂",new String[]{"Birth year","Birth month (1-12)","Birth day"},""));
         String[] convNames={"Length","Weight","Temperature","Area","Volume","Speed","Time"};
         String[] convIcons={"📏","⚖️","🌡️","⬜","🧴","🚗","⏱️"};
         for(int i=0;i<convNames.length;i++)
-            l.add(new Tool("conv"+i,convNames[i]+" Converter","Converter",convIcons[i],new String[]{"Value"},""));
-        l.add(new Tool("percent","Percentage","Math","%",new String[]{"Percent %","Of value","New value (optional, for % change)"},"Percent of a value, plus/minus, and percent change when a new value is given."));
-        l.add(new Tool("average","Average","Math","📊",new String[]{"Numbers (comma separated)"},"Example format: 10, 20, 30"));
-        l.add(new Tool("ratio","Ratio Simplify","Math","➗",new String[]{"First number","Second number"},""));
-        l.add(new Tool("gcdlcm","GCD / LCM","Math","🔢",new String[]{"First number","Second number"},""));
-        l.add(new Tool("prime","Prime Check","Math","✨",new String[]{"Number"},""));
-        l.add(new Tool("fraction","Fraction Simplify","Math","½",new String[]{"Numerator","Denominator"},""));
-        l.add(new Tool("power","Power & Root","Math","xʸ",new String[]{"Base","Power"},"Also shows square root of base."));
-        l.add(new Tool("factorial","Factorial","Math","!",new String[]{"Number"},""));
+            l.add(new Tool("conv"+i,convNames[i]+" Converter","🔄 Converter",convIcons[i],new String[]{"Value"},""));
+        l.add(new Tool("percent","Percentage","🎓 পড়াশোনা","%",new String[]{"Percent %","Of value","New value (optional, for % change)"},"Percent of a value, plus/minus, and percent change when a new value is given."));
+        l.add(new Tool("average","Average","🎓 পড়াশোনা","📊",new String[]{"Numbers (comma separated)"},"Example format: 10, 20, 30"));
+        l.add(new Tool("ratio","Ratio Simplify","🎓 পড়াশোনা","➗",new String[]{"First number","Second number"},""));
+        l.add(new Tool("gcdlcm","GCD / LCM","🧮 গণিত","🔢",new String[]{"First number","Second number"},""));
+        l.add(new Tool("prime","Prime Check","🧮 গণিত","✨",new String[]{"Number"},""));
+        l.add(new Tool("fraction","Fraction Simplify","🧮 গণিত","½",new String[]{"Numerator","Denominator"},""));
+        l.add(new Tool("power","Power & Root","🧮 গণিত","xʸ",new String[]{"Base","Power"},"Also shows square root of base."));
+        l.add(new Tool("factorial","Factorial","🧮 গণিত","!",new String[]{"Number"},""));
+        // ---- v2.1 everyday tools (15 requested + extras) ----
+        l.add(new Tool("land","জমির হিসাব (Land)","🏠 জমি ও নির্মাণ","🌾",new String[]{"Value"},
+            "1 শতাংশ = 435.6 sq ft • 1 কাঠা = 720 sq ft • 1 বিঘা = 20 কাঠা = 14,400 sq ft • 1 একর = 100 শতাংশ • 1 ছটাক = 45 sq ft • 1 গণ্ডা = 90 sq ft"));
+        l.add(new Tool("gold","সোনার হিসাব (Gold)","💰 টাকা ও বাজার","🪙",new String[]{"Weight","Gold price per ভরি (optional)"},
+            "1 ভরি = 11.664 gram • 1 আনা = 0.729 gram • 1 রতি = 0.1215 gram. Give today's price per ভরি for the total value."));
+        l.add(new Tool("electricity","বিদ্যুৎ বিল (Electricity Bill)","💰 টাকা ও বাজার","💡",
+            new String[]{"Units used","Average rate per unit (optional)","Fixed / demand charge (optional)"},
+            "আনুমানিক হিসাব — official bill নয়। Rate খালি রাখলে slab অনুযায়ী আনুমানিক হিসাব হবে (প্রথম 50 unit 4.63, 75 পর্যন্ত 5.26, 200 পর্যন্ত 7.20, 300 পর্যন্ত 7.59, 400 পর্যন্ত 8.02, 600 পর্যন্ত 12.67, তার বেশি 14.61 টাকা/unit + 5% VAT); নিজের এলাকার rate জানা থাকলে বসিয়ে দিন।"));
+        l.add(new Tool("fuel","তেলের খরচ (Fuel Cost)","💰 টাকা ও বাজার","⛽",
+            new String[]{"Distance (km)","Mileage (km per litre)","Fuel price per litre"},""));
+        l.add(new Tool("salary","বেতনের হিসাব (Salary)","💰 টাকা ও বাজার","💼",
+            new String[]{"Monthly salary","Working days in month","Hours per day","Overtime hours (optional)","Overtime rate per hour (optional)"},
+            "Overtime rate খালি রাখলে সাধারণ ঘণ্টার rate-ই ধরা হবে।"));
+        l.add(new Tool("gpa","GPA / CGPA","🎓 পড়াশোনা","🎓",new String[]{},
+            "প্রতিটা subject-এর grade point আর credit বসান — CGPA = Σ(point×credit) ÷ Σcredit। Grade: 4.00 A+, 3.75+ A, 3.50+ A-, 3.25+ B+, 3.00+ B, 2.75+ B-, 2.50+ C+, 2.25+ C, 2.00+ D।"));
+        l.add(new Tool("marks","নম্বর ও Grade","🎓 পড়াশোনা","📝",
+            new String[]{"Obtained marks","Total marks"},
+            "Bangladesh board grade: 80+ A+, 70+ A, 60+ A-, 50+ B, 40+ C, 33+ D, এর নিচে F."));
+        l.add(new Tool("datecalc","তারিখের হিসাব (Date)","⏱️ সময়","📅",
+            new String[]{"Start date (2026-12-31)","End date (2027-01-31)"},
+            "দুই তারিখের মধ্যে কত বছর, মাস, দিন — মোট দিনসহ।"));
+        l.add(new Tool("timecalc","সময়ের হিসাব (Time)","⏱️ সময়","⏰",
+            new String[]{"First time — hours","First time — minutes","First time — seconds",
+                "Second time — hours","Second time — minutes","Second time — seconds"},
+            "দুইটা সময় যোগ বা বিয়োগ করুন।"));
+        l.add(new Tool("words","সংখ্যা কথায় (Number to Words)","🧮 গণিত","🔤",
+            new String[]{"Number (whole number)"},
+            "বাংলা ও English দুই ভাষাতেই কথায় লেখা হবে — cheque-এর জন্য copy করা যাবে।"));
+        l.add(new Tool("roman","Roman সংখ্যা","🧮 গণিত","🏛️",
+            new String[]{"Number (1-3999) or Roman (MMXXVI)"},""));
+        l.add(new Tool("construction","নির্মাণের হিসাব (Wall)","🏠 জমি ও নির্মাণ","🧱",
+            new String[]{"Wall length (foot)","Wall height (foot)","Wall thickness (inch)",
+                "Brick price each (optional)","Cement price per bag (optional)"},
+            "আনুমানিক হিসাব: ইট 9.5×4.5×2.75 inch, mortar 1:6, 5% বাড়তি ইট ধরা হয়েছে। আসল খরচ কাজ অনুযায়ী বদলাতে পারে।"));
+        l.add(new Tool("tape","Calculation Tape","📝 হিসাবের খাতা","🧾",new String[]{},
+            "কাগজের tape-এর মতো পরপর সব হিসাব — মোটসহ copy/share করা যাবে।"));
+        l.add(new Tool("voice","Voice হিসাব","📝 হিসাবের খাতা","🎤",new String[]{},
+            "মুখে বললেই হিসাব বসবে — বাংলা বা English দুটোই চলবে।"));
+        l.add(new Tool("stopwatch","Stopwatch & Timer","⏱️ সময়","⏱️",new String[]{},
+            "Lapসহ stopwatch আর preset, progress ring ও alarmসহ timer।"));
+        // extras
+        l.add(new Tool("unitprice","কোনটা সস্তা? (Unit Price)","💰 টাকা ও বাজার","🛒",
+            new String[]{"Price A","Quantity A","Price B","Quantity B"},
+            "দুইটা pack-এর মধ্যে কোনটা আসলে সস্তা, প্রতি unit দামে তুলনা।"));
+        l.add(new Tool("data","Data Converter + Download Time","🔄 Converter","💾",new String[]{"Value","Download speed Mbps (optional)"},
+            "KB/MB/GB (1000 ভিত্তি) আর KiB/MiB/GiB (1024 ভিত্তি)। Speed দিলে download-এ কত সময় লাগবে তাও দেখাবে।"));
+        l.add(new Tool("cooking","রান্নার মাপ (Cooking)","🔄 Converter","🥄",new String[]{"Amount"},
+            "teaspoon, tablespoon, cup, ml, litre, fl oz, gram — একটা থেকে আরেকটা। Gram পানির হিসাবে (1 ml পানি ≈ 1 gram), অন্য উপকরণে ওজন বদলাতে পারে।"));
+        l.add(new Tool("water","পানি পানের হিসাব","❤️ শরীর","💧",
+            new String[]{"Weight (kg)","Exercise (minutes per day)"},
+            "সাধারণ নির্দেশনা: প্রতি kg ওজনে প্রায় 35 ml, ব্যায়ামে বাড়তি।"));
+        l.add(new Tool("birthday","জন্মদিন Countdown","❤️ শরীর","🎂",
+            new String[]{"Birth date (2000-12-31)"},
+            "পরের জন্মদিন আর কত দিন বাকি, বয়সসহ।"));
+        l.add(new Tool("sleep","ঘুমের হিসাব (Sleep)","❤️ শরীর","😴",
+            new String[]{"Sleep time (10:30 pm / 22:30)","Wake time (6:00 am / 06:00)"},
+            "ঘুম 90 মিনিটের cycle-এ হয়, ঘুম আসতে প্রায় 15 মিনিট ধরা হয়েছে। ঘুমানোর সময় দিলে ওঠার ভালো সময়, ওঠার সময় দিলে ঘুমানোর সময় দেখাবে। যেকোনো একটা দিলেই হবে। এটা সাধারণ নির্দেশনা, সবার জন্য এক নয়।"));
+        l.add(new Tool("bazar","বাজারের হিসাব (Bazar List)","📝 হিসাবের খাতা","🛍️",new String[]{},
+            "জিনিস আর দাম যোগ করুন — মোট, দেওয়া টাকা আর ফেরত হিসাব হবে, list save থাকবে।"));
         TOOLS_CACHE=l; return l;
     }
     Tool toolById(String id){for(Tool t:tools())if(t.id.equals(id))return t;return tools().get(0);}
@@ -1250,6 +1349,28 @@ public class MainActivity extends Activity {
             case "fraction": return base + " ভগ্নাংশ";
             case "power": return base + " ঘাত বর্গমূল root";
             case "factorial": return base + " ফ্যাক্টরিয়াল";
+            case "land": return base + " জমি কাঠা বিঘা শতাংশ একর ছটাক গণ্ডা land katha bigha";
+            case "gold": return base + " সোনা ভরি আনা রতি gold vori";
+            case "electricity": return base + " বিদ্যুৎ বিল unit electricity bill";
+            case "fuel": return base + " তেল পেট্রোল ডিজেল mileage fuel";
+            case "salary": return base + " বেতন salary overtime";
+            case "gpa": return base + " জিপিএ সিজিপিএ gpa cgpa result";
+            case "marks": return base + " নম্বর grade marks percentage";
+            case "datecalc": return base + " তারিখ দিন date days";
+            case "timecalc": return base + " সময় ঘণ্টা মিনিট time hours";
+            case "words": return base + " কথায় সংখ্যা cheque words";
+            case "roman": return base + " রোমান roman";
+            case "construction": return base + " ইট সিমেন্ট বালি দেয়াল নির্মাণ brick cement";
+            case "tape": return base + " tape টেপ হিসাবের কাগজ";
+            case "voice": return base + " ভয়েস মুখে বলা voice speak";
+            case "stopwatch": return base + " stopwatch timer ঘড়ি সময় alarm";
+            case "unitprice": return base + " সস্তা দাম তুলনা unit price compare";
+            case "data": return base + " data mb gb storage মেগাবাইট";
+            case "cooking": return base + " রান্না কাপ চামচ cooking cup spoon";
+            case "water": return base + " পানি water drink";
+            case "sleep": return base + " ঘুম sleep wake cycle";
+            case "bazar": return base + " বাজার bazar market list কেনাকাটা";
+            case "birthday": return base + " জন্মদিন birthday";
             default:
                 if (t.id.startsWith("conv")) return base + " রূপান্তর convert unit একক";
                 return base;
@@ -1259,27 +1380,26 @@ public class MainActivity extends Activity {
     /** Per-category gradient colours for icon circles / chips. */
     int[] catColors(String cat) {
         switch (cat) {
-            case "Finance":   return new int[]{0xFFF2C94C, 0xFFD9A62E};
-            case "Health":    return new int[]{0xFFFF8FA3, 0xFFE5486C};
-            case "Converter": return new int[]{0xFF4CC9E8, 0xFF1273A8};
-            default:          return new int[]{0xFFB79CFF, 0xFF6D4AC8}; // Math
+            case "💰 টাকা ও বাজার": return new int[]{0xFFF2C94C, 0xFFD9A62E};
+            case "🏠 জমি ও নির্মাণ": return new int[]{0xFF2ECC71, 0xFF0E7A45};
+            case "🎓 পড়াশোনা": return new int[]{0xFFFFB84D, 0xFFE07B24};
+            case "❤️ শরীর": return new int[]{0xFFFF8FA3, 0xFFE5486C};
+            case "🔄 Converter": return new int[]{0xFF4CC9E8, 0xFF1273A8};
+            case "🧮 গণিত": return new int[]{0xFFB79CFF, 0xFF6D4AC8};
+            case "⏱️ সময়": return new int[]{0xFF38D9C0, 0xFF0E7A6B};
+            default: return new int[]{0xFFFF9E7A, 0xFFD95F33}; // হিসাবের খাতা
         }
     }
     String catIcon(String cat) {
-        switch (cat) {
-            case "Finance": return "🏦";
-            case "Health": return "❤️";
-            case "Converter": return "🔄";
-            case "Math": return "🔢";
-            default: return "🧰";
-        }
+        int sp = cat.indexOf(' ');
+        return sp > 0 ? cat.substring(0, sp) : "🧰";
     }
 
     void renderTools() {
         TextView title = tv("🧰  All Tools", 22, th.text, true, Gravity.START);
         title.setPadding(dp(2), dp(6), dp(2), 0);
         content.addView(title);
-        TextView sub = tv(tools().size() + " smart tools — Finance • Health • Converter • Math",
+        TextView sub = tv(tools().size() + "টা tool — " + CATS.length + "টা category-তে সাজানো",
                 12, th.muted, false, Gravity.START);
         sub.setPadding(dp(4), 0, dp(4), dp(10));
         content.addView(sub);
@@ -1320,20 +1440,44 @@ public class MainActivity extends Activity {
             content.addView(sectionTitle("⭐  Favourite"));
             content.addView(chipRow(favs));
         }
-        // category pills
+        // Category cards: tap one to see only its tools.
+        content.addView(sectionTitle("🗂️  Category"));
         LinearLayout cats = row();
-        String[][] all = {{"All", "🧰 All"}, {"Finance", "🏦 Finance"}, {"Health", "❤️ Health"},
-                {"Converter", "🔄 Converter"}, {"Math", "🔢 Math"}, {"⭐", "⭐ Favourite"}};
-        for (String[] c : all) {
+        java.util.List<String[]> allList = new ArrayList<>();
+        allList.add(new String[]{"All", "🧰", "সব Tool"});
+        for (String c : CATS) {
+            int sp = c.indexOf(' ');
+            allList.add(new String[]{c, c.substring(0, sp), c.substring(sp + 1)});
+        }
+        allList.add(new String[]{"⭐", "⭐", "Favourite"});
+        for (String[] c : allList) {
             boolean sel = toolCat.equals(c[0]);
-            Button b = sel
-                    ? pillBtn(c[1], th.eq1, th.eq2, th.eqText, 12, 999)
-                    : pillBtn(c[1], th.card, th.card2, th.text, 12, 999);
-            if (!sel) b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
-            b.setOnClickListener(v -> { toolCat = c[0]; render(); });
-            LinearLayout.LayoutParams p = lp(-2, dp(42));
-            p.setMargins(dp(3), dp(10), dp(3), dp(4));
-            cats.addView(b, p);
+            int cnt = 0;
+            if (c[0].equals("All")) cnt = tools().size();
+            else if (c[0].equals("⭐")) cnt = favSet().size();
+            else for (Tool t : tools()) if (t.cat.equals(c[0])) cnt++;
+            int[] cc = c[0].equals("All") || c[0].equals("⭐")
+                    ? new int[]{th.eq1, th.eq2} : catColors(c[0]);
+            LinearLayout card = col(); card.setGravity(Gravity.CENTER_HORIZONTAL);
+            card.setBackground(ripple(sel ? grad(th.eq1, th.eq2, 20, 0)
+                    : grad(th.card, th.card2, 20, th.line), 20));
+            if (sel) card.setElevation(dp(6));
+            card.setPadding(dp(8), dp(10), dp(8), dp(8));
+            TextView icon = tv(c[1], 20, 0xFFFFFFFF, false, Gravity.CENTER);
+            icon.setBackground(ovalGrad(cc[0], cc[1], 0));
+            icon.setPadding(0, dp(9), 0, dp(9));
+            card.addView(icon, lp(dp(46), dp(46)));
+            TextView nm = tv(c[2], 11, sel ? th.eqText : th.text, true, Gravity.CENTER);
+            nm.setPadding(0, dp(5), 0, 0);
+            nm.setMaxLines(2);
+            card.addView(nm);
+            card.addView(tv(cnt + "টা", 10, sel ? th.eqText : th.muted, false, Gravity.CENTER));
+            card.setContentDescription(c[2] + " category, " + cnt + " tools");
+            card.setOnClickListener(v -> { toolCat = c[0]; render(); });
+            pressFx(card);
+            LinearLayout.LayoutParams p = lp(dp(92), dp(118));
+            p.setMargins(dp(3), dp(4), dp(3), dp(6));
+            cats.addView(card, p);
         }
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
@@ -1345,8 +1489,8 @@ public class MainActivity extends Activity {
             String q = toolSearch.trim().toLowerCase(Locale.US);
             List<Tool> shown = new ArrayList<>();
             for (Tool t : tools()) {
-                if (toolCat.equals("⭐") && !favSet().contains(t.id)) continue;
-                if (!toolCat.equals("All") && !toolCat.equals("⭐") && !t.cat.equals(toolCat)) continue;
+                if (q.isEmpty() && toolCat.equals("⭐") && !favSet().contains(t.id)) continue;
+                if (q.isEmpty() && !toolCat.equals("All") && !toolCat.equals("⭐") && !t.cat.equals(toolCat)) continue;
                 if (!q.isEmpty() && !toolKeywords(t).contains(q)) continue;
                 shown.add(t);
             }
@@ -1464,7 +1608,40 @@ public class MainActivity extends Activity {
             public void afterTextChanged(Editable a) {}
         });
     }
+    /** Selector rows for the new tools: id -> rows of {label, options…}. */
+    String[][] extraSelectors(String id) {
+        switch (id) {
+            case "land": return new String[][]{joinRow("Unit", ExtraTools.LAND_UNITS)};
+            case "gold": return new String[][]{joinRow("Unit", ExtraTools.GOLD_UNITS)};
+            case "timecalc": return new String[][]{{"Operation", "যোগ (Add)", "বিয়োগ (Subtract)"}};
+            case "data": return new String[][]{joinRow("From", ExtraTools.DATA_UNITS),
+                    joinRow("To", ExtraTools.DATA_UNITS)};
+            case "cooking": return new String[][]{joinRow("From", ExtraTools.COOK_UNITS),
+                    joinRow("To", ExtraTools.COOK_UNITS)};
+            default: return null;
+        }
+    }
+    String[] joinRow(String label, String[] options) {
+        String[] r = new String[options.length + 1];
+        r[0] = label; System.arraycopy(options, 0, r, 1, options.length);
+        return r;
+    }
+    int sel(String id, int row) {
+        int[] a = extraSel.get(id);
+        if (a == null || row >= a.length) return row == 1 ? 1 : 0;
+        return a[row];
+    }
+    boolean isTextTool(String id) {
+        return id.equals("words") || id.equals("roman")
+                || id.equals("datecalc") || id.equals("birthday")
+                || id.equals("sleep");
+    }
+    boolean isSpecialTool(String id) {
+        return id.equals("gpa") || id.equals("tape") || id.equals("bazar")
+                || id.equals("voice") || id.equals("stopwatch");
+    }
     void renderTool(Tool t) {
+        if (isSpecialTool(t.id)) { renderSpecialTool(t); return; }
         int[] cc = catColors(t.cat);
         Button back = pillBtn("←  Back to " + previousPageLabel(), th.card, th.card2, th.text, 13, 999);
         back.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
@@ -1509,7 +1686,7 @@ public class MainActivity extends Activity {
             label.setLetterSpacing(0.04f);
             label.setPadding(dp(4), i == 0 ? 0 : dp(compact() ? 6 : 10), dp(4), dp(4));
             form.addView(label);
-            EditText e = toolInput(t.fields[i], t.id.equals("average"));
+            EditText e = toolInput(t.fields[i], t.id.equals("average") || isTextTool(t.id));
             // Restore what the user typed: selector taps, Male/Female,
             // theme changes and Back must never wipe tool inputs.
             if (saved != null && idx < saved.length && saved[idx] != null)
@@ -1610,6 +1787,24 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams fpp = lpw(1); fpp.height = dp(50);
             fpp.setMargins(dp(5), dp(12), 0, 0);
             r.addView(m, mp); r.addView(f, fpp); content.addView(r);
+        }
+        String[][] sels = extraSelectors(t.id);
+        if (sels != null) {
+            for (int rI = 0; rI < sels.length; rI++) {
+                final int row = rI;
+                String[] opts = java.util.Arrays.copyOfRange(sels[rI], 1, sels[rI].length);
+                content.addView(selectorRow(sels[rI][0], opts, sel(t.id, row),
+                        idx -> {
+                            int[] a = extraSel.get(t.id);
+                            if (a == null || a.length != sels.length) {
+                                a = new int[sels.length];
+                                for (int i = 0; i < a.length; i++) a[i] = sel(t.id, i);
+                                extraSel.put(t.id, a);
+                            }
+                            a[row] = idx; staleResults.add(t.id);
+                            saveState(); renderKeepScroll();
+                        }));
+            }
         }
         Button calc = pillBtn("✦  Calculate", th.eq1, th.eq2, th.eqText, 17, 999);
         calc.setElevation(dp(8));
@@ -1755,6 +1950,23 @@ public class MainActivity extends Activity {
             throw new CalcEngine.CalcException(which+" rate must be greater than 0");
         return v;
     }
+    /** "10:30 pm" / "22:30" / "6 am" -> minutes since midnight. */
+    int parseClock(String raw){
+        String t=ExtraTools.banglaDigitsToAscii(raw.trim().toLowerCase(java.util.Locale.US));
+        boolean pm=t.contains("pm"),am=t.contains("am");
+        t=t.replace("pm","").replace("am","").trim();
+        String[] parts=t.split(":");
+        try{
+            int h=Integer.parseInt(parts[0].trim());
+            int m=parts.length>1?Integer.parseInt(parts[1].trim()):0;
+            if(pm&&h<12)h+=12;
+            if(am&&h==12)h=0;
+            if(h<0||h>23||m<0||m>59)throw new Exception();
+            return h*60+m;
+        }catch(Exception e){
+            throw new CalcEngine.CalcException("সময় লিখুন যেমন 10:30 pm");
+        }
+    }
     String computeTool(Tool t,EditText[] in,EditText rateFromEdit,EditText rateToEdit){
         switch(t.id){
             case "emi":{double p=reqPos(num(in[0]),"Loan amount");
@@ -1762,9 +1974,19 @@ public class MainActivity extends Activity {
                 long m=reqInt(num(in[2]),1,600,"Months");
                 double e=CalcEngine.emi(p,r,m);
                 double rounded=Math.round(e*100.0)/100.0;
-                return "Monthly EMI: "+fmt2(rounded)
-                    +"\nTotal payment: "+fmt2(rounded*m)
-                    +"\nTotal interest: "+fmt2(rounded*m-p);}
+                StringBuilder sb=new StringBuilder();
+                sb.append("Monthly EMI: ").append(fmt2(rounded))
+                  .append("\nTotal payment: ").append(fmt2(rounded*m))
+                  .append("\nTotal interest: ").append(fmt2(rounded*m-p))
+                  .append("\n\nমাস অনুযায়ী schedule:");
+                for(double[] row:ExtraTools.emiSchedule(p,r,(int)m)){
+                    sb.append("\nMonth ").append((long)row[0])
+                      .append(": pay ").append(fmt2(row[1]))
+                      .append(" | interest ").append(fmt2(row[2]))
+                      .append(" | principal ").append(fmt2(row[3]))
+                      .append(" | balance ").append(fmt2(row[4]));
+                }
+                return sb.toString();}
             case "sinterest":{double p=reqNonNeg(num(in[0]),"Principal");
                 double i=CalcEngine.simpleInterest(p,
                     reqRange(num(in[1]),0,100,"Rate %"),
@@ -1776,23 +1998,34 @@ public class MainActivity extends Activity {
                     reqRange(num(in[2]),0,100,"Years"),
                     reqInt(num(in[3]),1,365,"Times per year"));
                 return "Final amount: "+fmt2(a)+"\nInterest earned: "+fmt2(a-p);}
-            case "discount":{double p=reqNonNeg(num(in[0]),"Price");
-                double d=reqRange(num(in[1]),0,100,"Discount %");
-                return "You pay: "+fmt2(CalcEngine.discountPrice(p,d))
-                    +"\nYou save: "+fmt2(p-CalcEngine.discountPrice(p,d));}
+            case "discount":{double d=reqRange(num(in[1]),0,100,"Discount %");
+                String r="";
+                if(!in[0].getText().toString().trim().isEmpty()){
+                    double p=reqNonNeg(num(in[0]),"Price");
+                    r="You pay: "+fmt2(CalcEngine.discountPrice(p,d))
+                        +"\nYou save: "+fmt2(p-CalcEngine.discountPrice(p,d));
+                }
+                if(in.length>2&&!in[2].getText().toString().trim().isEmpty()){
+                    double fin=reqNonNeg(num(in[2]),"Final price");
+                    double orig=ExtraTools.discountOriginal(fin,d);
+                    if(!r.isEmpty())r+="\n";
+                    r+="Original price was: "+fmt2(orig)
+                        +"\nDiscount amount: "+fmt2(orig-fin);
+                }
+                if(r.isEmpty())throw new CalcEngine.CalcException("Give price or final price");
+                return r;}
             case "profit":{double c=reqPos(num(in[0]),"Cost price");
                 double sell=reqNonNeg(num(in[1]),"Selling price");
                 return (sell>=c?"Profit: ":"Loss: ")+fmt2(Math.abs(sell-c))
                     +"\nPercentage: "+fmt2(CalcEngine.profitPct(c,sell))+"%";}
-            case "zakat":{double w=reqNonNeg(moneyIn(in[0],"Total wealth"),"Total wealth");
-                double gold=numOptional(in[2],0),silver=numOptional(in[3],0);
-                double n;
-                if(gold>0)n=87.48*gold;
-                else if(silver>0)n=612.36*silver;
-                else n=reqPos(num(in[1]),"Nisab amount");
-                double z=CalcEngine.zakat(w,n);
-                return "Nisab: "+fmt2(n)+"\n"+(z>0?"Zakat payable (2.5%): "+fmt2(z)
-                    :"Wealth is below nisab — zakat not due on this amount.");}
+            case "zakat":{double[] z=ExtraTools.zakatDetailed(
+                    numOptional(in[0],0),numOptional(in[1],0),numOptional(in[2],0),
+                    numOptional(in[3],0),numOptional(in[4],0),numOptional(in[5],0),
+                    in.length>6?numOptional(in[6],0):0);
+                return "মোট যাকাতযোগ্য সম্পদ: "+fmt2(z[0])+" টাকা"
+                    +"\nNisab: "+fmt2(z[1])+" টাকা"
+                    +"\n"+(z[2]>0?"যাকাত (2.5%): "+fmt2(z[2])+" টাকা"
+                        :"সম্পদ nisab-এর নিচে — এই পরিমাণে যাকাত ফরজ নয়।");}
             case "tax":{double a=reqNonNeg(num(in[0]),"Amount");
                 double pc=reqRange(num(in[1]),0,100,"Tax %");
                 return "With tax added: "+fmt2(CalcEngine.vatAdd(a,pc))
@@ -1916,6 +2149,174 @@ public class MainActivity extends Activity {
                     CalcEngine.factorial(java.math.BigDecimal.valueOf(n)));
                 if(n!=Math.rint(n))fr+="\n(Decimal factorial uses the gamma function: n! = Γ(n+1).)";
                 return fr;}
+            case "land":{double v=reqNonNeg(num(in[0]),"Value");
+                int from=sel(t.id,0);
+                double[] all=ExtraTools.landConvert(v,from);
+                StringBuilder sb=new StringBuilder();
+                sb.append(trimNum(v)).append(" ").append(ExtraTools.LAND_UNITS[from]).append(" =");
+                for(int i=0;i<all.length;i++){
+                    if(i==from)continue;
+                    sb.append("\n").append(ExtraTools.LAND_UNITS[i]).append(": ")
+                      .append(CalcEngine.format(java.math.BigDecimal.valueOf(all[i])));
+                }
+                return sb.toString();}
+            case "gold":{double v=reqNonNeg(num(in[0]),"Weight");
+                int from=sel(t.id,0);
+                double grams=ExtraTools.goldGrams(v,from);
+                double[] bd=ExtraTools.goldBreakdown(grams);
+                String r=trimNum(v)+" "+ExtraTools.GOLD_UNITS[from]+" = "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(grams))+" gram"
+                    +"\n= "+trimNum(bd[0])+" ভরি "+trimNum(bd[1])+" আনা "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(bd[2]))+" রতি";
+                double price=numOptional(in[1],0);
+                if(price>0)r+="\nTotal value: "+fmt2(grams/11.664*price)+" টাকা";
+                return r;}
+            case "electricity":{double units=reqNonNeg(num(in[0]),"Units");
+                double rate=numOptional(in[1],0);
+                double fixed=numOptional(in[2],0);
+                if(rate<0||fixed<0)throw new CalcEngine.CalcException("Rate/charge cannot be negative");
+                double energy=rate>0?units*rate:ExtraTools.electricitySlabBill(units);
+                double vat=(energy+fixed)*0.05;
+                return "Units: "+trimNum(units)
+                    +"\nEnergy charge (আনুমানিক): "+fmt2(energy)+" টাকা"
+                    +(fixed>0?"\nFixed charge: "+fmt2(fixed)+" টাকা":"")
+                    +"\nVAT 5%: "+fmt2(vat)+" টাকা"
+                    +"\nEstimated total: "+fmt2(energy+fixed+vat)+" টাকা"
+                    +"\n(আনুমানিক — official bill আলাদা হতে পারে)";}
+            case "fuel":{double[] f=ExtraTools.fuelCost(
+                    reqNonNeg(num(in[0]),"Distance"),
+                    reqPos(num(in[1]),"Mileage"),
+                    reqNonNeg(num(in[2]),"Fuel price"));
+                return "Fuel needed: "+CalcEngine.format(java.math.BigDecimal.valueOf(f[0]))+" litre"
+                    +"\nTotal cost: "+fmt2(f[1])+" টাকা";}
+            case "salary":{double[] sal=ExtraTools.salary(
+                    reqNonNeg(num(in[0]),"Monthly salary"),
+                    reqRange(num(in[1]),1,31,"Working days"),
+                    reqRange(num(in[2]),1,24,"Hours per day"),
+                    numOptional(in[3],0),numOptional(in[4],0));
+                return "Daily salary: "+fmt2(sal[0])+" টাকা"
+                    +"\nHourly salary: "+fmt2(sal[1])+" টাকা"
+                    +"\nOvertime pay: "+fmt2(sal[2])+" টাকা"
+                    +"\nTotal this month: "+fmt2(sal[3])+" টাকা";}
+            case "marks":{double pct=ExtraTools.marksPercent(
+                    reqNonNeg(num(in[0]),"Obtained marks"),
+                    reqPos(num(in[1]),"Total marks"));
+                return "Percentage: "+fmt2(pct)+"%"
+                    +"\nGrade: "+ExtraTools.marksGrade(pct);}
+            case "datecalc":{java.time.LocalDate a=ExtraTools.parseDate(in[0].getText().toString());
+                java.time.LocalDate b=ExtraTools.parseDate(in[1].getText().toString());
+                long[] d=ExtraTools.dateDiff(a,b);
+                return "Difference: "+d[0]+" years, "+d[1]+" months, "+d[2]+" days"
+                    +"\nTotal days: "+d[3]
+                    +"\nTotal weeks: "+(d[3]/7)+" weeks "+(d[3]%7)+" days";}
+            case "timecalc":{long t1=ExtraTools.timeToSeconds(
+                    (long)reqNonNeg(num(in[0]),"Hours"),(long)reqNonNeg(num(in[1]),"Minutes"),
+                    (long)reqNonNeg(num(in[2]),"Seconds"));
+                long t2=ExtraTools.timeToSeconds(
+                    (long)reqNonNeg(num(in[3]),"Hours"),(long)reqNonNeg(num(in[4]),"Minutes"),
+                    (long)reqNonNeg(num(in[5]),"Seconds"));
+                boolean add=sel(t.id,0)==0;
+                long res=add?t1+t2:t1-t2;
+                return ExtraTools.secondsToHms(t1)+(add?" + ":" − ")
+                    +ExtraTools.secondsToHms(t2)
+                    +"\n= "+ExtraTools.secondsToHms(res)
+                    +"\nTotal seconds: "+res;}
+            case "words":{String raw=in[0].getText().toString().trim()
+                    .replace(",","");
+                long n;
+                try{n=Long.parseLong(ExtraTools.banglaDigitsToAscii(raw));}
+                catch(Exception ex){throw new CalcEngine.CalcException("Write a whole number");}
+                if(Math.abs(n)>999999999999L)
+                    throw new CalcEngine.CalcException("Number is too large");
+                String bn=ExtraTools.numberToBangla(n);
+                String en=ExtraTools.numberToEnglish(n);
+                return "বাংলা: "+bn+"\nEnglish: "+en;}
+            case "roman":{String raw=in[0].getText().toString().trim();
+                if(raw.matches("[0-9০-৯]+")){
+                    long n=Long.parseLong(ExtraTools.banglaDigitsToAscii(raw));
+                    return n+" = "+ExtraTools.toRoman(n);
+                }
+                return raw.toUpperCase(java.util.Locale.US)+" = "+ExtraTools.fromRoman(raw);}
+            case "construction":{double[] w=ExtraTools.wallEstimate(
+                    reqPos(num(in[0]),"Wall length"),
+                    reqPos(num(in[1]),"Wall height"),
+                    reqPos(num(in[2]),"Wall thickness"));
+                String r="Wall area: "+fmt2(w[3])+" sq ft"
+                    +"\nBricks (5% বাড়তিসহ): "+trimNum(w[0])+" pcs"
+                    +"\nCement: "+CalcEngine.format(java.math.BigDecimal.valueOf(w[1]))+" bag"
+                    +"\nSand: "+CalcEngine.format(java.math.BigDecimal.valueOf(w[2]))+" cu ft";
+                double bp=numOptional(in[3],0),cp=numOptional(in[4],0);
+                if(bp>0)r+="\nBrick cost: "+fmt2(w[0]*bp)+" টাকা";
+                if(cp>0)r+="\nCement cost: "+fmt2(Math.ceil(w[1])*cp)+" টাকা";
+                return r+"\n(আনুমানিক হিসাব)";}
+            case "unitprice":{double[] u=ExtraTools.unitPrice(
+                    reqNonNeg(num(in[0]),"Price A"),reqPos(num(in[1]),"Quantity A"),
+                    reqNonNeg(num(in[2]),"Price B"),reqPos(num(in[3]),"Quantity B"));
+                String verdict=u[2]<0?"দুটোই সমান দাম"
+                    :(u[2]==0?"A সস্তা ✅":"B সস্তা ✅")+" — "+fmt2(u[3])+"% সাশ্রয়";
+                return "A প্রতি unit: "+fmt2(u[0])+" টাকা"
+                    +"\nB প্রতি unit: "+fmt2(u[1])+" টাকা\n"+verdict;}
+            case "data":{double v=reqNonNeg(num(in[0]),"Value");
+                int from=sel(t.id,0),to=sel(t.id,1);
+                String r=trimNum(v)+" "+ExtraTools.DATA_UNITS[from]+" = "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(
+                        ExtraTools.dataConvert(v,from,to)))
+                    +" "+ExtraTools.DATA_UNITS[to];
+                double speed=in.length>1?numOptional(in[1],0):0;
+                if(speed>0){
+                    double sizeMB=ExtraTools.dataConvert(v,from,3);
+                    double sec=ExtraTools.downloadSeconds(sizeMB,speed);
+                    r+="\nDownload time at "+trimNum(speed)+" Mbps: "
+                        +ExtraTools.secondsToHms(Math.round(sec));
+                }
+                return r;}
+            case "cooking":{double v=reqNonNeg(num(in[0]),"Amount");
+                int from=sel(t.id,0),to=sel(t.id,1);
+                return trimNum(v)+" "+ExtraTools.COOK_UNITS[from]+" = "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(
+                        ExtraTools.cookConvert(v,from,to)))
+                    +" "+ExtraTools.COOK_UNITS[to];}
+            case "water":{double litres=ExtraTools.waterLitres(
+                    reqRange(num(in[0]),1,500,"Weight (kg)"),
+                    reqRange(numOptional(in[1],0),0,1440,"Exercise minutes"));
+                return "Daily water: "+CalcEngine.format(
+                        java.math.BigDecimal.valueOf(litres))+" litre"
+                    +"\n≈ "+trimNum(Math.round(litres*1000/250))+" glass (250 ml)";}
+            case "birthday":{java.time.LocalDate birth=
+                    ExtraTools.parseDate(in[0].getText().toString());
+                java.time.LocalDate today=java.time.LocalDate.now();
+                if(birth.isAfter(today))
+                    throw new CalcEngine.CalcException("Birth date is in the future");
+                long days=ExtraTools.daysToBirthday(birth,today);
+                long[] age=ExtraTools.dateDiff(birth,today);
+                return "Age: "+age[0]+" years, "+age[1]+" months, "+age[2]+" days"
+                    +"\n"+(days==0?"🎂 আজই জন্মদিন! শুভ জন্মদিন!"
+                        :"Next birthday in "+days+" days");}
+            case "sleep":{String sleepT=in[0].getText().toString().trim();
+                String wakeT=in[1].getText().toString().trim();
+                if(sleepT.isEmpty()&&wakeT.isEmpty())
+                    throw new CalcEngine.CalcException("ঘুমানো বা ওঠার যেকোনো একটা সময় দিন");
+                StringBuilder sb=new StringBuilder();
+                if(!sleepT.isEmpty()){
+                    int start=parseClock(sleepT);
+                    sb.append("ঘুমালে ওঠার ভালো সময় (90 মিনিট cycle):");
+                    int[] wakes=ExtraTools.sleepWakeTimes(start,6);
+                    for(int i=0;i<wakes.length;i++)
+                        sb.append("\n").append(i+1).append(" cycle (")
+                          .append(ExtraTools.formatElapsed((15+(i+1)*90)*60000L)
+                                  .replaceAll("\\.\\d+$",""))
+                          .append("): ").append(ExtraTools.clock12(wakes[i]));
+                }
+                if(!wakeT.isEmpty()){
+                    if(sb.length()>0)sb.append("\n\n");
+                    int wake=parseClock(wakeT);
+                    sb.append("উঠতে চাইলে ঘুমানোর ভালো সময়:");
+                    int[] beds=ExtraTools.sleepBedTimes(wake,6);
+                    for(int i=0;i<beds.length;i++)
+                        sb.append("\n").append(i+1).append(" cycle: ")
+                          .append(ExtraTools.clock12(beds[i]));
+                }
+                return sb.toString();}
             default:
                 if(t.id.startsWith("conv")){
                     int cat=Integer.parseInt(t.id.substring(4));
@@ -1930,6 +2331,819 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    // ---------- special tool pages (GPA / Tape / Voice / Stopwatch) ----------
+    void specialHeader(Tool t) {
+        int[] cc = catColors(t.cat);
+        Button back = pillBtn("←  Back to " + previousPageLabel(), th.card, th.card2, th.text, 13, 999);
+        back.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        back.setOnClickListener(v -> goBack());
+        content.addView(back, lp(-1, dp(compact() ? 40 : 46)));
+        LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setBackground(grad(cc[0], cc[1], 26, 0));
+        head.setElevation(dp(8));
+        head.setPadding(dp(16), dp(compact() ? 10 : 16), dp(16), dp(compact() ? 10 : 16));
+        LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(12);
+        head.setLayoutParams(hp);
+        TextView icon = tv(t.icon, 26, 0xFFFFFFFF, false, Gravity.CENTER);
+        icon.setBackground(ovalGrad(0x59FFFFFF, 0x2EFFFFFF, 0));
+        icon.setPadding(0, dp(12), 0, dp(12));
+        head.addView(icon, lp(dp(compact() ? 50 : 62), dp(compact() ? 50 : 62)));
+        LinearLayout mid = col();
+        TextView nm = tv(t.name, 19, 0xFFFFFFFF, true, Gravity.START);
+        nm.setPadding(dp(14), 0, 0, 0); mid.addView(nm);
+        TextView ct = tv(catIcon(t.cat) + " " + t.cat + " tool", 12, 0xE6FFFFFF, false, Gravity.START);
+        ct.setPadding(dp(14), dp(2), 0, 0); mid.addView(ct);
+        head.addView(mid, lpw(1));
+        content.addView(head);
+        if (t.note != null && !t.note.isEmpty()) {
+            LinearLayout note = row(); note.setGravity(Gravity.CENTER_VERTICAL);
+            note.setBackground(grad(th.card, th.card2, 18, th.line));
+            note.setPadding(dp(12), dp(8), dp(12), dp(8));
+            note.addView(tv("💡", 15, th.accent, false, Gravity.CENTER));
+            note.addView(tv(t.note, 12, th.muted, false, Gravity.START), lpw(1));
+            LinearLayout.LayoutParams np = lp(-1, -2); np.topMargin = dp(10);
+            content.addView(note, np);
+        }
+    }
+    LinearLayout resultCardView(String label) {
+        LinearLayout rc = col();
+        rc.setBackground(grad(th.disp1, th.disp2, 26, 0xFFD9A62E));
+        rc.setElevation(dp(8));
+        rc.setPadding(dp(18), dp(14), dp(18), dp(14));
+        LinearLayout.LayoutParams p = lp(-1, -2); p.topMargin = dp(14);
+        rc.setLayoutParams(p);
+        TextView l = tv(label, 11, th.dispMuted, true, Gravity.START);
+        l.setLetterSpacing(0.2f); l.setPadding(0, 0, 0, dp(4));
+        rc.addView(l);
+        return rc;
+    }
+    void renderSpecialTool(Tool t) {
+        specialHeader(t);
+        switch (t.id) {
+            case "gpa": renderGpa(); break;
+            case "tape": renderTape(); break;
+            case "voice": renderVoice(); break;
+            case "stopwatch": renderStopwatch(); break;
+            case "bazar": renderBazar(); break;
+        }
+    }
+
+    // ----- GPA with add/remove subject rows -----
+    void renderGpa() {
+        String raw = sp.getString("gpa_rows", "");
+        java.util.List<String[]> rows = new ArrayList<>();
+        if (!raw.isEmpty()) for (String line : raw.split("\n")) {
+            String[] parts = line.split(",", -1);
+            rows.add(new String[]{parts.length > 0 ? parts[0] : "",
+                    parts.length > 1 ? parts[1] : ""});
+        }
+        if (rows.isEmpty()) for (int i = 0; i < 4; i++) rows.add(new String[]{"", ""});
+        LinearLayout form = card();
+        LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
+        form.setLayoutParams(fp);
+        LinearLayout headRow = row();
+        headRow.addView(tv("Grade point (0-5)", 12, th.muted, true, Gravity.START), lpw(1));
+        headRow.addView(tv("Credit", 12, th.muted, true, Gravity.START), lpw(1));
+        headRow.addView(tv("", 12, th.muted, true, Gravity.CENTER), lp(dp(48), -2));
+        form.addView(headRow);
+        final EditText[][] edits = new EditText[rows.size()][2];
+        Runnable saveRows = () -> {
+            StringBuilder sb = new StringBuilder();
+            for (EditText[] pair : edits) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(pair[0].getText().toString().trim()).append(',')
+                  .append(pair[1].getText().toString().trim());
+            }
+            sp.edit().putString("gpa_rows", sb.toString()).apply();
+        };
+        for (int i = 0; i < rows.size(); i++) {
+            final int idx = i;
+            LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            EditText point = toolInput("e.g. 4.00", false);
+            point.setText(rows.get(i)[0]);
+            EditText credit = toolInput("e.g. 3", false);
+            credit.setText(rows.get(i)[1]);
+            edits[i][0] = point; edits[i][1] = credit;
+            preserveOnType(point, saveRows); preserveOnType(credit, saveRows);
+            LinearLayout.LayoutParams p1 = lpw(1); p1.height = dp(52);
+            p1.setMargins(0, dp(5), dp(5), dp(5));
+            LinearLayout.LayoutParams p2 = lpw(1); p2.height = dp(52);
+            p2.setMargins(dp(5), dp(5), dp(5), dp(5));
+            r.addView(point, p1); r.addView(credit, p2);
+            Button del = circleBtn("🗑", th.danger1, th.danger2, 0xFFFFFFFF, 14);
+            del.setContentDescription("Remove subject " + (idx + 1));
+            del.setOnClickListener(v -> {
+                saveRows.run();
+                String cur = sp.getString("gpa_rows", "");
+                java.util.List<String> lines = new ArrayList<>(Arrays.asList(cur.split("\n")));
+                if (idx < lines.size()) lines.remove(idx);
+                sp.edit().putString("gpa_rows", String.join("\n", lines)).apply();
+                renderKeepScroll();
+            });
+            r.addView(del, lp(dp(48), dp(48)));
+            form.addView(r);
+        }
+        content.addView(form);
+        Button add = pillBtn("➕  Add subject", th.card, th.card2, th.text, 14, 999);
+        add.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        add.setOnClickListener(v -> {
+            saveRows.run();
+            String cur = sp.getString("gpa_rows", "");
+            sp.edit().putString("gpa_rows", cur.isEmpty() ? "," : cur + "\n,").apply();
+            renderKeepScroll();
+        });
+        LinearLayout.LayoutParams ap = lp(-1, dp(50)); ap.topMargin = dp(10);
+        content.addView(add, ap);
+        Button calc = pillBtn("✦  Calculate CGPA", th.eq1, th.eq2, th.eqText, 17, 999);
+        calc.setElevation(dp(8));
+        LinearLayout.LayoutParams cp = lp(-1, dp(58)); cp.topMargin = dp(12);
+        content.addView(calc, cp);
+        LinearLayout rc = resultCardView("✦  RESULT");
+        TextView result = tv("Subject-এর point আর credit বসিয়ে Calculate চাপুন।",
+                16, th.dispText, false, Gravity.START);
+        result.setPadding(0, 0, 0, 0);
+        rc.addView(result);
+        content.addView(rc);
+        calc.setOnClickListener(v -> {
+            try {
+                java.util.List<Double> pts = new ArrayList<>(), crs = new ArrayList<>();
+                for (EditText[] pair : edits) {
+                    String ps = pair[0].getText().toString().trim();
+                    String cs = pair[1].getText().toString().trim();
+                    if (ps.isEmpty() && cs.isEmpty()) continue;
+                    pts.add(CalcEngine.parseStrict(ps));
+                    crs.add(CalcEngine.parseStrict(cs));
+                }
+                double[] p = new double[pts.size()], c = new double[crs.size()];
+                double totalCr = 0;
+                for (int i = 0; i < p.length; i++) { p[i] = pts.get(i); c[i] = crs.get(i); totalCr += c[i]; }
+                double g = ExtraTools.cgpa(p, c);
+                String out = "CGPA: " + fmt2(g) + "  (" + ExtraTools.gpaGrade(g) + ")"
+                        + "\nSubjects: " + p.length
+                        + "\nTotal credit: " + trimNum(totalCr);
+                result.setText(out);
+                addHistory("GPA / CGPA: " + out.replace("\n", " | "));
+            } catch (Exception e) {
+                result.setText("⚠️ " + (e.getMessage() == null
+                        ? "Please check the numbers" : e.getMessage()));
+            }
+        });
+    }
+
+    // ----- Calculation tape -----
+    java.util.List<String> tapeList() {
+        String raw = sp.getString("tape", "");
+        java.util.List<String> o = new ArrayList<>();
+        if (!raw.isEmpty()) o.addAll(Arrays.asList(raw.split("\n")));
+        return o;
+    }
+    void addTape(String entry) {
+        java.util.List<String> list = tapeList();
+        list.add(entry);
+        while (list.size() > 500) list.remove(0);
+        sp.edit().putString("tape", String.join("\n", list)).apply();
+    }
+    double tapeTotal(java.util.List<String> list) {
+        double total = 0;
+        for (String e : list) {
+            String r = CalcEngine.reusableResult(e);
+            if (r != null) try { total += Double.parseDouble(r); } catch (Exception ignored) {}
+        }
+        return total;
+    }
+    void renderTape() {
+        java.util.List<String> list = tapeList();
+        LinearLayout rc = resultCardView("🧾  TAPE TOTAL");
+        TextView total = tv(list.isEmpty() ? "Tape খালি — Home-এ হিসাব করলেই এখানে যোগ হবে।"
+                : "মোট: " + CalcEngine.format(java.math.BigDecimal.valueOf(tapeTotal(list)))
+                        + "   (" + list.size() + "টা হিসাব)",
+                17, th.dispText, true, Gravity.START);
+        total.setPadding(0, 0, 0, 0);
+        rc.addView(total);
+        content.addView(rc);
+        LinearLayout actions = row();
+        Button addCur = pillBtn("➕  বর্তমান হিসাব যোগ", th.eq1, th.eq2, th.eqText, 13, 999);
+        addCur.setOnClickListener(v -> {
+            if (expr.trim().isEmpty()) { toast("Home-এ আগে হিসাব লিখুন"); return; }
+            try {
+                String res = CalcEngine.format(CalcEngine.eval(expr, ans));
+                addTape(expr + " = " + res);
+                toast("Tape-এ যোগ হয়েছে ✓");
+                renderKeepScroll();
+            } catch (Exception e) { toast("হিসাবটা ঠিক নেই"); }
+        });
+        Button copyB = pillBtn("📋  Copy", th.card, th.card2, th.text, 13, 999);
+        copyB.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        copyB.setOnClickListener(v -> {
+            if (list.isEmpty()) { toast("Tape খালি"); return; }
+            copy(tapeText(list));
+        });
+        Button shareB = pillBtn("↗  Share", th.op1, th.op2, th.opText, 13, 999);
+        shareB.setOnClickListener(v -> {
+            if (list.isEmpty()) { toast("Tape খালি"); return; }
+            Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TEXT, tapeText(list));
+            try { startActivity(Intent.createChooser(i, "Share tape")); }
+            catch (Exception e) { toast("No app found to share"); }
+        });
+        LinearLayout.LayoutParams a1 = lpw(2); a1.height = dp(50);
+        a1.setMargins(0, dp(12), dp(5), 0);
+        LinearLayout.LayoutParams a2 = lpw(1); a2.height = dp(50);
+        a2.setMargins(dp(5), dp(12), dp(5), 0);
+        LinearLayout.LayoutParams a3 = lpw(1); a3.height = dp(50);
+        a3.setMargins(dp(5), dp(12), 0, 0);
+        actions.addView(addCur, a1); actions.addView(copyB, a2); actions.addView(shareB, a3);
+        content.addView(actions);
+        for (int i = 0; i < list.size(); i++) {
+            LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setBackground(ripple(grad(th.card, th.card2, 20, th.line), 20));
+            r.setElevation(dp(3));
+            r.setPadding(dp(12), dp(10), dp(12), dp(10));
+            TextView num = tv(String.valueOf(i + 1), 12, th.eqText, true, Gravity.CENTER);
+            num.setBackground(ovalGrad(th.eq1, th.eq2, 0));
+            num.setPadding(0, dp(7), 0, dp(7));
+            r.addView(num, lp(dp(36), dp(36)));
+            TextView entry = tv(list.get(i), 14, th.text, false, Gravity.START);
+            entry.setPadding(dp(10), 0, 0, 0);
+            r.addView(entry, lpw(1));
+            final int idx = i;
+            Button del = circleBtn("🗑", th.danger1, th.danger2, 0xFFFFFFFF, 13);
+            del.setContentDescription("Delete tape entry " + (idx + 1));
+            del.setOnClickListener(v -> {
+                java.util.List<String> cur = tapeList();
+                if (idx < cur.size()) cur.remove(idx);
+                sp.edit().putString("tape", String.join("\n", cur)).apply();
+                renderKeepScroll();
+            });
+            r.addView(del, lp(dp(48), dp(48)));
+            LinearLayout.LayoutParams p = lp(-1, -2);
+            p.setMargins(0, dp(4), 0, dp(4));
+            content.addView(r, p);
+        }
+        if (!list.isEmpty()) {
+            Button clear = pillBtn("🗑  Clear tape", th.danger1, th.danger2, 0xFFFFFFFF, 13, 999);
+            clear.setOnClickListener(v -> {
+                AlertDialog d = new AlertDialog.Builder(this)
+                        .setTitle("Clear tape?")
+                        .setMessage("Tape-এর সব হিসাব মুছে যাবে।")
+                        .setPositiveButton("Yes, clear", (dd, w) -> {
+                            sp.edit().remove("tape").apply(); renderKeepScroll(); })
+                        .setNegativeButton("No", null).create();
+                d.show(); styleDialog(d);
+            });
+            LinearLayout.LayoutParams clp = lp(-1, dp(50));
+            clp.setMargins(0, dp(12), 0, dp(10));
+            content.addView(clear, clp);
+        }
+    }
+    String tapeText(java.util.List<String> list) {
+        StringBuilder sb = new StringBuilder("🧾 Calculation Tape\n");
+        for (int i = 0; i < list.size(); i++)
+            sb.append(i + 1).append(". ").append(list.get(i)).append('\n');
+        sb.append("মোট: ").append(
+                CalcEngine.format(java.math.BigDecimal.valueOf(tapeTotal(list))));
+        return sb.toString();
+    }
+
+    // ----- Voice calculation -----
+    void renderVoice() {
+        LinearLayout card = card();
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout.LayoutParams cp = lp(-1, -2); cp.topMargin = dp(12);
+        card.setLayoutParams(cp);
+        Button mic = circleBtn("🎤", th.eq1, th.eq2, th.eqText, 34);
+        mic.setBackground(keyFace(th.eq1, th.eq2, 999));
+        mic.setElevation(dp(9));
+        mic.setContentDescription("Speak calculation");
+        mic.setOnClickListener(v -> startVoice());
+        card.addView(mic, lp(dp(96), dp(96)));
+        TextView hint = tv("বোতাম চেপে বলুন — যেমন “পাঁচ যোগ তিন” বা “five times six”",
+                14, th.text, true, Gravity.CENTER);
+        hint.setPadding(0, dp(12), 0, 0);
+        card.addView(hint);
+        card.addView(tv("যোগ • বিয়োগ • গুণ • ভাগ • শতাংশ • দশমিক — বাংলা সংখ্যাও চলবে (১২ ভাগ ৩)",
+                12, th.muted, false, Gravity.CENTER));
+        content.addView(card);
+        LinearLayout form = card();
+        LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
+        form.setLayoutParams(fp);
+        form.addView(tv("অথবা লিখে দিন (voice না চললে)", 12, th.muted, true, Gravity.START));
+        EditText manual = toolInput("পাঁচ যোগ তিন", true);
+        form.addView(manual, lp(-1, dp(56)));
+        Button go = pillBtn("✦  হিসাব বসাও", th.eq1, th.eq2, th.eqText, 15, 999);
+        go.setOnClickListener(v -> applyVoiceText(manual.getText().toString()));
+        LinearLayout.LayoutParams gp = lp(-1, dp(54)); gp.topMargin = dp(10);
+        form.addView(go, gp);
+        content.addView(form);
+        content.addView(tv("Voice recognition ফোনের নিজের system দিয়ে হয় — কোনো কোনো ফোনে internet লাগতে পারে, আর বাংলা না বুঝলে English-এ বললেও চলবে।",
+                11, th.muted, false, Gravity.CENTER));
+    }
+    void startVoice() {
+        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "bn-BD");
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT,
+                "হিসাব বলুন — যেমন পাঁচ যোগ তিন");
+        try { startActivityForResult(i, REQ_VOICE); }
+        catch (Exception e) {
+            toast("এই ফোনে voice recognition নেই — নিচে লিখে দিন");
+        }
+    }
+    void applyVoiceText(String spoken) {
+        try {
+            String parsed = ExtraTools.parseVoice(spoken);
+            expr = parsed; justEvaluated = false;
+            saveState();
+            toast("শুনেছি: " + spoken.trim() + "  →  " + parsed);
+            showPage("home");
+        } catch (Exception e) {
+            toast(e.getMessage() == null ? "বুঝতে পারিনি, আবার বলুন" : e.getMessage());
+        }
+    }
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK && data != null) {
+            java.util.List<String> heard = data.getStringArrayListExtra(
+                    android.speech.RecognizerIntent.EXTRA_RESULTS);
+            if (heard != null && !heard.isEmpty()) applyVoiceText(heard.get(0));
+            else toast("কিছু শোনা যায়নি, আবার চেষ্টা করুন");
+        }
+    }
+
+    // ----- Stopwatch & Timer -----
+    long swElapsed() {
+        return swAccum + (swRunning ? System.currentTimeMillis() - swStartAt : 0);
+    }
+    void applyKeepScreenOn() {
+        if (keepScreenOn && (swRunning || timerRunning))
+            getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+    }
+    void startTicker() {
+        handler.removeCallbacks(tickRunnable);
+        handler.post(tickRunnable);
+    }
+    void tick() {
+        if (page.equals("tool:stopwatch")) {
+            if (swDisplay != null) swDisplay.setText(ExtraTools.formatElapsed(swElapsed()));
+            if (timerRing != null && timerDisplay != null) {
+                long left = timerPaused ? timerPausedLeft
+                        : timerRunning ? ExtraTools.timerRemaining(timerEndAt, System.currentTimeMillis()) : 0;
+                timerRing.centre = ExtraTools.formatElapsed(left).replaceAll("\\.\\d+$", "");
+                timerRing.fraction = timerTotalMs > 0 ? (float) left / timerTotalMs : 1f;
+                timerRing.invalidate();
+                timerDisplay.setText(timerRunning ? "Timer চলছে…"
+                        : timerPaused ? "Timer থামানো আছে" : "Timer বন্ধ");
+            }
+        }
+        if (timerRunning && System.currentTimeMillis() >= timerEndAt) {
+            timerRunning = false; timerPaused = false;
+            cancelTimerAlarm(); saveState(); applyKeepScreenOn();
+            timerFinished();
+            if (page.equals("tool:stopwatch")) renderKeepScroll();
+        }
+        if (swRunning || timerRunning)
+            handler.postDelayed(tickRunnable, page.equals("tool:stopwatch") ? 31 : 500);
+    }
+    void timerFinished() {
+        try {
+            android.media.ToneGenerator tg = new android.media.ToneGenerator(
+                    android.media.AudioManager.STREAM_ALARM, 100);
+            tg.startTone(android.media.ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 1500);
+            handler.postDelayed(tg::release, 2000);
+        } catch (Exception ignored) {}
+        try {
+            android.os.Vibrator vib = (android.os.Vibrator) getSystemService(VIBRATOR_SERVICE);
+            if (vib != null) vib.vibrate(
+                    android.os.VibrationEffect.createWaveform(
+                            new long[]{0, 400, 200, 400, 200, 600}, -1));
+        } catch (Exception ignored) {}
+        if (inForeground) toast("⏰ Timer শেষ!");
+        else TimerReceiver.notifyTimerDone(this);
+    }
+    void scheduleTimerAlarm() {
+        try {
+            android.app.AlarmManager am =
+                    (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            Intent i = new Intent(this, TimerReceiver.class);
+            android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(
+                    this, 99, i, android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                            | android.app.PendingIntent.FLAG_IMMUTABLE);
+            // Inexact wakeup alarm: works in background; Android may
+            // delay it a little under battery saving (stated in UI).
+            am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, timerEndAt, pi);
+        } catch (Exception ignored) {}
+    }
+    void cancelTimerAlarm() {
+        try {
+            android.app.AlarmManager am =
+                    (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            if (am == null) return;
+            Intent i = new Intent(this, TimerReceiver.class);
+            android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(
+                    this, 99, i, android.app.PendingIntent.FLAG_UPDATE_CURRENT
+                            | android.app.PendingIntent.FLAG_IMMUTABLE);
+            am.cancel(pi);
+        } catch (Exception ignored) {}
+    }
+    void startTimer(long ms) {
+        if (ms <= 0) { toast("সময় বসান"); return; }
+        timerTotalMs = ms;
+        timerEndAt = System.currentTimeMillis() + ms;
+        timerRunning = true; timerPaused = false; timerPausedLeft = 0;
+        saveState(); scheduleTimerAlarm(); startTicker(); applyKeepScreenOn();
+        renderKeepScroll();
+    }
+    void renderStopwatch() {
+        // --- stopwatch card ---
+        content.addView(sectionTitle("⏱️  Stopwatch"));
+        LinearLayout swCard = card(); swCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        swDisplay = tv(ExtraTools.formatElapsed(swElapsed()), 44, th.text, true, Gravity.CENTER);
+        swDisplay.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        swDisplay.setPadding(0, dp(8), 0, dp(4));
+        swCard.addView(swDisplay);
+        LinearLayout swBtns = row();
+        Button startPause = pillBtn(swRunning ? "⏸  Pause" : "▶  Start",
+                th.eq1, th.eq2, th.eqText, 15, 999);
+        startPause.setOnClickListener(v -> {
+            if (swRunning) { swAccum = swElapsed(); swRunning = false; }
+            else { swStartAt = System.currentTimeMillis(); swRunning = true; startTicker(); }
+            saveState(); applyKeepScreenOn(); renderKeepScroll();
+        });
+        Button lap = pillBtn("🏁  Lap", th.op1, th.op2, th.opText, 15, 999);
+        lap.setOnClickListener(v -> {
+            if (!swRunning && swAccum == 0) { toast("আগে Start চাপুন"); return; }
+            swLaps.add(swElapsed()); saveState(); renderKeepScroll();
+        });
+        Button reset = pillBtn("↺  Reset", th.card, th.card2, th.text, 15, 999);
+        reset.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        reset.setOnClickListener(v -> {
+            swRunning = false; swAccum = 0; swStartAt = 0; swLaps.clear();
+            saveState(); applyKeepScreenOn(); renderKeepScroll();
+        });
+        LinearLayout.LayoutParams sb1 = lpw(1); sb1.height = dp(54);
+        sb1.setMargins(0, dp(8), dp(5), dp(4));
+        LinearLayout.LayoutParams sb2 = lpw(1); sb2.height = dp(54);
+        sb2.setMargins(dp(5), dp(8), dp(5), dp(4));
+        LinearLayout.LayoutParams sb3 = lpw(1); sb3.height = dp(54);
+        sb3.setMargins(dp(5), dp(8), 0, dp(4));
+        swBtns.addView(startPause, sb1); swBtns.addView(lap, sb2); swBtns.addView(reset, sb3);
+        swCard.addView(swBtns);
+        content.addView(swCard);
+        // lap list
+        if (!swLaps.isEmpty()) {
+            long[] cum = new long[swLaps.size()];
+            for (int i = 0; i < cum.length; i++) cum[i] = swLaps.get(i);
+            long[] durs = ExtraTools.lapDurations(cum);
+            int fastest = ExtraTools.fastestLap(durs);
+            int slowest = ExtraTools.slowestLap(durs);
+            swLapBox = col();
+            for (int i = swLaps.size() - 1; i >= 0; i--) {
+                LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+                boolean isFast = i == fastest, isSlow = i == slowest && slowest != fastest;
+                r.setBackground(grad(isFast ? 0xFF14532D : isSlow ? 0xFF5C1F1F : th.card,
+                        isFast ? 0xFF0C3524 : isSlow ? 0xFF3D1414 : th.card2, 18, th.line));
+                r.setPadding(dp(12), dp(9), dp(12), dp(9));
+                TextView no = tv("Lap " + (i + 1), 13,
+                        (isFast || isSlow) ? 0xFFFFF8E7 : th.text, true, Gravity.START);
+                no.setPadding(0, 0, 0, 0);
+                r.addView(no, lpw(1));
+                if (isFast) r.addView(chip("⚡ Fastest", 0xFF2ECC71, 0xFF0E7A45, 0xFFFFFFFF));
+                if (isSlow) r.addView(chip("🐢 Slowest", 0xFFF26D6D, 0xFFD93A3A, 0xFFFFFFFF));
+                TextView times = tv(ExtraTools.formatElapsed(durs[i])
+                        + "  •  মোট " + ExtraTools.formatElapsed(cum[i]), 13,
+                        (isFast || isSlow) ? 0xFFFFF8E7 : th.muted, false, Gravity.END);
+                times.setPadding(dp(8), 0, 0, 0);
+                r.addView(times);
+                LinearLayout.LayoutParams p = lp(-1, -2);
+                p.setMargins(0, dp(3), 0, dp(3));
+                swLapBox.addView(r, p);
+            }
+            content.addView(swLapBox);
+            LinearLayout lapActions = row();
+            Button copyLaps = pillBtn("📋  Copy laps", th.card, th.card2, th.text, 13, 999);
+            copyLaps.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+            copyLaps.setOnClickListener(v -> copy(lapText()));
+            Button shareLaps = pillBtn("↗  Share laps", th.op1, th.op2, th.opText, 13, 999);
+            shareLaps.setOnClickListener(v -> {
+                Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_TEXT, lapText());
+                try { startActivity(Intent.createChooser(i, "Share laps")); }
+                catch (Exception e) { toast("No app found to share"); }
+            });
+            LinearLayout.LayoutParams la1 = lpw(1); la1.height = dp(50);
+            la1.setMargins(0, dp(10), dp(5), 0);
+            LinearLayout.LayoutParams la2 = lpw(1); la2.height = dp(50);
+            la2.setMargins(dp(5), dp(10), 0, 0);
+            lapActions.addView(copyLaps, la1); lapActions.addView(shareLaps, la2);
+            content.addView(lapActions);
+        }
+        // --- timer card ---
+        content.addView(sectionTitle("⏰  Timer"));
+        LinearLayout tCard = card(); tCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        timerRing = new ProgressRing();
+        long leftNow = timerPaused ? timerPausedLeft
+                : timerRunning ? ExtraTools.timerRemaining(timerEndAt, System.currentTimeMillis()) : 0;
+        timerRing.centre = ExtraTools.formatElapsed(leftNow).replaceAll("\\.\\d+$", "");
+        timerRing.fraction = timerTotalMs > 0 ? (float) leftNow / timerTotalMs : 1f;
+        tCard.addView(timerRing, lp(dp(190), dp(190)));
+        timerDisplay = tv(timerRunning ? "Timer চলছে…"
+                : timerPaused ? "Timer থামানো আছে" : "Timer বন্ধ",
+                13, th.muted, true, Gravity.CENTER);
+        tCard.addView(timerDisplay);
+        // preset chips
+        LinearLayout presets = row();
+        int[] presetMin = {1, 5, 10, 15, 30};
+        for (int m : presetMin) {
+            Button b = pillBtn(m + " min", th.card2, th.card, th.text, 13, 999);
+            b.setBackground(ripple(grad(th.card2, th.card, 999, th.line), 999));
+            final int mins = m;
+            b.setOnClickListener(v -> startTimer(mins * 60000L));
+            LinearLayout.LayoutParams p = lpw(1); p.height = dp(46);
+            p.setMargins(dp(3), dp(10), dp(3), dp(4));
+            presets.addView(b, p);
+        }
+        tCard.addView(presets);
+        // custom h/m/s
+        LinearLayout custom = row(); custom.setGravity(Gravity.CENTER_VERTICAL);
+        EditText thIn = toolInput("Hour", false);
+        EditText tmIn = toolInput("Minute", false);
+        EditText tsIn = toolInput("Second", false);
+        LinearLayout.LayoutParams c1 = lpw(1); c1.height = dp(52);
+        c1.setMargins(0, dp(6), dp(5), dp(4));
+        LinearLayout.LayoutParams c2 = lpw(1); c2.height = dp(52);
+        c2.setMargins(dp(5), dp(6), dp(5), dp(4));
+        LinearLayout.LayoutParams c3 = lpw(1); c3.height = dp(52);
+        c3.setMargins(dp(5), dp(6), 0, dp(4));
+        custom.addView(thIn, c1); custom.addView(tmIn, c2); custom.addView(tsIn, c3);
+        tCard.addView(custom);
+        Button startCustom = pillBtn("▶  Custom timer শুরু", th.eq1, th.eq2, th.eqText, 15, 999);
+        startCustom.setOnClickListener(v -> {
+            try {
+                long h = (long) numOptional(thIn, 0);
+                long m = (long) numOptional(tmIn, 0);
+                long sec = (long) numOptional(tsIn, 0);
+                if (h < 0 || m < 0 || sec < 0) throw new CalcEngine.CalcException("সময় ঋণাত্মক হতে পারে না");
+                startTimer((h * 3600 + m * 60 + sec) * 1000L);
+            } catch (Exception e) {
+                toast(e.getMessage() == null ? "সময় ঠিকমতো বসান" : e.getMessage());
+            }
+        });
+        LinearLayout.LayoutParams scp = lp(-1, dp(54)); scp.topMargin = dp(8);
+        tCard.addView(startCustom, scp);
+        // running controls
+        LinearLayout tBtns = row();
+        Button pauseResume = pillBtn(timerPaused ? "▶  Resume" : "⏸  Pause",
+                th.op1, th.op2, th.opText, 14, 999);
+        pauseResume.setOnClickListener(v -> {
+            if (timerRunning) {
+                timerPausedLeft = ExtraTools.timerRemaining(
+                        timerEndAt, System.currentTimeMillis());
+                timerRunning = false; timerPaused = true;
+                cancelTimerAlarm();
+            } else if (timerPaused) {
+                timerEndAt = System.currentTimeMillis() + timerPausedLeft;
+                timerRunning = true; timerPaused = false;
+                scheduleTimerAlarm(); startTicker();
+            } else { toast("Timer চলছে না"); return; }
+            saveState(); applyKeepScreenOn(); renderKeepScroll();
+        });
+        Button plusOne = pillBtn("➕ 1 min", th.card, th.card2, th.text, 14, 999);
+        plusOne.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        plusOne.setOnClickListener(v -> {
+            if (timerRunning) {
+                timerEndAt += 60000; timerTotalMs += 60000;
+                scheduleTimerAlarm();
+            } else if (timerPaused) {
+                timerPausedLeft += 60000; timerTotalMs += 60000;
+            } else { toast("Timer চলছে না"); return; }
+            saveState(); renderKeepScroll();
+        });
+        Button cancel = pillBtn("✕  Cancel", th.danger1, th.danger2, 0xFFFFFFFF, 14, 999);
+        cancel.setOnClickListener(v -> {
+            timerRunning = false; timerPaused = false;
+            timerEndAt = 0; timerTotalMs = 0; timerPausedLeft = 0;
+            cancelTimerAlarm(); saveState(); applyKeepScreenOn(); renderKeepScroll();
+        });
+        LinearLayout.LayoutParams tb1 = lpw(1); tb1.height = dp(52);
+        tb1.setMargins(0, dp(10), dp(5), dp(4));
+        LinearLayout.LayoutParams tb2 = lpw(1); tb2.height = dp(52);
+        tb2.setMargins(dp(5), dp(10), dp(5), dp(4));
+        LinearLayout.LayoutParams tb3 = lpw(1); tb3.height = dp(52);
+        tb3.setMargins(dp(5), dp(10), 0, dp(4));
+        tBtns.addView(pauseResume, tb1); tBtns.addView(plusOne, tb2); tBtns.addView(cancel, tb3);
+        tCard.addView(tBtns);
+        content.addView(tCard);
+        // keep screen on toggle
+        LinearLayout keepRow = row(); keepRow.setGravity(Gravity.CENTER_VERTICAL);
+        keepRow.setBackground(ripple(grad(th.card, th.card2, 20, th.line), 20));
+        keepRow.setPadding(dp(14), dp(12), dp(14), dp(12));
+        TextView keepLabel = tv("🔆  চলার সময় screen জ্বলে থাকবে", 14, th.text, true, Gravity.START);
+        keepLabel.setPadding(0, 0, 0, 0);
+        keepRow.addView(keepLabel, lpw(1));
+        keepRow.addView(chip(keepScreenOn ? "ON ●" : "○ OFF",
+                keepScreenOn ? th.eq1 : th.card2, keepScreenOn ? th.eq2 : th.card,
+                keepScreenOn ? th.eqText : th.muted));
+        keepRow.setOnClickListener(v -> {
+            keepScreenOn = !keepScreenOn; saveState();
+            applyKeepScreenOn(); renderKeepScroll();
+        });
+        LinearLayout.LayoutParams kp = lp(-1, -2); kp.topMargin = dp(12);
+        content.addView(keepRow, kp);
+        content.addView(tv("Timer শেষ হলে শব্দ + vibration হবে, app পেছনে থাকলে notification-ও আসবে। Android-এর battery saving-এর কারণে background-এ কয়েক মুহূর্ত দেরি হতে পারে।",
+                11, th.muted, false, Gravity.CENTER));
+        if (swRunning || timerRunning) startTicker();
+    }
+    String lapText() {
+        long[] cum = new long[swLaps.size()];
+        for (int i = 0; i < cum.length; i++) cum[i] = swLaps.get(i);
+        long[] durs = ExtraTools.lapDurations(cum);
+        int fastest = ExtraTools.fastestLap(durs);
+        int slowest = ExtraTools.slowestLap(durs);
+        StringBuilder sb = new StringBuilder("⏱️ Stopwatch laps\n");
+        for (int i = 0; i < cum.length; i++) {
+            sb.append("Lap ").append(i + 1).append(": ")
+              .append(ExtraTools.formatElapsed(durs[i]))
+              .append(" (মোট ").append(ExtraTools.formatElapsed(cum[i])).append(')');
+            if (i == fastest) sb.append(" ⚡ Fastest");
+            if (i == slowest && slowest != fastest) sb.append(" 🐢 Slowest");
+            sb.append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    // ----- Bazar list -----
+    void renderBazar() {
+        String raw = sp.getString("bazar_rows", "");
+        java.util.List<String[]> rows = new ArrayList<>();
+        if (!raw.isEmpty()) for (String line : raw.split("\n")) {
+            String[] parts = line.split("\t", -1);
+            rows.add(new String[]{parts.length > 0 ? parts[0] : "",
+                    parts.length > 1 ? parts[1] : ""});
+        }
+        if (rows.isEmpty()) for (int i = 0; i < 5; i++) rows.add(new String[]{"", ""});
+        LinearLayout form = card();
+        LinearLayout.LayoutParams fp = lp(-1, -2); fp.topMargin = dp(12);
+        form.setLayoutParams(fp);
+        LinearLayout headRow = row();
+        headRow.addView(tv("জিনিসের নাম", 12, th.muted, true, Gravity.START), lpw(2));
+        headRow.addView(tv("দাম (টাকা)", 12, th.muted, true, Gravity.START), lpw(1));
+        headRow.addView(tv("", 12, th.muted, true, Gravity.CENTER), lp(dp(48), -2));
+        form.addView(headRow);
+        final EditText[][] edits = new EditText[rows.size()][2];
+        Runnable saveRows = () -> {
+            StringBuilder sb = new StringBuilder();
+            for (EditText[] pair : edits) {
+                if (sb.length() > 0) sb.append('\n');
+                sb.append(pair[0].getText().toString().trim().replace("\t", " "))
+                  .append('\t')
+                  .append(pair[1].getText().toString().trim());
+            }
+            sp.edit().putString("bazar_rows", sb.toString()).apply();
+        };
+        for (int i = 0; i < rows.size(); i++) {
+            final int idx = i;
+            LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
+            EditText name = toolInput("যেমন: চাল", true);
+            name.setText(rows.get(i)[0]);
+            EditText price = toolInput("দাম", false);
+            price.setText(rows.get(i)[1]);
+            edits[i][0] = name; edits[i][1] = price;
+            preserveOnType(name, saveRows); preserveOnType(price, saveRows);
+            LinearLayout.LayoutParams p1 = lpw(2); p1.height = dp(52);
+            p1.setMargins(0, dp(5), dp(5), dp(5));
+            LinearLayout.LayoutParams p2 = lpw(1); p2.height = dp(52);
+            p2.setMargins(dp(5), dp(5), dp(5), dp(5));
+            r.addView(name, p1); r.addView(price, p2);
+            Button del = circleBtn("🗑", th.danger1, th.danger2, 0xFFFFFFFF, 14);
+            del.setContentDescription("Remove item " + (idx + 1));
+            del.setOnClickListener(v -> {
+                saveRows.run();
+                String cur = sp.getString("bazar_rows", "");
+                java.util.List<String> lines = new ArrayList<>(Arrays.asList(cur.split("\n")));
+                if (idx < lines.size()) lines.remove(idx);
+                sp.edit().putString("bazar_rows", String.join("\n", lines)).apply();
+                renderKeepScroll();
+            });
+            r.addView(del, lp(dp(48), dp(48)));
+            form.addView(r);
+        }
+        content.addView(form);
+        Button add = pillBtn("➕  জিনিস যোগ করুন", th.card, th.card2, th.text, 14, 999);
+        add.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        add.setOnClickListener(v -> {
+            saveRows.run();
+            String cur = sp.getString("bazar_rows", "");
+            sp.edit().putString("bazar_rows", cur.isEmpty() ? "\t" : cur + "\n\t").apply();
+            renderKeepScroll();
+        });
+        LinearLayout.LayoutParams ap = lp(-1, dp(50)); ap.topMargin = dp(10);
+        content.addView(add, ap);
+        LinearLayout paidCard = card();
+        LinearLayout.LayoutParams pcp = lp(-1, -2); pcp.topMargin = dp(12);
+        paidCard.setLayoutParams(pcp);
+        paidCard.addView(tv("দোকানদারকে দেওয়া টাকা (টাকা)", 12, th.muted, true, Gravity.START));
+        EditText paid = toolInput("যেমন: 1000", false);
+        paid.setText(sp.getString("bazar_paid", ""));
+        preserveOnType(paid, () ->
+                sp.edit().putString("bazar_paid", paid.getText().toString().trim()).apply());
+        paidCard.addView(paid, lp(-1, dp(54)));
+        content.addView(paidCard);
+        Button calc = pillBtn("✦  মোট হিসাব", th.eq1, th.eq2, th.eqText, 17, 999);
+        calc.setElevation(dp(8));
+        LinearLayout.LayoutParams cp = lp(-1, dp(58)); cp.topMargin = dp(12);
+        content.addView(calc, cp);
+        LinearLayout rc = resultCardView("🛍️  বাজারের মোট");
+        TextView result = tv("জিনিস আর দাম বসিয়ে মোট হিসাব চাপুন।",
+                16, th.dispText, false, Gravity.START);
+        result.setPadding(0, 0, 0, 0);
+        rc.addView(result);
+        content.addView(rc);
+        LinearLayout actions = row();
+        Button copyB = pillBtn("📋  Copy list", th.card, th.card2, th.text, 13, 999);
+        copyB.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+        Button shareB = pillBtn("↗  Share list", th.op1, th.op2, th.opText, 13, 999);
+        java.util.function.Supplier<String> listText = () -> {
+            StringBuilder sb = new StringBuilder("🛍️ বাজারের list\n");
+            double total = 0; int n = 0;
+            for (EditText[] pair : edits) {
+                String nm = pair[0].getText().toString().trim();
+                String pr = pair[1].getText().toString().trim();
+                if (nm.isEmpty() && pr.isEmpty()) continue;
+                double v = 0;
+                try { v = pr.isEmpty() ? 0 : CalcEngine.parseStrict(pr); }
+                catch (Exception ignored) {}
+                total += v; n++;
+                sb.append(n).append(". ").append(nm.isEmpty() ? "জিনিস" : nm)
+                  .append(" — ").append(fmt2(v)).append(" টাকা\n");
+            }
+            sb.append("মোট: ").append(fmt2(total)).append(" টাকা");
+            return sb.toString();
+        };
+        copyB.setOnClickListener(v -> copy(listText.get()));
+        shareB.setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_SEND); i.setType("text/plain");
+            i.putExtra(Intent.EXTRA_TEXT, listText.get());
+            try { startActivity(Intent.createChooser(i, "Share bazar list")); }
+            catch (Exception e) { toast("No app found to share"); }
+        });
+        LinearLayout.LayoutParams a1 = lpw(1); a1.height = dp(50);
+        a1.setMargins(0, dp(12), dp(5), 0);
+        LinearLayout.LayoutParams a2 = lpw(1); a2.height = dp(50);
+        a2.setMargins(dp(5), dp(12), 0, 0);
+        actions.addView(copyB, a1); actions.addView(shareB, a2);
+        content.addView(actions);
+        Button clear = pillBtn("🗑  Clear list", th.danger1, th.danger2, 0xFFFFFFFF, 13, 999);
+        clear.setOnClickListener(v -> {
+            AlertDialog d = new AlertDialog.Builder(this)
+                    .setTitle("Clear bazar list?")
+                    .setMessage("List-এর সব জিনিস মুছে যাবে।")
+                    .setPositiveButton("Yes, clear", (dd, w) -> {
+                        sp.edit().remove("bazar_rows").remove("bazar_paid").apply();
+                        renderKeepScroll(); })
+                    .setNegativeButton("No", null).create();
+            d.show(); styleDialog(d);
+        });
+        LinearLayout.LayoutParams clp = lp(-1, dp(50));
+        clp.setMargins(0, dp(12), 0, dp(10));
+        content.addView(clear, clp);
+        calc.setOnClickListener(v -> {
+            try {
+                saveRows.run();
+                double total = 0; int n = 0;
+                for (EditText[] pair : edits) {
+                    String nm = pair[0].getText().toString().trim();
+                    String pr = pair[1].getText().toString().trim();
+                    if (nm.isEmpty() && pr.isEmpty()) continue;
+                    if (pr.isEmpty())
+                        throw new CalcEngine.CalcException(
+                                (nm.isEmpty() ? "একটা জিনিস" : nm) + "-এর দাম বসান");
+                    double val = CalcEngine.parseStrict(pr);
+                    if (val < 0) throw new CalcEngine.CalcException("দাম ঋণাত্মক হতে পারে না");
+                    total += val; n++;
+                }
+                if (n == 0) throw new CalcEngine.CalcException("আগে জিনিস যোগ করুন");
+                String out = "জিনিস: " + n + "টা\nমোট: " + fmt2(total) + " টাকা";
+                String paidS = paid.getText().toString().trim();
+                if (!paidS.isEmpty()) {
+                    double paidV = CalcEngine.parseStrict(paidS);
+                    if (paidV >= total) out += "\nদেওয়া: " + fmt2(paidV)
+                            + " টাকা\nফেরত পাবেন: " + fmt2(paidV - total) + " টাকা";
+                    else out += "\nদেওয়া: " + fmt2(paidV)
+                            + " টাকা\nআরও দিতে হবে: " + fmt2(total - paidV) + " টাকা";
+                }
+                result.setText(out);
+                addHistory("বাজারের হিসাব: " + out.replace("\n", " | "));
+            } catch (Exception e) {
+                result.setText("⚠️ " + (e.getMessage() == null
+                        ? "Please check the numbers" : e.getMessage()));
+            }
+        });
+    }
 
     // ---------- history ----------
     List<String> historyList() {
@@ -2043,7 +3257,7 @@ public class MainActivity extends Activity {
             hint.setPadding(dp(10), dp(1), dp(6), 0);
             mid.addView(hint);
             r.addView(mid, lpw(1));
-            Button cp = circleBtn("📋", th.sci1, th.sci2, th.sciText, 14);
+            Button cp = circleBtn("📋", th.util1, th.util2, th.utilText, 14);
             cp.setOnClickListener(v -> copy(entry));
             cp.setContentDescription("Copy history entry");
             r.addView(cp, lp(dp(48), dp(48)));
@@ -2166,43 +3380,28 @@ public class MainActivity extends Activity {
         themeCard.addView(themes);
         content.addView(themeCard);
 
-        content.addView(sectionTitle("📐  Angle unit"));
-        LinearLayout angCard = card();
-        LinearLayout ang = row();
-        Button bd = deg ? pillBtn("DEG  (degrees)", th.eq1, th.eq2, th.eqText, 13, 999)
-                : pillBtn("DEG  (degrees)", th.card2, th.card, th.text, 13, 999);
-        Button br = !deg ? pillBtn("RAD  (radians)", th.eq1, th.eq2, th.eqText, 13, 999)
-                : pillBtn("RAD  (radians)", th.card2, th.card, th.text, 13, 999);
-        bd.setOnClickListener(v -> { deg = true; saveState(); renderKeepScroll(); });
-        br.setOnClickListener(v -> { deg = false; saveState(); renderKeepScroll(); });
-        LinearLayout.LayoutParams ap1 = lpw(1); ap1.height = dp(50); ap1.setMargins(0, 0, dp(5), 0);
-        LinearLayout.LayoutParams ap2 = lpw(1); ap2.height = dp(50); ap2.setMargins(dp(5), 0, 0, 0);
-        ang.addView(bd, ap1); ang.addView(br, ap2);
-        angCard.addView(ang);
-        content.addView(angCard);
-
         content.addView(sectionTitle("🔄  Updates & more"));
         LinearLayout rowsCard = card();
         rowsCard.setPadding(dp(10), dp(6), dp(10), dp(6));
         boolean auto = sp.getBoolean("auto_update", true);
-        rowsCard.addView(settingRow("🔄", catColors("Converter"), "Check update automatically",
+        rowsCard.addView(settingRow("🔄", catColors("🔄 Converter"), "Check update automatically",
                 "Look for a new version on open", auto ? "ON ●" : "○ OFF",
                 () -> { sp.edit().putBoolean("auto_update", !auto).apply(); render(); }));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("⬆️", catColors("Finance"), "Check for update now",
+        rowsCard.addView(settingRow("⬆️", catColors("💰 টাকা ও বাজার"), "Check for update now",
                 "Version " + VERSION + " installed", "›", () -> checkUpdate(true)));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🌟", catColors("Math"), "সব Feature",
-                tools().size() + " tools + scientific calculator", "›", this::showFeatures));
+        rowsCard.addView(settingRow("🌟", catColors("🧮 গণিত"), "সব Feature",
+                "Basic calculator + " + tools().size() + " tools", "›", this::showFeatures));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("👨‍💻", catColors("Health"), "Developer Info",
+        rowsCard.addView(settingRow("👨‍💻", catColors("❤️ শরীর"), "Developer Info",
                 "Md. Mashrafe Fardoush • আমার অন্য Appগুলো", "›", this::showDeveloper));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🔒", catColors("Converter"), "Privacy",
+        rowsCard.addView(settingRow("🔒", catColors("🔄 Converter"), "Privacy",
                 "Offline • your data stays on your phone", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                             .setTitle("🔒 Privacy")
-                            .setMessage("My Calculator Pro works offline. Your calculations, history and favourites stay on your phone only. Internet is used only to check for app updates on GitHub. No personal data is collected or sent anywhere.")
+                            .setMessage("My Calculator Pro works offline. Your calculations, history, tape and favourites stay on your phone only. Internet is used only to check for app updates on GitHub. Voice calculation uses your phone\u2019s own speech recognition, which on some phones may use the internet. No personal data is collected or sent anywhere by this app.")
                             .setPositiveButton("OK", null).create();
                     d.show(); styleDialog(d);
                 }));
@@ -2210,7 +3409,7 @@ public class MainActivity extends Activity {
         boolean notifOn = android.os.Build.VERSION.SDK_INT < 33
                 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
                     == android.content.pm.PackageManager.PERMISSION_GRANTED;
-        rowsCard.addView(settingRow("🔔", catColors("Health"), "Update notifications",
+        rowsCard.addView(settingRow("🔔", catColors("❤️ শরীর"), "Update notifications",
                 notifOn ? "Allowed — you will hear about new versions"
                         : "Not allowed — tap to allow update notifications",
                 notifOn ? "ON ●" : "›", () -> {
@@ -2220,7 +3419,7 @@ public class MainActivity extends Activity {
                     else toast("Notifications are allowed ✓");
                 }));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🐞", catColors("Math"), "Bug Report",
+        rowsCard.addView(settingRow("🐞", catColors("🧮 গণিত"), "Bug Report",
                 "Tell the developer about a problem", "›", () -> {
                     Intent i = new Intent(Intent.ACTION_SENDTO,
                             Uri.parse("mailto:whyitworks.science@gmail.com"));
@@ -2236,7 +3435,7 @@ public class MainActivity extends Activity {
                     catch (Exception e) { toast("No email app found"); }
                 }));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("🗑", catColors("Finance"), "Clear history",
+        rowsCard.addView(settingRow("🗑", catColors("💰 টাকা ও বাজার"), "Clear history",
                 historyList().size() + " saved calculations", "›", () -> {
                     AlertDialog d = new AlertDialog.Builder(this)
                             .setTitle("Clear history?")
@@ -2247,7 +3446,7 @@ public class MainActivity extends Activity {
                     d.show(); styleDialog(d);
                 }));
         rowsCard.addView(divider());
-        rowsCard.addView(settingRow("⭐", catColors("Converter"), "Clear favourites",
+        rowsCard.addView(settingRow("⭐", catColors("🔄 Converter"), "Clear favourites",
                 favSet().size() + " favourite tools", "›", () -> {
                     sp.edit().remove("favs").apply(); renderKeepScroll();
                     toast("Favourites cleared");
@@ -2265,7 +3464,7 @@ public class MainActivity extends Activity {
         ScrollView sv = new ScrollView(this);
         LinearLayout l = col(); l.setPadding(dp(18), dp(16), dp(18), dp(10));
         l.addView(tv("🌟  সব Feature", 19, th.text, true, Gravity.START));
-        l.addView(tv("🧮 Basic + Scientific calculator (DEG/RAD, INV, ANS, % , !, π, e)",
+        l.addView(tv("🧮 Basic calculator — big keys, brackets, %, ANS, memory (MC/MR/M+/M−), voice হিসাব, calculation tape",
                 13, th.muted, false, Gravity.START));
         for (String c : CATS) {
             int[] cc = catColors(c);
@@ -2297,7 +3496,7 @@ public class MainActivity extends Activity {
             }
             l.addView(wrap);
         }
-        l.addView(tv("\n⭐ Favourite • 🕘 Recent • 🔍 Search\n🕘 History cards with copy/delete\n🎨 Dark / Mid / Light / System\n🔄 In-app update",
+        l.addView(tv("\n⭐ Favourite • 🕘 Recent • 🔍 Search (সব category)\n🕘 History cards with copy/delete\n🎨 Dark / Mid / Light / System\n🔄 In-app update\n🧮 টাকার হিসাব 2 decimal পর্যন্ত, HALF_UP rounding (2.675 → 2.68)",
                 13, th.muted, false, Gravity.START));
         sv.addView(l);
         AlertDialog d = new AlertDialog.Builder(this).setView(sv)
@@ -2322,8 +3521,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams p = lp(-1, -2); p.setMargins(0, dp(3), 0, dp(3));
             l.addView(r, p);
         };
-        addRow.accept("🧮  Calculator (Home)", () -> { sci = false; saveState(); showPage("home"); });
-        addRow.accept("🔬  Scientific Calculator", () -> { sci = true; saveState(); showPage("home"); });
+        addRow.accept("🧮  Calculator (Home)", () -> showPage("home"));
         for (String c : CATS) {
             TextView head = tv(catIcon(c) + "  " + c, 13, th.accent, true, Gravity.START);
             head.setLetterSpacing(0.08f);
@@ -2507,7 +3705,7 @@ public class MainActivity extends Activity {
         });
     }
     @Override protected void onResume() {
-        super.onResume();
+        super.onResume(); inForeground = true;
         if (themeMode.equals("system")) {
             Th fresh = makeTheme(themeMode);
             if (fresh.dark != th.dark) { th = fresh; if (mainBuilt) buildMain(); }

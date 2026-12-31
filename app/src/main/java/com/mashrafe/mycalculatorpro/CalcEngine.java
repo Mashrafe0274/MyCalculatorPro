@@ -7,14 +7,13 @@ import java.util.Locale;
 
 /**
  * Pure-Java calculation engine (no Android dependencies) so it can be
- * unit-tested on the JVM. Basic arithmetic (+ - × ÷, integer powers,
- * percent, factorial) is exact BigDecimal; transcendental functions
- * convert to double and back.
+ * unit-tested on the JVM. Basic arithmetic (+ - × ÷, brackets,
+ * percent, ANS) is exact BigDecimal.
  *
  * Grammar / precedence (highest first):
- *   postfix ! %  >  ^ (right-associative)  >  unary minus
+ *   postfix %  >  ^ (right-associative)  >  unary minus
  *   >  × ÷ and implied multiplication (left-associative)  >  + −
- * So -2^2 = -4, 2^3^2 = 512, 2(3+4) = 14, 1/2π = (1/2)×π.
+ * So -2^2 = -4, 2^3^2 = 512, 2(3+4) = 14.
  * Percent: postfix ÷100; in A+B% / A−B% it means A ± A×B/100
  * (the common calculator behaviour, e.g. 200+10% = 220).
  */
@@ -28,8 +27,8 @@ public final class CalcEngine {
 
     // ---------------- expression parser ----------------
     private static class P{
-        final String s; int i; final boolean deg; final BigDecimal ans;
-        P(String s,boolean deg,BigDecimal ans){this.s=s;this.deg=deg;this.ans=ans;}
+        final String s; int i; final BigDecimal ans;
+        P(String s,BigDecimal ans){this.s=s;this.ans=ans;}
         void ws(){while(i<s.length()&&s.charAt(i)==' ')i++;}
         boolean eat(char c){ws();if(i<s.length()&&s.charAt(i)==c){i++;return true;}return false;}
         char peek(){ws();return i<s.length()?s.charAt(i):0;}
@@ -54,7 +53,7 @@ public final class CalcEngine {
                     if(d.signum()==0)throw new CalcException("Cannot divide by zero");
                     left=new V(left.v.divide(d,MC));
                 }
-                else if(c=='('||c=='π'||c=='√'||Character.isDigit(c)||c=='.'
+                else if(c=='('||Character.isDigit(c)||c=='.'
                         ||Character.isLetter(c)){
                     left=new V(left.v.multiply(unary().v,MC)); // implied ×
                 }
@@ -77,8 +76,7 @@ public final class CalcEngine {
         V postfix(){
             V v=primary();
             while(true){
-                if(eat('!'))v=new V(factorial(v.v));
-                else if(eat('%')){V n=new V(v.v.divide(BigDecimal.valueOf(100),MC));n.pct=true;v=n;}
+                if(eat('%')){V n=new V(v.v.divide(BigDecimal.valueOf(100),MC));n.pct=true;v=n;}
                 else return v;
             }
         }
@@ -87,15 +85,13 @@ public final class CalcEngine {
             if(i>=s.length())throw new CalcException("Incomplete expression");
             char c=s.charAt(i);
             if(c=='('){i++;V v=expr();if(!eat(')'))throw new CalcException("Missing )");return v;}
-            if(c=='π'){i++;return new V(BigDecimal.valueOf(Math.PI));}
-            if(c=='√'){i++;return new V(sqrt(unary().v));}
             if(Character.isDigit(c)||c=='.'){
                 int st=i;boolean dot=false;
                 while(i<s.length()&&(Character.isDigit(s.charAt(i))||s.charAt(i)=='.')){
                     if(s.charAt(i)=='.'){if(dot)throw new CalcException("Invalid number");dot=true;}
                     i++;
                 }
-                // scientific notation 1.5e3 / 1.5E-3 (only if digits follow)
+                // exponent notation 1.5e3 / 1.5E-3 (only if digits follow)
                 if(i<s.length()&&(s.charAt(i)=='e'||s.charAt(i)=='E')){
                     int j=i+1;if(j<s.length()&&(s.charAt(j)=='+'||s.charAt(j)=='-'))j++;
                     if(j<s.length()&&Character.isDigit(s.charAt(j))){
@@ -108,31 +104,25 @@ public final class CalcEngine {
             }
             if(Character.isLetter(c)){
                 int st=i;
-                while(i<s.length()&&(Character.isLetter(s.charAt(i))||s.charAt(i)=='⁻'||s.charAt(i)=='¹'))
-                    i++;
+                while(i<s.length()&&Character.isLetter(s.charAt(i)))i++;
                 String name=s.substring(st,i).toLowerCase(Locale.US);
                 if(name.equals("ans"))return new V(ans);
-                if(name.equals("e"))return new V(BigDecimal.valueOf(Math.E));
-                if(name.equals("pi"))return new V(BigDecimal.valueOf(Math.PI));
-                if(!eat('('))throw new CalcException("Unknown: "+name);
-                V arg=expr();
-                if(!eat(')'))throw new CalcException("Missing )");
-                return new V(applyFunc(name,arg.v,deg));
+                throw new CalcException("Unknown: "+name);
             }
             throw new CalcException("Unexpected: "+c);
         }
     }
 
-    public static BigDecimal eval(String expr,boolean deg,BigDecimal ans){
+    public static BigDecimal eval(String expr,BigDecimal ans){
         if(expr==null||expr.trim().isEmpty())throw new CalcException("Empty");
         if(expr.length()>200)throw new CalcException("Expression too long");
-        P p=new P(expr.trim(),deg,ans==null?BigDecimal.ZERO:ans);
+        P p=new P(expr.trim(),ans==null?BigDecimal.ZERO:ans);
         P.V v=p.expr();
         p.ws();
         if(p.i<p.s.length())throw new CalcException("Invalid expression");
         return v.v;
     }
-    public static BigDecimal eval(String expr,boolean deg){return eval(expr,deg,BigDecimal.ZERO);}
+    public static BigDecimal eval(String expr){return eval(expr,BigDecimal.ZERO);}
 
     static double approxLog10Abs(BigDecimal v){
         BigDecimal st=v.abs().stripTrailingZeros();
@@ -191,47 +181,6 @@ public final class CalcEngine {
         double t=z+7.5;
         return Math.sqrt(2*Math.PI)*Math.pow(t,z+0.5)*Math.exp(-t)*x;
     }
-    static BigDecimal applyFunc(String name,BigDecimal a,boolean deg){
-        double x=a.doubleValue();double r;
-        double ang=deg?Math.toRadians(x):x;
-        switch(name){
-            case "sin":r=Math.sin(ang);break;
-            case "cos":r=Math.cos(ang);break;
-            case "tan":
-                if(deg&&Math.abs(((x%180)+180)%180-90)<1e-12)throw new CalcException("tan undefined");
-                if(!deg&&Math.abs(Math.cos(ang))<1e-15)throw new CalcException("tan undefined");
-                r=Math.tan(ang);
-                if(Math.abs(r)>1e15)throw new CalcException("tan undefined");break;
-            case "asin":case "sin⁻¹":
-                if(x<-1||x>1)throw new CalcException("Domain error");
-                r=Math.asin(x);if(deg)r=Math.toDegrees(r);break;
-            case "acos":case "cos⁻¹":
-                if(x<-1||x>1)throw new CalcException("Domain error");
-                r=Math.acos(x);if(deg)r=Math.toDegrees(r);break;
-            case "atan":case "tan⁻¹":
-                r=Math.atan(x);if(deg)r=Math.toDegrees(r);break;
-            case "sinh":r=Math.sinh(x);break;
-            case "cosh":r=Math.cosh(x);break;
-            case "tanh":r=Math.tanh(x);break;
-            case "log":
-                if(x<=0)throw new CalcException("log of non-positive");
-                r=Math.log10(x);break;
-            case "log2":
-                if(x<=0)throw new CalcException("log of non-positive");
-                r=Math.log(x)/Math.log(2);break;
-            case "ln":
-                if(x<=0)throw new CalcException("ln of non-positive");
-                r=Math.log(x);break;
-            case "sqrt":case "√":return sqrt(a);
-            case "abs":return a.abs();
-            default:throw new CalcException("Unknown function: "+name);
-        }
-        if(Double.isNaN(r)||Double.isInfinite(r))throw new CalcException("Math error");
-        // snap tiny trig residue (sin(180°) = 0, not 1.2e-16)
-        if(Math.abs(r)<1e-14)r=0;
-        return BigDecimal.valueOf(r);
-    }
-
     public static String format(BigDecimal v){
         if(v.signum()==0)return "0";
         // Exact integers up to 21 digits display in full (20! etc.);
@@ -243,7 +192,7 @@ public final class CalcEngine {
         int scale=s.scale();
         int intDigits=s.precision()-scale;
         if(intDigits>21||intDigits<=-7){
-            // Build scientific notation from the BigDecimal itself:
+            // Build exponent notation from the BigDecimal itself:
             // doubleValue() would give Infinity for 10^400 and 0 for
             // 10^-400. Mantissa/exponent here are always exact.
             int exp=intDigits-1;
@@ -264,18 +213,17 @@ public final class CalcEngine {
     }
 
     // ---------------- editing helpers (pure, unit-tested) ----------------
-    /** Backspace deletes a whole token: sin(, sin⁻¹(, √(, ANS, ^2. */
+    /** Backspace deletes a whole token: ANS. */
     public static String backspaceToken(String expr){
         if(expr==null||expr.isEmpty())return "";
-        String[] tokens={"sin⁻¹(","cos⁻¹(","tan⁻¹(","sin(","cos(","tan(",
-            "log(","ln(","√(","ANS","^2"};
+        String[] tokens={"ANS"};
         for(String t:tokens)if(expr.endsWith(t))
             return expr.substring(0,expr.length()-t.length());
         return expr.substring(0,expr.length()-1);
     }
     /**
      * ± toggles the sign of the CURRENT number/operand only, never the
-     * whole expression: 5+3 -> 5−3, 5×3 -> 5×-3, sin(30) -> -sin(30).
+     * whole expression: 5+3 -> 5−3, 5×3 -> 5×-3, (3+4) -> -(3+4).
      * Pressing it again restores the original.
      */
     public static String toggleSign(String expr){
@@ -287,10 +235,10 @@ public final class CalcEngine {
             char before=e.charAt(e.length()-2);
             if("(+−×÷^".indexOf(before)>=0)return e.substring(0,e.length()-1);
         }
-        // Find start of the last operand (number, ANS, π, e, (group),
+        // Find start of the last operand (number, ANS, (group),
         // function call), skipping trailing % / ! postfixes.
         int end=e.length();
-        while(end>0&&(e.charAt(end-1)=='%'||e.charAt(end-1)=='!'))end--;
+        while(end>0&&e.charAt(end-1)=='%')end--;
         if(end==0)return "-"+e;
         int start;
         char last=e.charAt(end-1);
@@ -303,18 +251,14 @@ public final class CalcEngine {
             }
             if(start0<0)return "-"+e;
             start=start0;
-            // include function name / √ before the bracket
-            while(start>0&&(Character.isLetter(e.charAt(start-1))
-                    ||e.charAt(start-1)=='⁻'||e.charAt(start-1)=='¹'
-                    ||e.charAt(start-1)=='√'))start--;
+            // include ANS before the bracket if present
+            if(start>=3&&e.substring(start-3,start).equals("ANS"))start-=3;
         }else if(e.substring(0,end).endsWith("ANS")){
             start=end-3;
-        }else if(last=='π'||last=='e'){
-            start=end-1;
         }else if(Character.isDigit(last)||last=='.'){
             start=end;
             while(start>0&&(Character.isDigit(e.charAt(start-1))||e.charAt(start-1)=='.'))start--;
-            // scientific notation exponent belongs to the number
+            // exponent notation exponent belongs to the number
             if(start>=2&&(e.charAt(start-1)=='E'||e.charAt(start-1)=='e')
                     &&Character.isDigit(e.charAt(start-2))){
                 int j=start-1; // at E
@@ -338,9 +282,8 @@ public final class CalcEngine {
                 return e.substring(0,start-1)+e.substring(start);
             return e.substring(0,start-1)+"+"+e.substring(start); // binary -
         }
-        if(Character.isDigit(before)||before=='.'||before==')'
-                ||before=='π'||before=='%'||before=='!')
-            // implied multiplication: 3π -> 3×-π, 2(3+4) -> 2×-(3+4)
+        if(Character.isDigit(before)||before=='.'||before==')'||before=='%')
+            // implied multiplication: 2(3+4) -> 2×-(3+4)
             return e.substring(0,start)+"×-"+e.substring(start);
         // after × ÷ ^ ( : insert unary minus
         return e.substring(0,start)+"-"+e.substring(start);
@@ -396,7 +339,7 @@ public final class CalcEngine {
             if(open<=0)return e;
             if(!e.isEmpty()&&"(×÷+−-".indexOf(e.charAt(e.length()-1))>=0)return e;
         }
-        if((k.equals("%")||k.equals("!"))&&
+        if(k.equals("%")&&
                 (e.isEmpty()||"(×÷+−-".indexOf(e.charAt(e.length()-1))>=0))return e;
         return e+k;
     }
