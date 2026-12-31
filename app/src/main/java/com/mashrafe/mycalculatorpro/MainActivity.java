@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static final String VERSION = "1.2";
+    static final String VERSION = "1.3";
 
     // ---------- theme ----------
     static class Th {
@@ -82,6 +82,7 @@ public class MainActivity extends Activity {
     static boolean splashShown = false;
     final Handler handler = new Handler(Looper.getMainLooper());
 
+    int basicKeyH=54, sciKeyH=40;
     int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
 
     Th makeTheme(String mode) {
@@ -453,17 +454,19 @@ public class MainActivity extends Activity {
 
     // ---------- calculator home ----------
     void renderHome() {
-        List<Tool> favs = favTools(), rec = recentTools();
-        if (!favs.isEmpty()) {
-            content.addView(sectionTitle("⭐  Favourite"));
-            content.addView(chipRow(favs));
-        }
-        if (!rec.isEmpty()) {
-            content.addView(sectionTitle("🕘  Recent"));
-            content.addView(chipRow(rec));
+        // Whole calculator fits one page, no scroll: size keys to screen.
+        content.setPadding(dp(10), dp(2), dp(10), dp(4));
+        float screenH = getResources().getDisplayMetrics().heightPixels
+                / getResources().getDisplayMetrics().density;
+        float fixed = 300; // header+nav+casing+brand+LCD+mode+foot
+        if (sci) {
+            float avail = Math.max(360, screenH - fixed - 36);
+            basicKeyH = (int) Math.max(42, Math.min(54, avail * 0.58f / 5));
+            sciKeyH = (int) Math.max(32, Math.min(42, avail * 0.42f / 4));
+        } else {
+            basicKeyH = (int) Math.max(46, Math.min(62, (screenH - fixed) / 5));
         }
         content.addView(calculatorBody());
-        content.addView(allToolsBanner());
     }
 
     /**
@@ -481,15 +484,15 @@ public class MainActivity extends Activity {
         caseBg.setStroke(dp(2), th.dark ? 0xFF2E7D52 : 0xFFB9D2AC);
         casing.setBackground(caseBg);
         casing.setElevation(dp(18));
-        casing.setPadding(dp(12), dp(12), dp(12), dp(14));
-        LinearLayout.LayoutParams cp = lp(-1, -2); cp.topMargin = dp(10);
+        casing.setPadding(dp(8), dp(8), dp(8), dp(8));
+        LinearLayout.LayoutParams cp = lp(-1, -2); cp.topMargin = dp(2);
         casing.setLayoutParams(cp);
         // inner deck, slightly recessed into the casing
         LinearLayout deck = col();
         GradientDrawable deckBg = grad(th.dark ? 0xFF082419 : 0xFFF2F7EA,
                 th.dark ? 0xFF0E3826 : 0xFFDFEDD2, 30, th.dark ? 0xFF1E5B3B : 0xFFC4DDB4);
         deck.setBackground(deckBg);
-        deck.setPadding(dp(12), dp(12), dp(12), dp(12));
+        deck.setPadding(dp(9), dp(8), dp(9), dp(8));
         deck.addView(brandPlate());
         deck.addView(lcdPanel());
         deck.addView(modeSwitch());
@@ -498,14 +501,14 @@ public class MainActivity extends Activity {
                 {"C", "⌫", "%", "÷"}, {"7", "8", "9", "×"}, {"4", "5", "6", "−"},
                 {"1", "2", "3", "+"}, {"±", "0", ".", "="}};
         LinearLayout pad = col();
-        pad.setPadding(0, dp(6), 0, 0);
+        pad.setPadding(0, dp(2), 0, 0);
         for (String[] r : keys) pad.addView(keyRow(r, false));
         deck.addView(pad);
         // moulded foot line + model engraving
         TextView foot = tv("MODEL MCP-" + VERSION + "  •  TWO-WAY POWER  •  34-DIGIT PRECISION",
                 8, th.muted, true, Gravity.CENTER);
         foot.setLetterSpacing(0.18f);
-        foot.setPadding(0, dp(10), 0, 0);
+        foot.setPadding(0, dp(4), 0, 0);
         deck.addView(foot);
         casing.addView(deck);
         return casing;
@@ -514,7 +517,7 @@ public class MainActivity extends Activity {
     /** Brand plate on the left, segmented solar strip on the right. */
     View brandPlate() {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(4), 0, dp(4), dp(10));
+        r.setPadding(dp(4), 0, dp(4), dp(5));
         LinearLayout brand = col();
         TextView name = tv("MASHRAFE", 15, th.dark ? 0xFFF2D98C : 0xFF0A5C36, true, Gravity.LEFT);
         name.setLetterSpacing(0.32f); name.setPadding(0, 0, 0, 0);
@@ -557,7 +560,7 @@ public class MainActivity extends Activity {
         GradientDrawable glass = grad3(0xFFE3EFD2, 0xFFC9DCAE, 0xFFACC48E, 14, 0xFF5A6E4A);
         glass.setStroke(dp(2), 0xFF5A6E4A);
         lcd.setBackground(glass);
-        lcd.setPadding(dp(14), dp(8), dp(14), dp(10));
+        lcd.setPadding(dp(12), dp(5), dp(12), dp(6));
         LinearLayout ind = row(); ind.setGravity(Gravity.CENTER_VERTICAL);
         TextView degInd = lcdText(deg ? "DEG" : "RAD", 10, true);
         degInd.setOnClickListener(v -> { deg = !deg; render(); });
@@ -567,12 +570,12 @@ public class MainActivity extends Activity {
         ansChip = lcdText("ANS=" + CalcEngine.format(ans), 10, true);
         ind.addView(ansChip);
         lcd.addView(ind);
-        display = lcdText(expr.isEmpty() ? "0" : expr, 38, true);
+        display = lcdText(expr.isEmpty() ? "0" : expr, 31, true);
         display.setGravity(Gravity.RIGHT);
         display.setSingleLine(false);
         display.setPadding(0, dp(2), 0, 0);
         lcd.addView(display);
-        preview = lcdText(previewText(), 16, true);
+        preview = lcdText(previewText(), 14, true);
         preview.setGravity(Gravity.RIGHT);
         preview.setTextColor(0xFF3E5A34);
         preview.setPadding(0, 0, 0, 0);
@@ -593,7 +596,7 @@ public class MainActivity extends Activity {
     /** Physical slider-style Basic/Scientific switch + round side keys. */
     View modeSwitch() {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, dp(12), 0, dp(2));
+        r.setPadding(0, dp(7), 0, dp(1));
         LinearLayout track = row();
         // recessed track
         track.setBackground(grad(th.dark ? 0xFF04150D : 0xFFCBDCC0,
@@ -606,17 +609,17 @@ public class MainActivity extends Activity {
         if (sci) b1.setElevation(0); else b2.setElevation(0);
         b1.setOnClickListener(v -> { sci = false; render(); });
         b2.setOnClickListener(v -> { sci = true; render(); });
-        track.addView(b1, lp(-2, dp(38))); track.addView(b2, lp(-2, dp(38)));
+        track.addView(b1, lp(-2, dp(33))); track.addView(b2, lp(-2, dp(33)));
         r.addView(track);
         r.addView(new View(this), lpw(1));
         Button cpBtn = circleBtn("📋", th.sci1, th.sci2, th.sciText, 14);
         cpBtn.setBackground(keyFace(th.sci1, th.sci2, 999));
         cpBtn.setOnClickListener(v -> copy(expr.isEmpty() ? "0" : expr));
-        r.addView(cpBtn, lp(dp(42), dp(42)));
+        r.addView(cpBtn, lp(dp(37), dp(37)));
         Button hist = circleBtn("🕘", th.op1, th.op2, th.opText, 14);
         hist.setBackground(keyFace(th.op1, th.op2, 999));
         hist.setOnClickListener(v -> showPage("history"));
-        LinearLayout.LayoutParams hp = lp(dp(42), dp(42)); hp.leftMargin = dp(8);
+        LinearLayout.LayoutParams hp = lp(dp(37), dp(37)); hp.leftMargin = dp(6);
         r.addView(hist, hp);
         return r;
     }
@@ -626,8 +629,8 @@ public class MainActivity extends Activity {
         // recessed deck well for the scientific keys
         panel.setBackground(grad(th.dark ? 0xFF051D12 : 0xFFDCEBD0,
                 th.dark ? 0xFF0A2E1E : 0xFFEAF3DE, 22, th.dark ? 0xFF1E5B3B : 0xFFB9D2AC));
-        panel.setPadding(dp(8), dp(8), dp(8), dp(8));
-        LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(10);
+        panel.setPadding(dp(6), dp(5), dp(6), dp(5));
+        LinearLayout.LayoutParams pp = lp(-1, -2); pp.topMargin = dp(6);
         panel.setLayoutParams(pp);
         LinearLayout head = row(); head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(6), 0, dp(6), dp(4));
@@ -719,14 +722,15 @@ public class MainActivity extends Activity {
             }
             b.setOnClickListener(v -> press(k));
             LinearLayout.LayoutParams p = lpw(1);
-            p.height = dp(sciRow ? 48 : 64);
-            p.setMargins(dp(4), dp(4), dp(4), dp(4));
+            p.height = dp(sciRow ? sciKeyH : basicKeyH);
+            p.setMargins(dp(3), dp(3), dp(3), dp(3));
             r.addView(b, p);
         }
         return r;
     }
 
     void press(String k) {
+        if (expr.length() > 120 && !k.equals("C") && !k.equals("⌫") && !k.equals("=")) { toast("Expression too long"); return; }
         switch (k) {
             case "C": expr = ""; break;
             case "⌫": if (!expr.isEmpty()) expr = expr.substring(0, expr.length() - 1); break;
@@ -773,7 +777,9 @@ public class MainActivity extends Activity {
             this.id=id;this.name=name;this.cat=cat;this.icon=icon;this.fields=fields;this.note=note;}
     }
     static final String[] CATS={"Finance","Health","Converter","Math"};
+    static List<Tool> TOOLS_CACHE;
     List<Tool> tools(){
+        if (TOOLS_CACHE != null) return TOOLS_CACHE;
         List<Tool> l=new ArrayList<>();
         l.add(new Tool("emi","Loan / EMI","Finance","🏦",new String[]{"Loan amount","Yearly interest %","Months"},"Monthly instalment, total payment and total interest."));
         l.add(new Tool("sinterest","Simple Interest","Finance","💵",new String[]{"Principal","Yearly rate %","Years"},""));
@@ -799,7 +805,7 @@ public class MainActivity extends Activity {
         l.add(new Tool("fraction","Fraction Simplify","Math","½",new String[]{"Numerator","Denominator"},""));
         l.add(new Tool("power","Power & Root","Math","xʸ",new String[]{"Base","Power"},"Also shows square root of base."));
         l.add(new Tool("factorial","Factorial","Math","!",new String[]{"Number"},""));
-        return l;
+        TOOLS_CACHE=l; return l;
     }
     Tool toolById(String id){for(Tool t:tools())if(t.id.equals(id))return t;return tools().get(0);}
     Set<String> favSet(){return new HashSet<>(sp.getStringSet("favs",new HashSet<>()));}
