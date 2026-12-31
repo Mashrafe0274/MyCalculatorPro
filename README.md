@@ -42,12 +42,17 @@ and construction results are estimates. Voice calculation uses the
 phone's own speech recognition.
 
 Design 1 Physical Luxury (chosen from mockups): plain header, deep
-emerald casing with gold trim, MASHRAFE brand plate, solar strip,
+emerald casing with gold trim, MASHRAFE brand plate, realistic
+segmented photovoltaic solar strip (dark blue-brown cells, silver
+busbar grid, glass shine), fully visible BASIC/ANS display labels,
 pale LCD with expression left and live result huge right, utility
 row (brackets, memory, Tape, Copy, history), emerald raised keys,
 red C, orange backspace, gold equals, dark pill bottom navigation.
 White mode lightens the page around the emerald device; Dark and
 System match the mockup. No history strip or voice button on Home.
+Header (every page): menu, logo, one-line auto-sized app name and
+subtitle, and search always fit one row — no wrap or clipping on
+small screens or with large system fonts, White or Dark.
 
 Developer: Md. Mashrafe Fardoush
 

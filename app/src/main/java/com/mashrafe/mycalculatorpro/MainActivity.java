@@ -881,18 +881,54 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Shrink a one-line label (in sp) until its measured width fits
+     *  availDp, so the header name/subtitle never wrap or push the
+     *  search button off screen — small screens and large system
+     *  fonts included. */
+    void fitOneLine(TextView t, float maxSp, float minSp, float availDp) {
+        t.setSingleLine(true);
+        t.setMaxLines(1);
+        t.setEllipsize(null);
+        t.setIncludeFontPadding(false);
+        float density = getResources().getDisplayMetrics().density;
+        float fontScale = getResources().getConfiguration().fontScale;
+        float availPx = Math.max(dp(40), availDp * density);
+        float sp = maxSp;
+        android.graphics.Paint paint = new android.graphics.Paint(t.getPaint());
+        while (sp > minSp) {
+            paint.setTextSize(sp * density * fontScale);
+            if (paint.measureText(t.getText().toString()) <= availPx) break;
+            sp -= 0.5f;
+        }
+        t.setTextSize(Math.max(minSp, sp));
+    }
+
     View header() {
-        LinearLayout wrap = col();
-        wrap.setPadding(dp(14), dp(compact() ? 6 : 12), dp(14), dp(compact() ? 2 : 4));
-        LinearLayout bar = row(); bar.setGravity(Gravity.CENTER_VERTICAL);
+        // Header geometry is computed from the real screen width:
+        // menu + logo + title column + search always fit one row,
+        // title/subtitle auto-size to the space that is left.
+        float scrW = getResources().getDisplayMetrics().widthPixels
+                / getResources().getDisplayMetrics().density;
         boolean homeHead = page.equals("home");
+        boolean narrow = scrW < 350;
+        int btn = narrow ? 42 : 44;          // menu / search circle size
+        int logo = narrow ? 40 : 44;
+        int wrapPad = narrow ? 10 : 14;
+        int barPad = homeHead ? 0 : (narrow ? 8 : 12);
+        int logoGapL = narrow ? 6 : 10, logoGapR = narrow ? 5 : 8;
+        int searchGap = narrow ? 5 : 8;
+        float titleAvail = scrW - 2 * wrapPad - 2 * barPad
+                - btn - logoGapL - logo - logoGapR - searchGap - btn;
+        LinearLayout wrap = col();
+        wrap.setPadding(dp(wrapPad), dp(compact() ? 6 : 12), dp(wrapPad), dp(compact() ? 2 : 4));
+        LinearLayout bar = row(); bar.setGravity(Gravity.CENTER_VERTICAL);
         if (homeHead) {
             // Design 1: plain header on the page background — no pill bar.
-            bar.setPadding(dp(2), dp(compact() ? 2 : 6), dp(2), dp(compact() ? 2 : 6));
+            bar.setPadding(0, dp(compact() ? 2 : 6), 0, dp(compact() ? 2 : 6));
         } else {
             bar.setBackground(grad3(0xFF0A3D28, 0xFF116B42, 0xFF0E5A63, 26, 0xFFD9A62E));
             bar.setElevation(dp(8));
-            bar.setPadding(dp(12), dp(compact() ? 6 : 10), dp(12), dp(compact() ? 6 : 10));
+            bar.setPadding(dp(barPad), dp(compact() ? 6 : 10), dp(barPad), dp(compact() ? 6 : 10));
         }
         Button menu = circleBtn("☰",
                 homeHead && !th.dark ? 0xFFDCEBDD : 0xFF173D2B,
@@ -900,36 +936,50 @@ public class MainActivity extends Activity {
                 homeHead && !th.dark ? 0xFF0A5C36 : 0xFFF2D98C, 17);
         menu.setContentDescription("Menu — all features");
         menu.setOnClickListener(v -> showMenu());
-        bar.addView(menu, lp(dp(48), dp(48)));
+        bar.addView(menu, lp(dp(btn), dp(btn)));
         FrameLayout ring = new FrameLayout(this);
         ring.setBackground(homeHead ? grad(0xFFF2C94C, 0xFFD9A62E, 14, 0) : ovalGrad(0xFFF6DE9C, 0xFFD9A62E, 0));
         ImageView iv = new ImageView(this); iv.setImageResource(R.mipmap.ic_launcher);
-        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(40), dp(40));
+        int icon = logo - 8;
+        FrameLayout.LayoutParams ip = new FrameLayout.LayoutParams(dp(icon), dp(icon));
         ip.gravity = Gravity.CENTER; ring.addView(iv, ip);
-        LinearLayout.LayoutParams rp = lp(dp(48), dp(48));
-        rp.setMargins(dp(10), 0, dp(8), 0); bar.addView(ring, rp);
+        LinearLayout.LayoutParams rp = lp(dp(logo), dp(logo));
+        rp.setMargins(dp(logoGapL), 0, dp(logoGapR), 0); bar.addView(ring, rp);
         LinearLayout tt = col();
+        tt.setGravity(Gravity.CENTER_VERTICAL);
+        tt.setMinimumWidth(0);
         TextView name = tv("My Calculator Pro", homeHead ? 21 : 18,
                 homeHead && !th.dark ? 0xFF0A3D28 : 0xFFFFF8E7, true, Gravity.START);
-        name.setPadding(0, 0, 0, 0); tt.addView(name);
+        name.setPadding(0, 0, 0, 0);
+        fitOneLine(name, homeHead ? 21 : 18, 13, titleAvail);
+        tt.addView(name, new LinearLayout.LayoutParams(-1, -2));
         TextView sub = tv(homeHead
                 ? "Basic Calculator  •  " + tools().size() + " Tools"
                 : "✦ Basic Calculator • " + tools().size() + " Tools   v" + VERSION,
                 homeHead ? 12 : 11,
                 homeHead && !th.dark ? 0xFF8A6D1F : 0xFFF2D98C, false, Gravity.START);
-        sub.setPadding(0, dp(1), 0, 0); tt.addView(sub);
-        bar.addView(tt, lpw(1));
+        sub.setPadding(0, dp(2), 0, 0);
+        fitOneLine(sub, homeHead ? 12 : 11, 9, titleAvail);
+        tt.addView(sub, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams tp = lpw(1);
+        tp.width = 0;
+        bar.addView(tt, tp);
         Button search = circleBtn("",
                 homeHead && !th.dark ? 0xFFDCEBDD : 0xFF173D2B,
                 homeHead && !th.dark ? 0xFFC9DFC9 : 0xFF102E20,
                 0xFFFFF8E7, 15);
         android.graphics.drawable.Drawable sd = Icons.drawable("search", true);
-        sd.setBounds(0, 0, dp(26), dp(26));
+        int sIcon = narrow ? 22 : 24;
+        sd.setBounds(0, 0, dp(sIcon), dp(sIcon));
         search.setCompoundDrawables(null, sd, null, null);
+        search.setCompoundDrawablePadding(0);
+        search.setGravity(Gravity.CENTER);
         search.setContentDescription("Search tools");
         search.setOnClickListener(v -> { focusToolSearch = true; if (page.equals("tools")) renderKeepScroll(); else showPage("tools"); });
-        bar.addView(search, lp(dp(48), dp(48)));
-        wrap.addView(bar);
+        LinearLayout.LayoutParams sp2 = lp(dp(btn), dp(btn));
+        sp2.setMargins(dp(searchGap), 0, 0, 0);
+        bar.addView(search, sp2);
+        wrap.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         return wrap;
     }
 
@@ -1150,34 +1200,82 @@ public class MainActivity extends Activity {
         return casing;
     }
 
-    /** Brand plate on the left, segmented solar strip on the right. */
+    /** Brand plate on the left, realistic segmented solar strip
+     *  on the right: dark blue-brown photovoltaic cells with silver
+     *  busbar grid lines, a diagonal glass shine and a metal frame —
+     *  never plain brown boxes. */
     View brandPlate() {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(4), 0, dp(4), dp(5));
+        r.setPadding(dp(4), dp(2), dp(4), dp(6));
         LinearLayout brand = col();
-        TextView name = tv("MASHRAFE", 19, 0xFFF2D98C, true, Gravity.START);
-        name.setLetterSpacing(0.42f); name.setShadowLayer(dp(1), 0, dp(1), 0x66000000); name.setPadding(0, 0, 0, 0);
+        TextView name = tv("MASHRAFE", 17, 0xFFF2D98C, true, Gravity.START);
+        name.setLetterSpacing(0.24f); name.setShadowLayer(dp(1), 0, dp(1), 0x66000000);
+        name.setPadding(0, 0, 0, 0); name.setSingleLine(true);
+        name.setIncludeFontPadding(false);
         brand.addView(name);
-        TextView model = tv("MY CALCULATOR PRO  •  PRO", 8, 0xFFB9D2BE, true, Gravity.START);
-        model.setLetterSpacing(0.14f); model.setPadding(0, dp(1), 0, 0);
+        TextView model = tv("MY CALCULATOR PRO", 8, 0xFFB9D2BE, true, Gravity.START);
+        model.setLetterSpacing(0.18f); model.setPadding(0, dp(3), 0, 0);
+        model.setSingleLine(true); model.setIncludeFontPadding(false);
         brand.addView(model);
         r.addView(brand);
         r.addView(hSpacer());
         LinearLayout solarWrap = col(); solarWrap.setGravity(Gravity.CENTER_HORIZONTAL);
-        LinearLayout solar = row();
-        solar.setBackground(grad(0x00000000, 0x00000000, 8, 0));
+        View solar = new View(this) {
+            @Override protected void onDraw(android.graphics.Canvas c) {
+                super.onDraw(c);
+                float w = getWidth(), h = getHeight();
+                float rad = dp(7);
+                android.graphics.Paint paint = new android.graphics.Paint(
+                        android.graphics.Paint.ANTI_ALIAS_FLAG);
+                // Metal frame.
+                paint.setShader(new android.graphics.LinearGradient(0, 0, 0, h,
+                        new int[]{0xFF8A6D2F, 0xFF5C4718, 0xFF2E2410},
+                        null, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRoundRect(0, 0, w, h, rad, rad, paint);
+                // Photovoltaic cells: 4 segments, dark blue-brown
+                // silicon with a top-light gradient.
+                float inset = dp(2), gap = dp(2);
+                float cw = (w - 2 * inset - 3 * gap) / 4f;
+                float ch = h - 2 * inset;
+                for (int i = 0; i < 4; i++) {
+                    float x = inset + i * (cw + gap);
+                    paint.setShader(new android.graphics.LinearGradient(x, inset, x + cw, inset + ch,
+                            new int[]{0xFF2E3D5C, 0xFF1B2745, 0xFF3A2A1E},
+                            new float[]{0f, 0.55f, 1f},
+                            android.graphics.Shader.TileMode.CLAMP));
+                    c.drawRoundRect(x, inset, x + cw, inset + ch, dp(3), dp(3), paint);
+                    // Silver busbar grid: vertical fingers + 2 horizontal bars.
+                    paint.setShader(null);
+                    paint.setColor(0x66C7D2E0);
+                    paint.setStrokeWidth(Math.max(1f, dp(1) * 0.6f));
+                    for (int gLine = 1; gLine <= 3; gLine++) {
+                        float gx = x + cw * gLine / 4f;
+                        c.drawLine(gx, inset + dp(1), gx, inset + ch - dp(1), paint);
+                    }
+                    paint.setColor(0x99D9E4F2);
+                    paint.setStrokeWidth(Math.max(1f, dp(1)));
+                    c.drawLine(x + dp(1), inset + ch * 0.34f, x + cw - dp(1), inset + ch * 0.34f, paint);
+                    c.drawLine(x + dp(1), inset + ch * 0.68f, x + cw - dp(1), inset + ch * 0.68f, paint);
+                }
+                // Diagonal glass shine across the whole strip.
+                paint.setShader(new android.graphics.LinearGradient(0, 0, w, h,
+                        new int[]{0x00FFFFFF, 0x33FFFFFF, 0x00FFFFFF},
+                        new float[]{0.25f, 0.48f, 0.72f},
+                        android.graphics.Shader.TileMode.CLAMP));
+                c.drawRoundRect(inset, inset, w - inset, h - inset, dp(5), dp(5), paint);
+                // Top edge highlight.
+                paint.setShader(null);
+                paint.setColor(0x55FFFFFF);
+                paint.setStrokeWidth(Math.max(1f, dp(1)));
+                c.drawLine(rad, dp(1), w - rad, dp(1), paint);
+            }
+        };
+        solar.setContentDescription("Solar panel");
         solar.setElevation(dp(3));
-        solar.setPadding(0, 0, 0, 0);
-        for (int i = 0; i < 4; i++) {
-            View cell = new View(this);
-            GradientDrawable cellBg = grad(0xFF6B4423, 0xFF4A2E18, 5, 0); cellBg.setStroke(dp(1), 0xFF8A6D2F); cell.setBackground(cellBg);
-            LinearLayout.LayoutParams p = lp(dp(24), dp(24));
-            p.setMargins(dp(2), 0, dp(2), 0);
-            solar.addView(cell, p);
-        }
-        solarWrap.addView(solar);
+        solarWrap.addView(solar, lp(dp(112), dp(25)));
         TextView solarLabel = tv("SOLAR", 7, 0xFFB9D2BE, true, Gravity.CENTER);
-        solarLabel.setLetterSpacing(0.3f); solarLabel.setPadding(0, dp(2), 0, 0);
+        solarLabel.setLetterSpacing(0.3f); solarLabel.setPadding(dp(3), dp(3), 0, 0);
+        solarLabel.setSingleLine(true); solarLabel.setIncludeFontPadding(false);
         solarWrap.addView(solarLabel);
         r.addView(solarWrap);
         return r;
@@ -1191,7 +1289,7 @@ public class MainActivity extends Activity {
         glass.setStroke(dp(2), 0xFF0A1F14);
         lcd.setBackground(glass);
         lcd.setElevation(dp(3));
-        lcd.setPadding(dp(14), dp(8), dp(14), dp(8));
+        lcd.setPadding(dp(14), dp(10), dp(14), dp(8));
         LinearLayout ind = row(); ind.setGravity(Gravity.CENTER_VERTICAL);
         ind.addView(lcdText("BASIC", 11, true));
         ind.addView(lcdText("   ", 11, true));
@@ -1205,10 +1303,11 @@ public class MainActivity extends Activity {
         ind.addView(hSpacer());
         ansChip = lcdText("ANS = " + CalcEngine.format(ans), 11, true);
         ansChip.setSingleLine(true);
-        ansChip.setMaxWidth(dp(230));
+        ansChip.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        ansChip.setMaxWidth(dp(190));
         ansChip.setOnClickListener(v -> press("ANS"));
         ind.addView(ansChip);
-        lcd.addView(ind, lp(-1, dp(veryShort ? 14 : 16)));
+        lcd.addView(ind, lp(-1, dp(veryShort ? 18 : 20)));
         LinearLayout line = row(); line.setGravity(Gravity.CENTER_VERTICAL);
         display = lcdText(displayExprText(), 22, false);
         display.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -1264,6 +1363,8 @@ public class MainActivity extends Activity {
         t.setTextColor(0xFF1A2B1A);
         t.setTypeface(Typeface.create(Typeface.MONOSPACE, bold ? Typeface.BOLD : Typeface.NORMAL));
         t.setPadding(0, 0, 0, 0);
+        t.setIncludeFontPadding(false);
+        t.setGravity(Gravity.CENTER_VERTICAL);
         // faint ghost shadow like real LCD segments
         t.setShadowLayer(1f, dp(1), dp(1), 0x335A6E4A);
         return t;
