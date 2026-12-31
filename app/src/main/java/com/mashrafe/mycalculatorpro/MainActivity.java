@@ -1048,7 +1048,7 @@ public class MainActivity extends Activity {
     /**
      * The calculator as a physical device: moulded casing with a bevelled
      * edge, brand plate + solar strip, an inset LCD panel, a memory /
-     * voice utility row and big raised 3D keys.
+     * utility row and big raised 3D keys.
      */
     View calculatorBody() {
         // outer casing — light catches the top-left, deep shadow bottom-right
@@ -1236,7 +1236,7 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** Utility row: brackets, memory keys, voice, tape, copy, history.
+    /** Utility row: brackets, memory keys, tape, copy, history.
      *  In landscape Home (no header/nav) the menu lives here too. */
     View utilityRow() {
         LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
@@ -1255,16 +1255,14 @@ public class MainActivity extends Activity {
             r.addView(menu, mp);
         }
         String[][] util = {{"(", "("}, {")", ")"}, {"MC", "MC"}, {"MR", "MR"},
-                {"M+", "M+"}, {"M−", "M−"}, {"🎤", "VOICE"}, {"🧾", "TAPE"}};
+                {"M+", "M+"}, {"M−", "M−"}, {"🧾", "TAPE"}};
         for (String[] u : util) {
             Button b = pillBtn(u[0], th.util1, th.util2, th.utilText, 12, 999);
             b.setBackground(keyFace(th.util1, th.util2, 999));
-            b.setContentDescription(u[1].equals("VOICE") ? "Voice calculation"
-                    : u[1].equals("TAPE") ? "Calculation tape" : u[1]);
+            b.setContentDescription(u[1].equals("TAPE") ? "Calculation tape" : u[1]);
             final String act = u[1];
             b.setOnClickListener(v -> {
-                if (act.equals("VOICE")) openTool(toolById("voice"));
-                else if (act.equals("TAPE")) openTool(toolById("tape"));
+                if (act.equals("TAPE")) openTool(toolById("tape"));
                 else press(act);
             });
             LinearLayout.LayoutParams bp = lpw(1);
