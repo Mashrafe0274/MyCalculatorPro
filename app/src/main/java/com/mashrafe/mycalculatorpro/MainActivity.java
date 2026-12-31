@@ -55,7 +55,7 @@ import java.util.Set;
  * All calculation logic lives in CalcEngine (unchanged).
  */
 public class MainActivity extends Activity {
-    static final String VERSION = "1.3";
+    static final String VERSION = "1.4";
 
     // ---------- theme ----------
     static class Th {
@@ -136,6 +136,11 @@ public class MainActivity extends Activity {
         th = makeTheme(themeMode);
         root = new FrameLayout(this);
         setContentView(root);
+        if (android.os.Build.VERSION.SDK_INT>=33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},3);
+        UpdateChecker.schedule(this);
+        // Immediate update check on open (popup shows once main UI is up).
+        checkUpdateNow();
         if (!splashShown && b == null) { splashShown = true; showSplash(); }
         else buildMain();
     }
@@ -345,7 +350,6 @@ public class MainActivity extends Activity {
         main.addView(bottomNav());
         root.addView(main, fill());
         render();
-        if (sp.getBoolean("auto_update", true)) checkUpdate(false);
     }
 
     View header() {
@@ -1628,16 +1632,26 @@ public class MainActivity extends Activity {
     }
 
     // ---------- update ----------
+    boolean updatePopupShown=false;
+    void checkUpdateNow(){
+        if(!sp.getBoolean("auto_update",true))return;
+        UpdateChecker.check(this,(status,msg,version,changelog,url)->{
+            if(status.equals("update")&&!updatePopupShown){updatePopupShown=true;
+                handler.postDelayed(()->{if(!isFinishing())showUpdatePopup(version,changelog,url);},4200);}
+        });
+    }
+    void showUpdatePopup(String version,String changelog,String url){
+        AlertDialog d=new AlertDialog.Builder(this)
+            .setTitle("🔄 Update available: Version "+version)
+            .setMessage("What Is New In This Version\n\n"+changelog)
+            .setPositiveButton("Update",(dd,w)->UpdateChecker.downloadAndInstall(this,url,m->toast(m)))
+            .setNegativeButton("Cancel",null).create();
+        d.show();styleDialog(d);
+    }
     void checkUpdate(boolean manual) {
         UpdateChecker.check(this, (status, msg, version, changelog, url) -> {
             if (status.equals("update")) {
-                AlertDialog d = new AlertDialog.Builder(this)
-                        .setTitle("🔄 Update available: Version " + version)
-                        .setMessage("What Is New In This Version\n\n" + changelog)
-                        .setPositiveButton("Update", (dd, w) ->
-                                UpdateChecker.downloadAndInstall(this, url, m -> toast(m)))
-                        .setNegativeButton("Cancel", null).create();
-                d.show(); styleDialog(d);
+                showUpdatePopup(version,changelog,url);
             } else if (manual) {
                 toast(msg);
             }
