@@ -462,6 +462,40 @@ public class CalcEngineTest {
             BigDecimal.ONE.divide(new BigDecimal("93.766649"),CalcEngine.MC),
             BigDecimal.ONE).doubleValue(),1,1e-12);
 
+        // planet weight: 50kg Earth->Mars = 50*3.71/9.807 = 18.915...
+        approxD("planet Earth->Mars 50kg",
+            ExtraTools.planetWeight(new BigDecimal("50"),0,1).doubleValue(),
+            50*3.71/9.807,1e-9);
+        approxD("planet Earth->Earth",
+            ExtraTools.planetWeight(new BigDecimal("50"),0,0).doubleValue(),50,1e-12);
+        approxD("planet Mars->Earth reverse",
+            ExtraTools.planetWeight(ExtraTools.planetWeight(new BigDecimal("50"),0,1),1,0)
+                .doubleValue(),50,1e-9);
+        approxD("planet age Mars 18.81y",ExtraTools.planetAge(18.81,1),10,1e-9);
+        approxD("shoe men UK6 cm",ExtraTools.shoeCmFromUk(6,false),24.5,1e-9);
+        approxD("shoe cm24.5 UK",ExtraTools.shoeFromCm(24.5,false)[0],6,1e-9);
+        approxD("shoe cm24.5 US men",ExtraTools.shoeFromCm(24.5,false)[1],6.5,1e-9);
+        isTrue("clothing M","M".equals(ExtraTools.clothingSize(37)));
+        isTrue("clothing XL","XL".equals(ExtraTools.clothingSize(41)));
+        approxD("ring EU=circ",ExtraTools.ringSizes(52)[2],52,1e-12);
+        approxD("ring diameter",ExtraTools.ringSizes(52)[0],52/Math.PI,1e-9);
+        approxD("screen 55in diag cm",ExtraTools.screenSize(55,16,9)[2],139.7,1e-9);
+        approxD("screen width>height",ExtraTools.screenSize(55,16,9)[0]
+            -ExtraTools.screenSize(55,16,9)[1],139.7*(16-9)/Math.sqrt(337),1e-9);
+        approxD("energy 1hp W",ExtraTools.energyConvert(1,2,0),745.699872,1e-9);
+        approxD("energy 1kWh J",ExtraTools.energyConvert(1,5,3),3600000,1e-6);
+        approxD("pressure 1bar Pa",ExtraTools.pressureConvert(1,2,0),100000,1e-9);
+        approxD("pressure 1atm psi",ExtraTools.pressureConvert(1,4,3),14.6959,1e-3);
+        approxD("thunder 3s km",ExtraTools.thunderKm(3),1.029,1e-12);
+        approxD("quake M6 vs M5",ExtraTools.quakeEnergyRatio(5,6),31.6227766,1e-6);
+        approxD("dog 3y",ExtraTools.dogHumanAge(3),29,1e-12);
+        approxD("cat 3y",ExtraTools.catHumanAge(3),28,1e-12);
+        approxD("steps km",ExtraTools.stepsCalc(10000,75,70)[0],7.5,1e-12);
+        approxD("steps kcal",ExtraTools.stepsCalc(10000,75,70)[1],70*7.5*1.036,1e-9);
+        approxD("kmh->mph",ExtraTools.kmhToMph(100),62.1371,1e-3);
+        approxD("travel hours",ExtraTools.travelHours(120,60),2,1e-12);
+        approxD("karat 22K pure",ExtraTools.karatPureGrams(24,1),22,1e-12);
+        approxD("karat 18K pure",ExtraTools.karatPureGrams(24,3),18,1e-12);
         System.out.println("TESTS: "+passed+" passed, "+failed+" failed");
         if(failed>0)System.exit(1);
     }

@@ -502,4 +502,108 @@ public final class ExtraTools {
     public static BigDecimal round2(double v){
         return BigDecimal.valueOf(v).setScale(2,RoundingMode.HALF_UP);
     }
+    // ---------- planet weight (NASA surface gravity m/s^2) ----------
+    public static final String[] PLANET_NAMES={"পৃথিবী Earth","মঙ্গল Mars","চাঁদ Moon",
+        "বুধ Mercury","শুক্র Venus","বৃহস্পতি Jupiter","শনি Saturn",
+        "ইউরেনাস Uranus","নেপচুন Neptune","Pluto (বামন গ্রহ)","সূর্য Sun"};
+    public static final double[] PLANET_G={9.807,3.71,1.62,3.7,8.87,24.79,10.44,
+        8.87,11.15,0.62,274.0};
+    /** Orbital period in Earth years (NASA). */
+    public static final double[] PLANET_YEAR={1.0,1.881,0.0748,0.241,0.615,
+        11.86,29.45,84.02,164.8,248.0,1.0};
+    public static BigDecimal planetWeight(BigDecimal kg,int from,int to){
+        return kg.multiply(BigDecimal.valueOf(PLANET_G[to]),CalcEngine.MC)
+            .divide(BigDecimal.valueOf(PLANET_G[from]),CalcEngine.MC);
+    }
+    public static double planetAge(double earthAge,int planet){
+        return earthAge/PLANET_YEAR[planet];
+    }
+    // ---------- shoe size (standard table, foot length cm) ----------
+    // men: UK 6=24.5cm ... each UK size +0.8467cm (1/3 inch); US men=UK+0.5; EU approx
+    public static double[] shoeFromCm(double cm,boolean women){
+        double uk=(cm-24.5)/0.8467+6.0-(women?2.0:0.0);
+        double us=uk+(women?2.5:0.5);
+        double eu=cm*1.5+2.0; // Paris point approx, stated in UI
+        return new double[]{uk,us,eu,cm};
+    }
+    public static double shoeCmFromUk(double uk,boolean women){
+        return 24.5+((uk+(women?2.0:0.0))-6.0)*0.8467;
+    }
+    // ---------- clothing size by chest inch (standard) ----------
+    public static String clothingSize(double chestInch){
+        if(chestInch<34)return "XS";
+        if(chestInch<36)return "S";
+        if(chestInch<38)return "M";
+        if(chestInch<40)return "L";
+        if(chestInch<42)return "XL";
+        if(chestInch<44)return "XXL";
+        return "3XL";
+    }
+    // ---------- ring size from inner circumference mm ----------
+    public static double[] ringSizes(double circumferenceMm){
+        double diameter=circumferenceMm/Math.PI;
+        double us=(circumferenceMm-36.5)/2.55+3.0; // US 3 = 36.5mm, +2.55mm/size
+        double eu=circumferenceMm; // EU size = circumference mm
+        return new double[]{diameter,us,eu};
+    }
+    // ---------- screen width/height from diagonal inch + aspect ----------
+    public static double[] screenSize(double diagonalInch,double aw,double ah){
+        double diagCm=diagonalInch*2.54;
+        double k=diagCm/Math.sqrt(aw*aw+ah*ah);
+        return new double[]{aw*k,ah*k,diagCm};
+    }
+    // ---------- energy/power ----------
+    public static final String[] ENERGY_UNITS={"Watt","Kilowatt","Horsepower (hp)",
+        "Joule","Kilojoule","kWh","Calorie","BTU"};
+    // to Watt for power units / Joule for energy: handled by factor to Joule-per-second
+    // base: 1 unit = X joules (for kWh) ; power units treated as per second
+    public static final double[] ENERGY_TO_JOULE={1,1000,745.699872,1,1000,
+        3600000,4.184,1055.05585};
+    public static double energyConvert(double v,int from,int to){
+        return v*ENERGY_TO_JOULE[from]/ENERGY_TO_JOULE[to];
+    }
+    // ---------- pressure ----------
+    public static final String[] PRESSURE_UNITS={"Pascal (Pa)","Kilopascal",
+        "Bar","PSI","Atmosphere (atm)","mmHg"};
+    public static final double[] PRESSURE_TO_PA={1,1000,100000,6894.757293168,
+        101325,133.322387415};
+    public static double pressureConvert(double v,int from,int to){
+        return v*PRESSURE_TO_PA[from]/PRESSURE_TO_PA[to];
+    }
+    // ---------- thunder distance: sound 343 m/s ----------
+    public static double thunderKm(double seconds){return seconds*343.0/1000.0;}
+    // ---------- earthquake energy ratio ----------
+    public static double quakeEnergyRatio(double m1,double m2){
+        return Math.pow(10,1.5*(m2-m1));
+    }
+    // ---------- pet age to human years (standard approx) ----------
+    public static double dogHumanAge(double years){
+        if(years<=0)return 0;
+        if(years<=1)return years*15;
+        if(years<=2)return 15+(years-1)*9;
+        return 24+(years-2)*5;
+    }
+    public static double catHumanAge(double years){
+        if(years<=0)return 0;
+        if(years<=1)return years*15;
+        if(years<=2)return 15+(years-1)*9;
+        return 24+(years-2)*4;
+    }
+    // ---------- steps to km + calories (approx) ----------
+    public static double[] stepsCalc(double steps,double strideCm,double weightKg){
+        double km=steps*strideCm/100000.0;
+        double kcal=weightKg*km*1.036; // approx walking, stated in UI
+        return new double[]{km,kcal};
+    }
+    // ---------- speed + travel time ----------
+    public static double kmhToMph(double kmh){return kmh/1.609344;}
+    public static double travelHours(double distanceKm,double speedKmh){
+        return distanceKm/speedKmh;
+    }
+    // ---------- gold karat purity ----------
+    public static final String[] KARAT={"24K (খাঁটি)","22K","21K","18K"};
+    public static final double[] KARAT_PURITY={1.0,22.0/24.0,21.0/24.0,18.0/24.0};
+    public static double karatPureGrams(double grams,int karat){
+        return grams*KARAT_PURITY[karat];
+    }
 }

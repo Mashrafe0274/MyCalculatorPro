@@ -1244,7 +1244,7 @@ public class MainActivity extends Activity {
         l.add(new Tool("profit","Profit / Loss","💰 টাকা ও বাজার","⚖️",new String[]{"Cost price","Selling price"},""));
         l.add(new Tool("zakat","Zakat (বিস্তারিত)","💰 টাকা ও বাজার","🤲",new String[]{"Cash / bank money","Gold (gram)","Gold price per gram","Silver (gram)","Silver price per gram","Business goods value","Debts to pay (optional)"},"সোনা, রুপা, নগদ টাকা ও ব্যবসার মাল মিলিয়ে যাকাত 2.5%। Nisab = 87.48g সোনা বা 612.36g রুপার দাম; দুটো দামই দিলে ছোট nisab ধরা হয়। ঋণ বাদ দিয়ে হিসাব হয়।"));
         l.add(new Tool("tax","Tax / VAT","💰 টাকা ও বাজার","🧾",new String[]{"Amount","Tax %"},"Shows amount with tax added and tax removed."));
-        l.add(new Tool("currency","Currency Converter","💰 টাকা ও বাজার","💱",new String[]{},"যেকোনো থেকে যেকোনো — BDT→ETH, BDT→INR, USD→BTC। 20টা currency + 12টা crypto, live rate, manual rate-ও বসানো যায়।"));
+        l.add(new Tool("currency","Currency Converter","💰 টাকা ও বাজার","💱",new String[]{},"যেকোনো থেকে যেকোনো — BDT→ETH, BDT→INR, USD→BTC। বিশ্বের সব currency (150+) + 250টা crypto, live rate, manual rate-ও বসানো যায়।"));
         l.add(new Tool("split","Tip & Split Bill","💰 টাকা ও বাজার","🍽️",new String[]{"Bill amount","Tip %","People"},""));
         l.add(new Tool("bmi","BMI","❤️ শরীর","❤️",new String[]{"Weight (kg)","Height (cm)"},"WHO categories for adults (18+). Source: WHO."));
         l.add(new Tool("bmr","BMR & Calories","❤️ শরীর","🔥",new String[]{"Weight (kg)","Height (cm)","Age (years)"},"Mifflin–St Jeor formula for adults (18+). Choose Male/Female below."));
@@ -1320,6 +1320,45 @@ public class MainActivity extends Activity {
             "ঘুম 90 মিনিটের cycle-এ হয়, ঘুম আসতে প্রায় 15 মিনিট ধরা হয়েছে। ঘুমানোর সময় দিলে ওঠার ভালো সময়, ওঠার সময় দিলে ঘুমানোর সময় দেখাবে। যেকোনো একটা দিলেই হবে। এটা সাধারণ নির্দেশনা, সবার জন্য এক নয়।"));
         l.add(new Tool("bazar","বাজারের হিসাব (Bazar List)","📝 হিসাবের খাতা","🛍️",new String[]{},
             "জিনিস আর দাম যোগ করুন — মোট, দেওয়া টাকা আর ফেরত হিসাব হবে, list save থাকবে।"));
+        l.add(new Tool("planet","গ্রহের ওজন (Planet Weight)","🔄 Converter","🪐",
+            new String[]{"Weight (kg)"},
+            "যেকোনো গ্রহ থেকে যেকোনো গ্রহে ওজন — সূর্য, সব গ্রহ, চাঁদ ও Pluto। ভর (mass) একই থাকে, শুধু ওজন বদলায়। Gravity মান NASA-র প্রকাশিত মান।"));
+        l.add(new Tool("shoe","জুতার Size (Shoe)","🔄 Converter","👟",
+            new String[]{"Foot length (cm) or UK size"},
+            "পায়ের লম্বা cm দিলে UK/US/EU size। Standard table: পুরুষ UK 6 = 24.5 cm, প্রতি size +0.85 cm। EU আনুমানিক।"));
+        l.add(new Tool("clothing","জামার Size (Clothing)","🔄 Converter","👕",
+            new String[]{"Chest (inch)"},
+            "বুকের মাপ inch দিলে S/M/L/XL size। Standard: S 34-36, M 36-38, L 38-40, XL 40-42 inch। Brand অনুযায়ী বদলাতে পারে।"));
+        l.add(new Tool("ring","আংটির Size (Ring)","🔄 Converter","💍",
+            new String[]{"Finger circumference (mm)"},
+            "আঙুলের চারপাশের মাপ mm দিলে US/EU ring size ও diameter।"));
+        l.add(new Tool("screen","Screen Size","🔄 Converter","📺",
+            new String[]{"Diagonal (inch)"},
+            "Screen-এর diagonal inch ও aspect ratio দিলে চওড়া ও লম্বা cm/inch।"));
+        l.add(new Tool("energy","শক্তি (Energy / Power)","🔄 Converter","⚡",
+            new String[]{"Value"},
+            "Watt, Horsepower, Joule, kWh — একটা থেকে আরেকটা। 1 hp = 745.7 Watt, 1 kWh = 36,00,000 Joule।"));
+        l.add(new Tool("pressure","চাপ (Pressure)","🔄 Converter","🎈",
+            new String[]{"Value"},
+            "Pascal, Bar, PSI, atmosphere — 1 Bar = 100,000 Pa, 1 atm = 101,325 Pa।"));
+        l.add(new Tool("thunder","বজ্রের দূরত্ব (Thunder)","🔄 Converter","🌩️",
+            new String[]{"Seconds between flash and sound"},
+            "বিদ্যুৎ চমক আর শব্দের মাঝের সেকেন্ড গুনুন। শব্দের গতি প্রায় 343 m/s ধরে দূরত্ব — আনুমানিক।"));
+        l.add(new Tool("quake","ভূমিকম্পের শক্তি (Earthquake)","🔄 Converter","🌋",
+            new String[]{"Magnitude 1","Magnitude 2"},
+            "দুই magnitude-এর শক্তির তুলনা: প্রতি 1 magnitude বাড়লে শক্তি প্রায় 31.6 গুণ। Formula: 10^(1.5 × পার্থক্য)।"));
+        l.add(new Tool("petage","কুকুর/বিড়ালের বয়স","❤️ শরীর","🐶",
+            new String[]{"Pet age (years)"},
+            "কুকুর/বিড়ালের বয়স মানুষের বছরে — standard আনুমানিক হিসাব (প্রথম বছর 15, দ্বিতীয় 9, তারপর কুকুর 5/বছর, বিড়াল 4/বছর)।"));
+        l.add(new Tool("planetage","গ্রহে বয়স (Planet Age)","🔄 Converter","🪐",
+            new String[]{"Age on Earth (years)"},
+            "পৃথিবীতে বয়স দিলে অন্য গ্রহে কত বছর — গ্রহের orbital period (NASA) দিয়ে হিসাব।"));
+        l.add(new Tool("steps","হাঁটার হিসাব (Steps)","❤️ শরীর","👣",
+            new String[]{"Steps","Stride length (cm)","Weight (kg)"},
+            "Step থেকে দূরত্ব km ও calorie — আনুমানিক (calorie ≈ ওজন × km × 1.036)।"));
+        l.add(new Tool("speedtime","গতি ও সময় (Speed & Time)","🔄 Converter","🚗",
+            new String[]{"Speed (km/h)","Distance (km, optional)"},
+            "km/h থেকে mph, আর দূরত্ব দিলে পৌঁছাতে কত সময় লাগবে।"));
         TOOLS_CACHE=l; return l;
     }
     Tool toolById(String id){for(Tool t:tools())if(t.id.equals(id))return t;return tools().get(0);}
@@ -1350,7 +1389,20 @@ public class MainActivity extends Activity {
             case "profit": return base + " লাভ ক্ষতি";
             case "zakat": return base + " যাকাত জাকাত";
             case "tax": return base + " কর ভ্যাট ট্যাক্স";
-            case "currency": return base + " টাকা ডলার মুদ্রা currency taka dollar rate live bitcoin বিটকয়েন crypto usdt btc eth bnb digital coin converter";
+            case "currency": return base + " টাকা ডলার মুদ্রা currency taka dollar rate live bitcoin বিটকয়েন crypto usdt btc eth bnb digital coin কয়েন converter";
+            case "planet": return base + " গ্রহ মঙ্গল mars ওজন weight planet চাঁদ moon সূর্য sun বৃহস্পতি শনি gravity";
+            case "shoe": return base + " জুতা shoe size uk us eu";
+            case "clothing": return base + " জামা পোশাক clothing size chest";
+            case "ring": return base + " আংটি ring finger";
+            case "screen": return base + " স্ক্রিন screen inch display";
+            case "energy": return base + " শক্তি watt horsepower joule kwh বিদ্যুৎ";
+            case "pressure": return base + " চাপ pressure pascal bar psi";
+            case "thunder": return base + " বজ্র thunder বাজ দূরত্ব";
+            case "quake": return base + " ভূমিকম্প earthquake magnitude শক্তি";
+            case "petage": return base + " কুকুর বিড়াল dog cat বয়স";
+            case "planetage": return base + " গ্রহ বয়স planet age মঙ্গল";
+            case "steps": return base + " হাঁটা steps calorie দূরত্ব";
+            case "speedtime": return base + " গতি speed সময় travel";
             case "split": return base + " বিল ভাগ টিপ";
             case "bmi": return base + " ওজন উচ্চতা";
             case "bmr": return base + " ক্যালরি calorie";
@@ -1485,9 +1537,8 @@ public class MainActivity extends Activity {
                     : grad(th.card, th.card2, 20, th.line), 20));
             if (sel) card.setElevation(dp(6));
             card.setPadding(dp(8), dp(10), dp(8), dp(8));
-            TextView icon = tv(c[1], 20, 0xFFFFFFFF, false, Gravity.CENTER);
-            icon.setBackground(ovalGrad(cc[0], cc[1], 0));
-            icon.setPadding(0, dp(9), 0, dp(9));
+            android.widget.ImageView icon = iconView(c[1], cc[0], cc[1], 46);
+            icon.setContentDescription(c[2] + " icon");
             card.addView(icon, lp(dp(46), dp(46)));
             TextView nm = tv(c[2], 11, sel ? th.eqText : th.text, true, Gravity.CENTER);
             nm.setPadding(0, dp(5), 0, 0);
@@ -1567,6 +1618,153 @@ public class MainActivity extends Activity {
         p.setMargins(left ? 0 : dp(5), dp(5), left ? dp(5) : 0, dp(5));
         return p;
     }
+    // ---------- realistic drawn icons (cached bitmaps) ----------
+    final java.util.Map<String, android.graphics.Bitmap> iconCache =
+            new java.util.HashMap<>();
+    android.graphics.Bitmap tileIcon(String glyph, int c1, int c2) {
+        String key = glyph + c1 + "_" + c2;
+        android.graphics.Bitmap b = iconCache.get(key);
+        if (b != null) return b;
+        int size = dp(52);
+        b = android.graphics.Bitmap.createBitmap(size, size,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(b);
+        android.graphics.Paint paint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG);
+        paint.setShader(new android.graphics.LinearGradient(0, 0, size, size,
+                c1, c2, android.graphics.Shader.TileMode.CLAMP));
+        cv.drawCircle(size / 2f, size / 2f, size / 2f - dp(1), paint);
+        // glossy highlight (3D-ish)
+        paint.setShader(new android.graphics.RadialGradient(
+                size * 0.35f, size * 0.28f, size * 0.55f,
+                0x66FFFFFF, 0x00FFFFFF, android.graphics.Shader.TileMode.CLAMP));
+        cv.drawCircle(size / 2f, size / 2f, size / 2f - dp(1), paint);
+        paint.setShader(null);
+        paint.setStyle(android.graphics.Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(1));
+        paint.setColor(0x55FFFFFF);
+        cv.drawCircle(size / 2f, size / 2f, size / 2f - dp(1), paint);
+        paint.setStyle(android.graphics.Paint.Style.FILL);
+        paint.setColor(0xFFFFFFFF);
+        paint.setTextAlign(android.graphics.Paint.Align.CENTER);
+        paint.setTextSize(size * 0.52f);
+        paint.setShadowLayer(dp(2), 0, dp(1), 0x66000000);
+        android.graphics.Paint.FontMetrics fm = paint.getFontMetrics();
+        cv.drawText(glyph, size / 2f,
+                size / 2f - (fm.ascent + fm.descent) / 2f, paint);
+        iconCache.put(key, b);
+        return b;
+    }
+    android.widget.ImageView iconView(String glyph, int c1, int c2, int sizeDp) {
+        android.widget.ImageView iv = new android.widget.ImageView(this);
+        iv.setImageBitmap(tileIcon(glyph, c1, c2));
+        iv.setElevation(dp(4));
+        return iv;
+    }
+    /** Crypto coin icon: brand-coloured coin circle with symbol. */
+    android.graphics.drawable.Drawable coinIcon(String symbol) {
+        String key = "coin_" + symbol;
+        android.graphics.Bitmap cached = iconCache.get(key);
+        if (cached == null) {
+            int[][] brand = {{0xFFF7931A, 0xFFC96A00}, {0xFF627EEA, 0xFF3C5BC4},
+                    {0xFFF0B90B, 0xFFC79500}, {0xFF26A17B, 0xFF177A5C},
+                    {0xFF9945FF, 0xFF14F195}, {0xFF25A4E8, 0xFF1470A8}};
+            int idx = Math.abs(symbol.hashCode()) % brand.length;
+            if (symbol.equals("BTC")) idx = 0;
+            else if (symbol.equals("ETH")) idx = 1;
+            else if (symbol.equals("BNB")) idx = 2;
+            else if (symbol.equals("USDT") || symbol.equals("USDC")) idx = 3;
+            else if (symbol.equals("SOL")) idx = 4;
+            else if (symbol.equals("XRP") || symbol.equals("TON")) idx = 5;
+            String glyph = symbol.equals("BTC") ? "₿"
+                    : symbol.equals("ETH") ? "Ξ"
+                    : symbol.equals("USDT") ? "₮"
+                    : symbol.substring(0, Math.min(1, symbol.length()));
+            cached = tileIcon(glyph, brand[idx][0], brand[idx][1]);
+            iconCache.put(key, cached);
+        }
+        android.graphics.drawable.BitmapDrawable d =
+                new android.graphics.drawable.BitmapDrawable(getResources(), cached);
+        d.setBounds(0, 0, dp(22), dp(22));
+        return d;
+    }
+    /** Realistic planet icon: coloured sphere, Saturn ring, Sun rays. */
+    android.graphics.Bitmap planetIcon(String name) {
+        String key = "planet_" + name;
+        android.graphics.Bitmap b = iconCache.get(key);
+        if (b != null) return b;
+        int size = dp(52);
+        b = android.graphics.Bitmap.createBitmap(size, size,
+                android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas cv = new android.graphics.Canvas(b);
+        android.graphics.Paint paint = new android.graphics.Paint(
+                android.graphics.Paint.ANTI_ALIAS_FLAG);
+        int[] col = name.contains("Mars") || name.contains("মঙ্গল")
+                ? new int[]{0xFFE07A4A, 0xFF9C3B1B}
+                : name.contains("Earth") || name.contains("পৃথিবী")
+                ? new int[]{0xFF4AA3E0, 0xFF14509C}
+                : name.contains("Moon") || name.contains("চাঁদ")
+                ? new int[]{0xFFD8D8D8, 0xFF8A8A8A}
+                : name.contains("Sun") || name.contains("সূর্য")
+                ? new int[]{0xFFFFD24A, 0xFFF08A00}
+                : name.contains("Jupiter") || name.contains("বৃহস্পতি")
+                ? new int[]{0xFFE0B48A, 0xFFA86A3B}
+                : name.contains("Saturn") || name.contains("শনি")
+                ? new int[]{0xFFE8D29A, 0xFFB08D4A}
+                : name.contains("Venus") || name.contains("শুক্র")
+                ? new int[]{0xFFF0C87A, 0xFFC78A2E}
+                : name.contains("Mercury") || name.contains("বুধ")
+                ? new int[]{0xFFB8A89A, 0xFF6E5F52}
+                : name.contains("Uranus") || name.contains("ইউরেনাস")
+                ? new int[]{0xFF9AE0E0, 0xFF3B9CA8}
+                : name.contains("Neptune") || name.contains("নেপচুন")
+                ? new int[]{0xFF5A7AE0, 0xFF243B9C}
+                : new int[]{0xFFD8B89A, 0xFF8A6A4A};
+        if (name.contains("Sun") || name.contains("সূর্য")) {
+            paint.setColor(0xFFF5A623);
+            paint.setStrokeWidth(dp(3));
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            for (int i = 0; i < 8; i++) {
+                double a = i * Math.PI / 4;
+                cv.drawLine(size / 2f + (float) Math.cos(a) * size * 0.34f,
+                        size / 2f + (float) Math.sin(a) * size * 0.34f,
+                        size / 2f + (float) Math.cos(a) * size * 0.46f,
+                        size / 2f + (float) Math.sin(a) * size * 0.46f, paint);
+            }
+        }
+        paint.setShader(new android.graphics.RadialGradient(
+                size * 0.36f, size * 0.32f, size * 0.62f,
+                col[0], col[1], android.graphics.Shader.TileMode.CLAMP));
+        cv.drawCircle(size / 2f, size / 2f, size * 0.34f, paint);
+        paint.setShader(null);
+        if (name.contains("Earth") || name.contains("পৃথিবী")) {
+            paint.setColor(0xFF3FA85A);
+            cv.drawCircle(size * 0.42f, size * 0.42f, size * 0.11f, paint);
+            cv.drawCircle(size * 0.60f, size * 0.58f, size * 0.09f, paint);
+        }
+        if (name.contains("Moon") || name.contains("চাঁদ")) {
+            paint.setColor(0xFF9A9A9A);
+            cv.drawCircle(size * 0.42f, size * 0.44f, size * 0.07f, paint);
+            cv.drawCircle(size * 0.60f, size * 0.60f, size * 0.05f, paint);
+        }
+        if (name.contains("Jupiter") || name.contains("বৃহস্পতি")) {
+            paint.setColor(0xFFC0392B);
+            cv.drawOval(new android.graphics.RectF(size * 0.52f, size * 0.56f,
+                    size * 0.72f, size * 0.68f), paint);
+        }
+        if (name.contains("Saturn") || name.contains("শনি")) {
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(4));
+            paint.setColor(0xFFD8B878);
+            cv.save();
+            cv.rotate(-18, size / 2f, size / 2f);
+            cv.drawOval(new android.graphics.RectF(size * 0.04f, size * 0.40f,
+                    size * 0.96f, size * 0.60f), paint);
+            cv.restore();
+        }
+        iconCache.put(key, b);
+        return b;
+    }
     View toolCard(Tool t) {
         int[] cc = catColors(t.cat);
         LinearLayout c = col();
@@ -1575,10 +1773,11 @@ public class MainActivity extends Activity {
         c.setPadding(dp(compact() ? 10 : 14), dp(compact() ? 10 : 14),
                 dp(compact() ? 10 : 14), dp(compact() ? 10 : 14));
         LinearLayout top = row(); top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView icon = tv(t.icon, 22, 0xFFFFFFFF, false, Gravity.CENTER);
-        icon.setBackground(ovalGrad(cc[0], cc[1], 0));
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        if (t.id.equals("planet")) icon.setImageBitmap(planetIcon("Mars মঙ্গল"));
+        else icon.setImageBitmap(tileIcon(t.icon, cc[0], cc[1]));
         icon.setElevation(dp(4));
-        icon.setPadding(0, dp(10), 0, dp(10));
+        icon.setContentDescription(t.name + " icon");
         top.addView(icon, lp(dp(compact() ? 44 : 52), dp(compact() ? 44 : 52)));
         top.addView(hSpacer());
         boolean fav = favSet().contains(t.id);
@@ -1634,12 +1833,24 @@ public class MainActivity extends Activity {
     String[][] extraSelectors(String id) {
         switch (id) {
             case "land": return new String[][]{joinRow("Unit", ExtraTools.LAND_UNITS)};
-            case "gold": return new String[][]{joinRow("Unit", ExtraTools.GOLD_UNITS)};
             case "timecalc": return new String[][]{{"Operation", "যোগ (Add)", "বিয়োগ (Subtract)"}};
             case "data": return new String[][]{joinRow("From", ExtraTools.DATA_UNITS),
                     joinRow("To", ExtraTools.DATA_UNITS)};
             case "cooking": return new String[][]{joinRow("From", ExtraTools.COOK_UNITS),
                     joinRow("To", ExtraTools.COOK_UNITS)};
+            case "planet": return new String[][]{joinRow("From planet", ExtraTools.PLANET_NAMES),
+                    joinRow("To planet", ExtraTools.PLANET_NAMES)};
+            case "shoe": return new String[][]{{"কার জন্য", "পুরুষ (Men)", "মহিলা (Women)"},
+                    {"Input", "Foot cm", "UK size"}};
+            case "screen": return new String[][]{{"Aspect ratio", "16:9", "4:3", "21:9", "1:1"}};
+            case "energy": return new String[][]{joinRow("From", ExtraTools.ENERGY_UNITS),
+                    joinRow("To", ExtraTools.ENERGY_UNITS)};
+            case "pressure": return new String[][]{joinRow("From", ExtraTools.PRESSURE_UNITS),
+                    joinRow("To", ExtraTools.PRESSURE_UNITS)};
+            case "petage": return new String[][]{{"Pet", "কুকুর (Dog)", "বিড়াল (Cat)"}};
+            case "planetage": return new String[][]{joinRow("Planet", ExtraTools.PLANET_NAMES)};
+            case "gold": return new String[][]{joinRow("Unit", ExtraTools.GOLD_UNITS),
+                    joinRow("Karat", ExtraTools.KARAT)};
             default: return null;
         }
     }
@@ -1677,9 +1888,11 @@ public class MainActivity extends Activity {
         head.setPadding(dp(16), dp(compact() ? 10 : 16), dp(16), dp(compact() ? 10 : 16));
         LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(12);
         head.setLayoutParams(hp);
-        TextView icon = tv(t.icon, 26, 0xFFFFFFFF, false, Gravity.CENTER);
-        icon.setBackground(ovalGrad(0x59FFFFFF, 0x2EFFFFFF, 0));
-        icon.setPadding(0, dp(12), 0, dp(12));
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        if (t.id.equals("planet") || t.id.equals("planetage"))
+            icon.setImageBitmap(planetIcon("Mars মঙ্গল"));
+        else icon.setImageBitmap(tileIcon(t.icon, cc[0], cc[1]));
+        icon.setElevation(dp(4));
         head.addView(icon, lp(dp(compact() ? 50 : 62), dp(compact() ? 50 : 62)));
         LinearLayout mid = col();
         TextView nm = tv(t.name, 19, 0xFFFFFFFF, true, Gravity.START);
@@ -1912,6 +2125,14 @@ public class MainActivity extends Activity {
                     ? pillBtn(options[i], th.eq1, th.eq2, th.eqText, 12, 999)
                     : pillBtn(options[i], th.card, th.card2, th.text, 12, 999);
             if (!sel) b.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+            for (String pn : ExtraTools.PLANET_NAMES)
+                if (pn.equals(options[i])) {
+                    android.graphics.drawable.BitmapDrawable pd =
+                            new android.graphics.drawable.BitmapDrawable(
+                                    getResources(), planetIcon(pn));
+                    pd.setBounds(0, 0, dp(26), dp(26));
+                    b.setCompoundDrawables(pd, null, null, null);
+                }
             b.setOnClickListener(v -> onPick.accept(idx));
             LinearLayout.LayoutParams p = lp(-2, dp(42));
             p.setMargins(dp(3), dp(2), dp(3), dp(2));
@@ -2191,8 +2412,13 @@ public class MainActivity extends Activity {
                     +CalcEngine.format(java.math.BigDecimal.valueOf(grams))+" gram"
                     +"\n= "+trimNum(bd[0])+" ভরি "+trimNum(bd[1])+" আনা "
                     +CalcEngine.format(java.math.BigDecimal.valueOf(bd[2]))+" রতি";
+                int karat=sel(t.id,1);
+                double pure=ExtraTools.karatPureGrams(grams,karat);
+                r+="\n"+ExtraTools.KARAT[karat]+" — খাঁটি সোনা ≈ "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(pure))+" gram";
                 double price=numOptional(in[1],0);
-                if(price>0)r+="\nTotal value: "+fmt2(grams/11.664*price)+" টাকা";
+                if(price>0)r+="\nTotal value: "+fmt2(pure/11.664*price)
+                    +" টাকা (খাঁটি অংশের হিসাবে)";
                 return r;}
             case "electricity":{double units=reqNonNeg(num(in[0]),"Units");
                 double rate=numOptional(in[1],0);
@@ -2217,8 +2443,11 @@ public class MainActivity extends Activity {
                     reqRange(num(in[1]),1,31,"Working days"),
                     reqRange(num(in[2]),1,24,"Hours per day"),
                     numOptional(in[3],0),numOptional(in[4],0));
+                double monthly=reqNonNeg(num(in[0]),"Monthly salary");
                 return "Daily salary: "+fmt2(sal[0])+" টাকা"
                     +"\nHourly salary: "+fmt2(sal[1])+" টাকা"
+                    +"\nWeekly salary: "+fmt2(monthly*12/52)+" টাকা"
+                    +"\nYearly salary: "+fmt2(monthly*12)+" টাকা"
                     +"\nOvertime pay: "+fmt2(sal[2])+" টাকা"
                     +"\nTotal this month: "+fmt2(sal[3])+" টাকা";}
             case "marks":{double pct=ExtraTools.marksPercent(
@@ -2340,6 +2569,86 @@ public class MainActivity extends Activity {
                           .append(ExtraTools.clock12(beds[i]));
                 }
                 return sb.toString();}
+            case "planet":{double w=reqNonNeg(num(in[0]),"Weight");
+                int fi=sel(t.id,0),ti=sel(t.id,1);
+                java.math.BigDecimal r=ExtraTools.planetWeight(
+                    java.math.BigDecimal.valueOf(w),fi,ti);
+                return ExtraTools.PLANET_NAMES[fi]+"-এ "+trimNum(w)+" kg → "
+                    +ExtraTools.PLANET_NAMES[ti]+"-এ ওজন ≈ "
+                    +CalcEngine.format(r.setScale(2,java.math.RoundingMode.HALF_UP))+" kg"
+                    +"\nGravity: "+ExtraTools.PLANET_NAMES[fi]+" "+ExtraTools.PLANET_G[fi]
+                    +" m/s², "+ExtraTools.PLANET_NAMES[ti]+" "+ExtraTools.PLANET_G[ti]+" m/s²"
+                    +"\nFormula: ওজন × (g_to ÷ g_from)। ভর একই থাকে, শুধু ওজন বদলায়।";}
+            case "shoe":{double v=reqPos(num(in[0]),"Value");
+                boolean women=sel(t.id,0)==1;
+                double cm=sel(t.id,1)==1?ExtraTools.shoeCmFromUk(v,women):v;
+                double[] sh=ExtraTools.shoeFromCm(cm,women);
+                return "Foot: "+fmt2(cm)+" cm"
+                    +"\nUK size ≈ "+fmt2(sh[0])+"\nUS size ≈ "+fmt2(sh[1])
+                    +"\nEU size ≈ "+fmt2(sh[2])+" (আনুমানিক)";}
+            case "clothing":{double chest=reqPos(num(in[0]),"Chest");
+                return "Chest "+trimNum(chest)+" inch ("+fmt2(chest*2.54)+" cm)"
+                    +"\nSize: "+ExtraTools.clothingSize(chest)
+                    +"\n(brand অনুযায়ী বদলাতে পারে)";}
+            case "ring":{double c=reqPos(num(in[0]),"Circumference");
+                double[] rg=ExtraTools.ringSizes(c);
+                return "Diameter: "+fmt2(rg[0])+" mm"
+                    +"\nUS ring size ≈ "+fmt2(rg[1])
+                    +"\nEU ring size = "+fmt2(rg[2]);}
+            case "screen":{double d=reqPos(num(in[0]),"Diagonal");
+                double[][] ar={{16,9},{4,3},{21,9},{1,1}};
+                int ai=sel(t.id,0);
+                double[] sc=ExtraTools.screenSize(d,ar[ai][0],ar[ai][1]);
+                return "Diagonal: "+trimNum(d)+" inch = "+fmt2(sc[2])+" cm"
+                    +"\nWidth: "+fmt2(sc[0])+" cm ("+fmt2(sc[0]/2.54)+" inch)"
+                    +"\nHeight: "+fmt2(sc[1])+" cm ("+fmt2(sc[1]/2.54)+" inch)";}
+            case "energy":{double v=reqNonNeg(num(in[0]),"Value");
+                int fi=sel(t.id,0),ti=sel(t.id,1);
+                return trimNum(v)+" "+ExtraTools.ENERGY_UNITS[fi]+" = "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(
+                        ExtraTools.energyConvert(v,fi,ti)))
+                    +" "+ExtraTools.ENERGY_UNITS[ti];}
+            case "pressure":{double v=num(in[0]);
+                int fi=sel(t.id,0),ti=sel(t.id,1);
+                return trimNum(v)+" "+ExtraTools.PRESSURE_UNITS[fi]+" = "
+                    +CalcEngine.format(java.math.BigDecimal.valueOf(
+                        ExtraTools.pressureConvert(v,fi,ti)))
+                    +" "+ExtraTools.PRESSURE_UNITS[ti];}
+            case "thunder":{double sec=reqNonNeg(num(in[0]),"Seconds");
+                double km=ExtraTools.thunderKm(sec);
+                return "বজ্র প্রায় "+fmt2(km)+" km দূরে ("
+                    +fmt2(km/1.609344)+" mile)\n(আনুমানিক — শব্দ 343 m/s ধরা)";}
+            case "quake":{double m1=num(in[0]),m2=num(in[1]);
+                double ratio=ExtraTools.quakeEnergyRatio(m1,m2);
+                return "Magnitude "+trimNum(m2)+" ভূমিকম্প Magnitude "+trimNum(m1)
+                    +"-এর চেয়ে প্রায় "+CalcEngine.format(
+                        java.math.BigDecimal.valueOf(ratio))+" গুণ বেশি শক্তি ছাড়ে।";}
+            case "petage":{double y=reqNonNeg(num(in[0]),"Age");
+                boolean cat=sel(t.id,0)==1;
+                double h=cat?ExtraTools.catHumanAge(y):ExtraTools.dogHumanAge(y);
+                return (cat?"বিড়াল":"কুকুর")+" "+trimNum(y)+" বছর ≈ মানুষের "
+                    +fmt2(h)+" বছর (আনুমানিক)";}
+            case "planetage":{double y=reqNonNeg(num(in[0]),"Age");
+                int pi=sel(t.id,0);
+                return "পৃথিবীতে "+trimNum(y)+" বছর = "+ExtraTools.PLANET_NAMES[pi]
+                    +"-এ "+fmt2(ExtraTools.planetAge(y,pi))+" বছর"
+                    +"\n("+ExtraTools.PLANET_NAMES[pi]+"-এর 1 বছর = "
+                    +ExtraTools.PLANET_YEAR[pi]+" পৃথিবী-বছর)";}
+            case "steps":{double[] st=ExtraTools.stepsCalc(
+                    reqNonNeg(num(in[0]),"Steps"),
+                    reqPos(num(in[1]),"Stride"),
+                    reqPos(num(in[2]),"Weight"));
+                return "Distance: "+fmt2(st[0])+" km"
+                    +"\nCalories ≈ "+fmt2(st[1])+" kcal (আনুমানিক)";}
+            case "speedtime":{double kmh=reqNonNeg(num(in[0]),"Speed");
+                double dist=numOptional(in[1],0);
+                String r=trimNum(kmh)+" km/h = "+fmt2(ExtraTools.kmhToMph(kmh))+" mph";
+                if(dist>0){if(kmh<=0)throw new CalcEngine.CalcException("Speed must be above 0");
+                    double hrs=ExtraTools.travelHours(dist,kmh);
+                    long mins=Math.round(hrs*60);
+                    r+="\n"+trimNum(dist)+" km যেতে সময় ≈ "+(mins/60)+" ঘণ্টা "
+                        +(mins%60)+" মিনিট";}
+                return r;}
             default:
                 if(t.id.startsWith("conv")){
                     int cat=Integer.parseInt(t.id.substring(4));
@@ -2368,9 +2677,11 @@ public class MainActivity extends Activity {
         head.setPadding(dp(16), dp(compact() ? 10 : 16), dp(16), dp(compact() ? 10 : 16));
         LinearLayout.LayoutParams hp = lp(-1, -2); hp.topMargin = dp(12);
         head.setLayoutParams(hp);
-        TextView icon = tv(t.icon, 26, 0xFFFFFFFF, false, Gravity.CENTER);
-        icon.setBackground(ovalGrad(0x59FFFFFF, 0x2EFFFFFF, 0));
-        icon.setPadding(0, dp(12), 0, dp(12));
+        android.widget.ImageView icon = new android.widget.ImageView(this);
+        if (t.id.equals("planet") || t.id.equals("planetage"))
+            icon.setImageBitmap(planetIcon("Mars মঙ্গল"));
+        else icon.setImageBitmap(tileIcon(t.icon, cc[0], cc[1]));
+        icon.setElevation(dp(4));
         head.addView(icon, lp(dp(compact() ? 50 : 62), dp(compact() ? 50 : 62)));
         LinearLayout mid = col();
         TextView nm = tv(t.name, 19, 0xFFFFFFFF, true, Gravity.START);
@@ -3231,9 +3542,7 @@ public class MainActivity extends Activity {
                 if (!"success".equals(o.optString("result")))
                     throw new Exception("API error");
                 org.json.JSONObject rates = o.getJSONObject("rates");
-                org.json.JSONObject keep = new org.json.JSONObject();
-                for (String[] f : FIAT)
-                    if (rates.has(f[0])) keep.put(f[0], rates.getDouble(f[0]));
+                org.json.JSONObject keep = rates; // ALL currencies from API
                 long updated = o.optLong("time_last_update_unix", 0) * 1000L;
                 sp.edit().putString("fiat_rates", keep.toString())
                         .putLong("fiat_at", System.currentTimeMillis())
@@ -3248,12 +3557,6 @@ public class MainActivity extends Activity {
             handler.post(() -> { if (page.equals("tool:currency")) renderKeepScroll(); });
         }).start();
     }
-    org.json.JSONObject coinCache() {
-        try {
-            String raw = sp.getString("coin_prices", "");
-            return raw.isEmpty() ? null : new org.json.JSONObject(raw);
-        } catch (Exception e) { return null; }
-    }
     void fetchCoins(boolean force) {
         long cachedAt = sp.getLong("coin_at", 0);
         if (!force && cachedAt > 0
@@ -3263,30 +3566,29 @@ public class MainActivity extends Activity {
         coinStatus = "দাম আনা হচ্ছে…";
         new Thread(() -> {
             try {
-                StringBuilder syms = new StringBuilder();
-                for (String[] coin : COINS) {
-                    if (coin[0].equals("USDT")) continue;
-                    if (syms.length() > 0) syms.append(',');
-                    syms.append("%22").append(coin[0]).append("USDT%22");
-                }
-                String body = httpGet("https://data-api.binance.vision/api/v3/ticker/24hr?symbols=%5B"
-                        + syms + "%5D");
+                // Top 250 crypto by market cap (CoinGecko public, no key)
+                String body = httpGet("https://api.coingecko.com/api/v3/coins/markets"
+                        + "?vs_currency=usd&order=market_cap_desc&per_page=250&page=1"
+                        + "&price_change_percentage=24h");
                 org.json.JSONArray arr = new org.json.JSONArray(body);
-                org.json.JSONObject keep = new org.json.JSONObject();
+                org.json.JSONArray keep = new org.json.JSONArray();
                 for (int i = 0; i < arr.length(); i++) {
                     org.json.JSONObject t = arr.getJSONObject(i);
-                    String sym = t.getString("symbol").replace("USDT", "");
+                    if (t.isNull("current_price")) continue;
                     org.json.JSONObject v = new org.json.JSONObject();
-                    v.put("price", t.getString("lastPrice"));
-                    v.put("change", t.getString("priceChangePercent"));
-                    keep.put(sym, v);
+                    v.put("symbol", t.getString("symbol").toUpperCase(Locale.US));
+                    v.put("name", t.optString("name", t.getString("symbol")));
+                    v.put("price", String.valueOf(t.getDouble("current_price")));
+                    v.put("change", t.isNull("price_change_percentage_24h")
+                            ? "0" : String.valueOf(t.getDouble("price_change_percentage_24h")));
+                    v.put("rank", t.optInt("market_cap_rank", i + 1));
+                    keep.put(v);
                 }
-                org.json.JSONObject usdt = new org.json.JSONObject();
-                usdt.put("price", "1"); usdt.put("change", "0");
-                keep.put("USDT", usdt);
-                sp.edit().putString("coin_prices", keep.toString())
+                if (keep.length() == 0) throw new Exception("empty");
+                sp.edit().putString("coin_list", keep.toString())
                         .putLong("coin_at", System.currentTimeMillis()).apply();
-                coinStatus = "✓ Live দাম আনা হয়েছে — " + fmtTime(System.currentTimeMillis());
+                coinStatus = "✓ Live দাম আনা হয়েছে — " + keep.length() + "টা crypto, "
+                        + fmtTime(System.currentTimeMillis());
             } catch (Exception e) {
                 coinStatus = sp.getLong("coin_at", 0) > 0
                         ? "Internet/rate-limit সমস্যা — আগের save করা দাম দেখানো হচ্ছে"
@@ -3294,6 +3596,94 @@ public class MainActivity extends Activity {
             }
             fetchingCoins = false;
             handler.post(() -> { if (page.equals("tool:currency")) renderKeepScroll(); });
+        }).start();
+    }
+    /** Cached coin list (top 250), empty if none. */
+    org.json.JSONArray coinList() {
+        try {
+            String raw = sp.getString("coin_list", "");
+            return raw.isEmpty() ? new org.json.JSONArray()
+                    : new org.json.JSONArray(raw);
+        } catch (Exception e) { return new org.json.JSONArray(); }
+    }
+    org.json.JSONObject coinBySymbol(String code) {
+        org.json.JSONArray list = coinList();
+        for (int i = 0; i < list.length(); i++) {
+            org.json.JSONObject v = list.optJSONObject(i);
+            if (v != null && code.equals(v.optString("symbol"))) return v;
+        }
+        return null;
+    }
+    /** All fiat codes from cache: majors first, then alphabetical. */
+    java.util.List<String> fiatCodes() {
+        java.util.List<String> out = new ArrayList<>();
+        org.json.JSONObject c = fiatCache();
+        if (c == null) {
+            for (String[] f : FIAT) out.add(f[0]);
+            return out;
+        }
+        for (String[] f : FIAT) if (c.has(f[0])) out.add(f[0]);
+        java.util.List<String> rest = new ArrayList<>();
+        java.util.Iterator<String> it = c.keys();
+        while (it.hasNext()) {
+            String k = it.next();
+            if (!out.contains(k)) rest.add(k);
+        }
+        java.util.Collections.sort(rest);
+        out.addAll(rest);
+        return out;
+    }
+    String fiatName(String code) {
+        for (String[] f : FIAT) if (f[0].equals(code)) return f[1];
+        try {
+            String n = java.util.Currency.getInstance(code)
+                    .getDisplayName(Locale.ENGLISH);
+            return n == null || n.equals(code) ? code : n;
+        } catch (Exception e) { return code; }
+    }
+    String flagEmoji(String code) {
+        if (code.equals("EUR")) return "🇪🇺";
+        if (code.length() != 3 || code.startsWith("X")) return "🌐";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 2; i++)
+            sb.appendCodePoint(0x1F1E6 + (code.charAt(i) - 'A'));
+        return sb.toString();
+    }
+    /** Custom coin lookup beyond top 250 via Binance public ticker. */
+    void lookupCoin(String symbolRaw) {
+        String symbol = symbolRaw.trim().toUpperCase(Locale.US)
+                .replaceAll("[^A-Z0-9]", "");
+        if (symbol.isEmpty()) { toast("Coin-এর symbol লিখুন, যেমন PEPE"); return; }
+        if (coinBySymbol(symbol) != null) {
+            sp.edit().putString("any_to", symbol).apply();
+            toast(symbol + " list-এই আছে ✓");
+            renderKeepScroll();
+            return;
+        }
+        toast(symbol + " খোঁজা হচ্ছে…");
+        new Thread(() -> {
+            try {
+                String body = httpGet("https://data-api.binance.vision/api/v3/ticker/24hr?symbol="
+                        + symbol + "USDT");
+                org.json.JSONObject t = new org.json.JSONObject(body);
+                org.json.JSONArray list = coinList();
+                org.json.JSONObject v = new org.json.JSONObject();
+                v.put("symbol", symbol);
+                v.put("name", symbol);
+                v.put("price", t.getString("lastPrice"));
+                v.put("change", t.getString("priceChangePercent"));
+                v.put("rank", 9999);
+                list.put(v);
+                sp.edit().putString("coin_list", list.toString())
+                        .putString("any_to", symbol).apply();
+                handler.post(() -> {
+                    toast(symbol + " পাওয়া গেছে ✓");
+                    if (page.equals("tool:currency")) renderKeepScroll();
+                });
+            } catch (Exception e) {
+                handler.post(() -> toast(symbol
+                        + " পাওয়া যায়নি — symbol ঠিক আছে কিনা দেখুন"));
+            }
         }).start();
     }
     java.math.BigDecimal fiatRate(String code) {
@@ -3305,27 +3695,22 @@ public class MainActivity extends Activity {
 
     /** USD value of 1 unit: fiat = 1/ratePerUsd, crypto = price USD. */
     java.math.BigDecimal unitUsdValue(String code) {
-        for (String[] f : FIAT) if (f[0].equals(code)) {
-            java.math.BigDecimal r = fiatRate(code);
-            return r == null ? null
-                    : java.math.BigDecimal.ONE.divide(r, CalcEngine.MC);
-        }
-        org.json.JSONObject c = coinCache();
-        if (c == null || !c.has(code)) return null;
+        java.math.BigDecimal r = fiatRate(code);
+        if (r != null)
+            return java.math.BigDecimal.ONE.divide(r, CalcEngine.MC);
+        org.json.JSONObject c = coinBySymbol(code);
+        if (c == null) return null;
         try {
-            return new java.math.BigDecimal(
-                    c.getJSONObject(code).getString("price"));
+            return new java.math.BigDecimal(c.getString("price"));
         } catch (Exception e) { return null; }
     }
-    boolean isCoin(String code) {
-        for (String[] coin : COINS) if (coin[0].equals(code)) return true;
-        return false;
-    }
+    boolean isCoin(String code) { return coinBySymbol(code) != null; }
     String unitName(String code) {
-        for (String[] f : FIAT) if (f[0].equals(code)) return f[1];
-        for (String[] coin : COINS) if (coin[0].equals(code)) return coin[1];
-        return code;
+        org.json.JSONObject c = coinBySymbol(code);
+        if (c != null) return c.optString("name", code);
+        return fiatName(code);
     }
+    int pickerShown = 40;
 
     /** ONE any-to-any converter: BDT→ETH, BDT→INR, USD→BTC, ETH→BDT…
      *  Fiat and crypto share the same From/To pickers. */
@@ -3357,14 +3742,16 @@ public class MainActivity extends Activity {
                 || System.currentTimeMillis() - fiatAt > 24L * 3600 * 1000;
         boolean coinStale = coinAt == 0
                 || System.currentTimeMillis() - coinAt > 30L * 60 * 1000;
-        status.addView(tv((fiatAt > 0 && coinAt > 0 && !fiatStale && !coinStale)
-                        ? "✓ Live rate" : "🕘 Save করা rate থাকতে পারে (সময় দেখুন)",
+        status.addView(tv(((fiatAt > 0 && coinAt > 0 && !fiatStale && !coinStale)
+                        ? "✓ Live rate" : "🕘 Save করা rate থাকতে পারে (সময় দেখুন)")
+                        + "  •  " + fiatCodes().size() + "টা currency • "
+                        + coinList().length() + "টা crypto",
                 14, th.text, true, Gravity.START));
         status.addView(tv("Currency rate: "
                         + (fiatAt > 0 ? fmtTime(fiatAt) : "আনা হয়নি")
                         + " (ExchangeRate-API)\nCrypto দাম: "
                         + (coinAt > 0 ? fmtTime(coinAt) : "আনা হয়নি")
-                        + " (Binance public data)",
+                        + " (CoinGecko public data)",
                 11, th.muted, false, Gravity.START));
         if (!fiatStatus.isEmpty())
             status.addView(tv(fiatStatus, 12, th.accent, false, Gravity.START));
@@ -3414,34 +3801,55 @@ public class MainActivity extends Activity {
         content.addView(form);
         LinearLayout selectorBox = col();
         content.addView(selectorBox);
+        final Runnable[] buildRef = new Runnable[1];
         Runnable buildSelectors = () -> {
             selectorBox.removeAllViews();
             String qRaw = search.getText().toString().trim();
             String q = qRaw.toLowerCase(Locale.US);
             String[][] sides = {{"From", sp.getString("any_from", "BDT")},
                     {"To", sp.getString("any_to", "ETH")}};
+            java.util.List<String[]> fiatUnits = new ArrayList<>();
+            for (String code : fiatCodes())
+                fiatUnits.add(new String[]{code, fiatName(code)});
+            java.util.List<String[]> coinUnits = new ArrayList<>();
+            org.json.JSONArray cl = coinList();
+            for (int i = 0; i < cl.length(); i++) {
+                org.json.JSONObject v = cl.optJSONObject(i);
+                if (v != null) coinUnits.add(new String[]{
+                        v.optString("symbol"), v.optString("name")});
+            }
             for (String[] side : sides) {
-                selectorBox.addView(tv(side[0] + " — " + side[1]
+                selectorBox.addView(tv(side[0] + " \u2014 " + side[1]
                         + " (" + unitName(side[1]) + ")",
                         13, th.text, true, Gravity.START));
-                String[][][] groups = {FIAT, COINS};
-                String[] groupNames = {"💱 Currency", "🪙 Crypto"};
+                java.util.List<java.util.List<String[]>> groups =
+                        java.util.Arrays.asList(fiatUnits, coinUnits);
+                String[] groupNames = {"💱 Currency (" + fiatUnits.size() + "\u099f\u09be)",
+                        "🪙 Crypto (" + coinUnits.size() + "\u099f\u09be)"};
                 for (int g = 0; g < 2; g++) {
                     selectorBox.addView(tv(groupNames[g], 11, th.muted, true, Gravity.START));
                     LinearLayout r = row();
-                    for (String[] unit : groups[g]) {
+                    int shown = 0, matched = 0;
+                    for (String[] unit : groups.get(g)) {
                         if (!q.isEmpty() && !(unit[0].toLowerCase(Locale.US).contains(q)
                                 || unit[1].toLowerCase(Locale.US).contains(q)
                                 || unit[1].contains(qRaw))) continue;
+                        matched++;
+                        if (shown >= pickerShown) continue;
+                        shown++;
                         boolean sel = side[1].equals(unit[0]);
-                        Button b = sel ? pillBtn(unit[0], th.eq1, th.eq2, th.eqText, 12, 999)
-                                : pillBtn(unit[0], th.card, th.card2, th.text, 12, 999);
+                        String label = g == 0
+                                ? flagEmoji(unit[0]) + " " + unit[0] : unit[0];
+                        Button b = sel ? pillBtn(label, th.eq1, th.eq2, th.eqText, 12, 999)
+                                : pillBtn(label, th.card, th.card2, th.text, 12, 999);
                         if (!sel) b.setBackground(
                                 ripple(grad(th.card, th.card2, 999, th.line), 999));
-                        final String code = unit[0], label = side[0];
+                        if (g == 1) b.setCompoundDrawablesWithIntrinsicBounds(
+                                coinIcon(unit[0]), null, null, null);
+                        final String code = unit[0], sideLabel = side[0];
                         b.setContentDescription(unit[0] + " " + unit[1]);
                         b.setOnClickListener(v -> {
-                            sp.edit().putString(label.equals("From")
+                            sp.edit().putString(sideLabel.equals("From")
                                     ? "any_from" : "any_to", code).apply();
                             renderKeepScroll();
                         });
@@ -3449,14 +3857,27 @@ public class MainActivity extends Activity {
                         p.setMargins(dp(3), dp(2), dp(3), dp(2));
                         r.addView(b, p);
                     }
+                    if (matched == 0)
+                        r.addView(tv("\u09aa\u09be\u0993\u09df\u09be \u09af\u09be\u09df\u09a8\u09bf", 12, th.muted, false, Gravity.START));
                     HorizontalScrollView hs = new HorizontalScrollView(this);
                     hs.setHorizontalScrollBarEnabled(false); hs.addView(r);
                     selectorBox.addView(hs);
+                    if (matched > shown) {
+                        Button more = pillBtn("\u0986\u09b0\u09cb \u09a6\u09c7\u0996\u09c1\u09a8 (\u0986\u09b0\u09cb "
+                                        + (matched - shown) + "\u099f\u09be)",
+                                th.card, th.card2, th.accent, 12, 999);
+                        more.setOnClickListener(v -> {
+                            pickerShown += 80; buildRef[0].run(); });
+                        LinearLayout.LayoutParams mp = lp(-2, dp(40));
+                        mp.topMargin = dp(2);
+                        selectorBox.addView(more, mp);
+                    }
                 }
             }
         };
+        buildRef[0] = buildSelectors;
         buildSelectors.run();
-        preserveOnType(search, buildSelectors);
+        preserveOnType(search, () -> { pickerShown = 40; buildSelectors.run(); });
         // swap + favourite + manual
         LinearLayout actions = row();
         Button swap = pillBtn("⇅  Swap", th.card, th.card2, th.text, 13, 999);
@@ -3494,6 +3915,47 @@ public class MainActivity extends Activity {
                 .putString("any_manual", manual.getText().toString().trim()).apply());
         manualCard.addView(manual, lp(-1, dp(54)));
         content.addView(manualCard);
+        // custom coin lookup beyond top 250
+        LinearLayout lookupCard = card();
+        LinearLayout.LayoutParams lcp = lp(-1, -2); lcp.topMargin = dp(12);
+        lookupCard.setLayoutParams(lcp);
+        lookupCard.addView(tv("অন্য coin খুঁজুন — list-এ না থাকলে symbol লিখুন (যেমন PEPE)",
+                12, th.muted, true, Gravity.START));
+        LinearLayout lookupRow = row();
+        EditText symbolIn = toolInput("Coin symbol", true);
+        symbolIn.setSingleLine(true);
+        Button lookupBtn = pillBtn("🔍 খুঁজুন", th.op1, th.op2, th.opText, 14, 999);
+        lookupBtn.setOnClickListener(v -> lookupCoin(symbolIn.getText().toString()));
+        LinearLayout.LayoutParams lip = lpw(1); lip.height = dp(52);
+        lookupRow.addView(symbolIn, lip);
+        LinearLayout.LayoutParams lbp = lp(dp(120), dp(52)); lbp.leftMargin = dp(8);
+        lookupRow.addView(lookupBtn, lbp);
+        lookupCard.addView(lookupRow);
+        content.addView(lookupCard);
+        // recent pairs
+        String pairs = sp.getString("pair_history", "");
+        if (!pairs.isEmpty()) {
+            content.addView(sectionTitle("🕘  Recent pair"));
+            LinearLayout pairRow = row();
+            for (String pair : pairs.split(",")) {
+                String[] ab = pair.split(">");
+                if (ab.length != 2) continue;
+                Button pb = pillBtn(ab[0] + " → " + ab[1],
+                        th.card, th.card2, th.text, 12, 999);
+                pb.setBackground(ripple(grad(th.card, th.card2, 999, th.line), 999));
+                pb.setOnClickListener(v -> {
+                    sp.edit().putString("any_from", ab[0])
+                            .putString("any_to", ab[1]).apply();
+                    renderKeepScroll();
+                });
+                LinearLayout.LayoutParams pp = lp(-2, dp(42));
+                pp.setMargins(dp(3), dp(2), dp(3), dp(4));
+                pairRow.addView(pb, pp);
+            }
+            HorizontalScrollView phs = new HorizontalScrollView(this);
+            phs.setHorizontalScrollBarEnabled(false); phs.addView(pairRow);
+            content.addView(phs);
+        }
         Button calc = pillBtn("✦  Convert  " + from + " → " + to,
                 th.eq1, th.eq2, th.eqText, 17, 999);
         calc.setElevation(dp(8));
@@ -3507,8 +3969,8 @@ public class MainActivity extends Activity {
         content.addView(rc);
         // compact secondary rate list
         java.math.BigDecimal bdtRate = fiatRate("BDT");
-        org.json.JSONObject coins = coinCache();
-        if (bdtRate != null || coins != null) {
+        org.json.JSONArray coins = coinList();
+        if (bdtRate != null || coins.length() > 0) {
             content.addView(sectionTitle("📋  Rate list (ছোট করে)"));
             if (bdtRate != null) {
                 for (String[] f : FIAT) {
@@ -3521,11 +3983,12 @@ public class MainActivity extends Activity {
                             "1 " + f[0] + " = ৳" + fmt2(inBdt.doubleValue()), null, f[0]));
                 }
             }
-            if (coins != null) {
-                for (String[] coin : COINS) {
-                    if (!coins.has(coin[0])) continue;
+            if (coins.length() > 0) {
+                for (int ci = 0; ci < Math.min(20, coins.length()); ci++) {
                     try {
-                        org.json.JSONObject v = coins.getJSONObject(coin[0]);
+                        org.json.JSONObject v = coins.getJSONObject(ci);
+                        String[] coin = {v.optString("symbol"),
+                                v.optString("name")};
                         java.math.BigDecimal price =
                                 new java.math.BigDecimal(v.getString("price"));
                         double change = Double.parseDouble(v.getString("change"));
@@ -3572,6 +4035,14 @@ public class MainActivity extends Activity {
                         + (isCoin(t) ? CalcEngine.format(out) : fmt2(out.doubleValue()))
                         + " " + t + "\n" + rateNote;
                 result.setText(text);
+                String pair = f + ">" + t;
+                java.util.List<String> ph = new ArrayList<>();
+                ph.add(pair);
+                for (String old : sp.getString("pair_history", "").split(","))
+                    if (!old.isEmpty() && !old.equals(pair) && ph.size() < 5)
+                        ph.add(old);
+                sp.edit().putString("pair_history",
+                        String.join(",", ph)).apply();
                 addHistory("Currency Converter: " + text.replace("\n", " | "));
             } catch (Exception e) {
                 result.setText("⚠️ " + (e.getMessage() == null
@@ -3972,8 +4443,16 @@ public class MainActivity extends Activity {
         java.util.function.BiConsumer<String, Runnable> addRow = (label, action) -> {
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
             r.setBackground(ripple(grad(th.card2, th.card, 16, th.line), 16));
-            r.setPadding(dp(12), dp(11), dp(12), dp(11));
-            r.addView(tv(label, 14, th.text, false, Gravity.START), lpw(1));
+            r.setPadding(dp(12), dp(8), dp(12), dp(8));
+            int spIdx = label.indexOf("  ");
+            String glyph = spIdx > 0 ? label.substring(0, spIdx) : "🧮";
+            String text = spIdx > 0 ? label.substring(spIdx + 2) : label;
+            android.widget.ImageView iv = iconView(glyph, 0xFF0E7A4F, 0xFFD9A62E, 34);
+            iv.setContentDescription(text + " icon");
+            LinearLayout.LayoutParams ivp = lp(dp(34), dp(34));
+            ivp.rightMargin = dp(10);
+            r.addView(iv, ivp);
+            r.addView(tv(text, 14, th.text, false, Gravity.START), lpw(1));
             r.addView(tv("›", 17, th.muted, true, Gravity.CENTER));
             r.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); action.run(); });
             pressFx(r);
