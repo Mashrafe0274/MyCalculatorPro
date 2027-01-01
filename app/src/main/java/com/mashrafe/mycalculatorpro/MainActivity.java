@@ -6477,11 +6477,11 @@ public class MainActivity extends Activity {
             {"5", "My Gaming App", "Play, win, level up.", "https://github.com/Mashrafe0274/MyGamingApp/releases/latest/download/MyGamingApp.apk", "Play Now"},
             {"6", "My GK Master", "Grow knowledge, be a Master.", "https://github.com/Mashrafe0274/MyGKMaster/releases/latest/download/MyGKMaster.apk", "Open Now"},
             {"7", "My Weather App", "Weather, alerts and disasters.", "https://github.com/Mashrafe0274/MyWeatherApp/releases/latest/download/MyWeatherApp.apk", "Open Now"},
-            {"9", "My Theme", "Dark wallpapers, themes and fonts.", "https://github.com/Mashrafe0274/MyTheme/releases/latest/download/MyTheme.apk", "Open Now"},
+            {"9", "My Ramadan", "Sehri, Iftar, Quran and duas.", "https://github.com/Mashrafe0274/MyRamadan/releases/latest/download/MyRamadan.apk", "Open Now"},
         };
         int[] logos = {R.drawable.promo_strength_builder, R.drawable.promo_step_counter,
             R.drawable.promo_expense, R.drawable.promo_social_tracker, R.drawable.promo_gaming_app,
-            R.drawable.promo_gk_master, R.drawable.promo_weather_app, R.drawable.promo_theme};
+            R.drawable.promo_gk_master, R.drawable.promo_weather_app, R.drawable.promo_ramadan};
         for (int i = 0; i < apps.length; i++) {
             String[] a = apps[i];
             LinearLayout r = row(); r.setGravity(Gravity.CENTER_VERTICAL);
